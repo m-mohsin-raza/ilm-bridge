@@ -32,6 +32,14 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# python tools
+.venv/
+__pycache__/
+
+# generated test audio and data
+scripts/output/
 
 # vercel
 .vercel

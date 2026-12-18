@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ilm-Bridge
 
-## Getting Started
+AI-powered school-to-parent communication for small schools in Pakistan.
+Built by our team for the Pak Angels Generative & Agentic AI Hackathon (Cohort 12).
 
-First, run the development server:
+## The problem
+Small schools struggle to keep parents informed. School software is expensive, and parents rarely install or open a separate app.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Our solution
+- **Register photo to data:** the teacher photographs a handwritten attendance or marks register and AI reads it.
+- **AI explanation:** each parent gets a short personal update in Urdu or English that explains the marks and gives one tip.
+- **Weak-topic analysis:** AI finds the topics each child struggles with.
+- **Urdu voice notes:** for parents who read less.
+- **Teacher approval:** the teacher reviews every message before it is sent.
+- **Parent dashboard link:** a private page with the child's attendance and marks, no app or login.
+
+## Tech stack
+- Next.js (React + TypeScript) with Tailwind CSS, deployed on Vercel
+- Supabase (database)
+- Google Gemini (photo reading and explanations)
+- msedge-tts (free Urdu voice notes)
+- WhatsApp click-to-send links (wa.me)
+
+## Run it locally
 ```
+npm install
+copy .env.example .env.local   # then fill in your keys
+npm run dev
+```
+Open http://localhost:3000.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Team
+| Member | Role |
+|---|---|
+| Muhammad Mohsin Raza | Team lead, AI and architecture |
+| Salman | Frontend / UI |
+| Eram Batool | Database |
+| Mudasir Ahmed | Backend and deployment |
+| Maria Bibi | PRD and slides |
+| Aqsa | Sample data, testing, video |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Privacy
+We use made-up sample data only. No real student names or marks are stored in this repo.
