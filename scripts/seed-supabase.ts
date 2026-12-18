@@ -50,7 +50,16 @@ async function main() {
 
   const { data: studentRows, error: stErr } = await db
     .from("students")
-    .insert(data.students.map((s) => ({ ...s, class_id: cls.id })))
+    .insert(
+      data.students.map((s) => ({
+        class_id: cls.id,
+        roll_no: s.roll_no,
+        name: s.name,
+        parent_name: s.parent_name,
+        parent_phone: s.parent_phone,
+        preferred_language: s.preferred_language,
+      })),
+    )
     .select("id, roll_no");
   if (stErr || !studentRows) fail("insert students", stErr);
   const studentId = new Map(studentRows.map((s) => [s.roll_no as number, s.id as string]));
