@@ -32,6 +32,23 @@ Rule: code calculates every number; Gemini only explains numbers it is given.
 See `db/schema.sql`. Tables: `classes`, `students`, `attendance`, `assessments`, `marks`, `messages`.
 Each student has a random `parent_token` used in the dashboard link.
 
+## Sample data
+Made-up "Class 6-A": 20 students, 25 school days (16 Nov to 18 Dec 2026), 11 topic-wise quizzes.
+- `npm run data:generate` rebuilds `data/sample/` (CSV files open in Excel or Google Sheets).
+- `npm run data:seed` loads it into Supabase (needs `.env.local`; safe to re-run).
+
+Built-in patterns for the demo:
+| Student | Pattern |
+|---|---|
+| Ali Hassan (roll 1), Saad Qureshi (roll 9) | Weak in Maths: Fractions (about 30%) |
+| Hamza Tariq (roll 5), Daniyal Malik (roll 13) | Weak in English: Tenses (about 35%) |
+| Ahmed Bilal (roll 3) | At risk: missed 9 days, marks falling |
+| Zainab Akhtar (roll 6), Iqra Butt (roll 18) | Improving steadily |
+| Fatima Noor (roll 2), Mahnoor Abbasi (roll 12) | Toppers |
+
+Ali and Ahmed are marked absent on the last day (18 Dec) for the absence-alert demo.
+Phone numbers are fake (923000000001 to 923000000020); replace a few with team members' own numbers for the live demo.
+
 ## Build order
 | When | Task | Owner |
 |---|---|---|

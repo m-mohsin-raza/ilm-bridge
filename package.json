@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "data:generate": "tsx scripts/generate-sample-data.ts",
+    "data:seed": "tsx scripts/seed-supabase.ts",
+    "test:voice": "tsx scripts/test-urdu-voice.ts"
   },
   "dependencies": {
     "@fontsource/noto-nastaliq-urdu": "^5.3.1",

@@ -1,0 +1,21 @@
+roll_no,name,parent_name,parent_phone,preferred_language,profile
+1,Ali Hassan,Hassan Raza,923000000001,ur,weak_fractions
+2,Fatima Noor,Noor Ahmed,923000000002,ur,topper
+3,Ahmed Bilal,Bilal Khan,923000000003,ur,at_risk
+4,Ayesha Siddiqui,Kamran Siddiqui,923000000004,en,normal
+5,Hamza Tariq,Tariq Mehmood,923000000005,ur,weak_tenses
+6,Zainab Akhtar,Akhtar Hussain,923000000006,ur,improver
+7,Usman Ghani,Abdul Ghani,923000000007,ur,normal
+8,Maryam Iqbal,Iqbal Javed,923000000008,en,normal
+9,Saad Qureshi,Faisal Qureshi,923000000009,ur,weak_fractions
+10,Hira Shahid,Shahid Latif,923000000010,ur,normal
+11,Bilal Ashraf,Ashraf Ali,923000000011,ur,normal
+12,Mahnoor Abbasi,Imran Abbasi,923000000012,en,topper
+13,Daniyal Malik,Naveed Malik,923000000013,ur,weak_tenses
+14,Areeba Sheikh,Waseem Sheikh,923000000014,ur,normal
+15,Huzaifa Rana,Asif Rana,923000000015,ur,normal
+16,Sana Javed,Javed Iqbal,923000000016,ur,normal
+17,Hassan Mirza,Adnan Mirza,923000000017,en,normal
+18,Iqra Butt,Shahzad Butt,923000000018,ur,improver
+19,Zaid Chaudhry,Rizwan Chaudhry,923000000019,ur,normal
+20,Laiba Farooq,Umar Farooq,923000000020,ur,normal
