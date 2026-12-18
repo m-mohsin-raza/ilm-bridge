@@ -59,3 +59,16 @@ create table if not exists messages (
   created_at timestamptz default now(),
   approved_at timestamptz
 );
+
+-- Security: the app reads and writes only from the server with the service role key.
+-- Row Level Security with no policies blocks the public (anon) key from every table.
+alter table classes enable row level security;
+alter table students enable row level security;
+alter table attendance enable row level security;
+alter table assessments enable row level security;
+alter table marks enable row level security;
+alter table messages enable row level security;
+
+-- Let the server (service role) use these tables through the Data API.
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
