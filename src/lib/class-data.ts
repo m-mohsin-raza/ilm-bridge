@@ -1,5 +1,5 @@
 import "server-only";
-import { classResults, DAYS_SHOWN, studentResults } from "./calculate";
+import { classResults, studentResults } from "./calculate";
 import { createDb } from "./supabase/server";
 import type { Attendance, ClassPage, Lang, StudentPage } from "./types";
 
@@ -20,6 +20,9 @@ export type StudentRecord = {
   }[];
 };
 
+// More than the 25 days on screen, because an older message shows the 25 days before it was written.
+export const DAYS_READ = 75;
+
 export const STUDENT_COLUMNS =
   "id, roll_no, name, parent_name, parent_phone, parent_token, preferred_language, attendance(date, status), marks(obtained, assessments!inner(subject, topic, title, total_marks, date))";
 
@@ -27,14 +30,12 @@ export const STUDENT_COLUMNS =
 export async function readStudents(classId: string, studentId?: string): Promise<StudentRecord[]> {
   let query = createDb()
     .from("students")
-    .select(
-      STUDENT_COLUMNS,
-    )
+    .select(STUDENT_COLUMNS)
     .eq("class_id", classId)
     .order("roll_no")
     // These two apply to each student separately, not to the whole class.
     .order("date", { referencedTable: "attendance", ascending: false })
-    .limit(DAYS_SHOWN, { referencedTable: "attendance" });
+    .limit(DAYS_READ, { referencedTable: "attendance" });
   if (studentId) query = query.eq("id", studentId);
 
   const { data, error } = await query.overrideTypes<StudentRecord[], { merge: false }>();

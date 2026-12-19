@@ -2,7 +2,7 @@
 // Needs no keys, internet or database. Run: npm run test:messages
 
 import assert from "node:assert/strict";
-import { results } from "../src/lib/class-data";
+import { DAYS_READ, results } from "../src/lib/class-data";
 import {
   approve, editMessage, listMessages, makeVoiceNote, opened, rewriteIn, skip, writeProgress, type MessageContext,
 } from "../src/lib/message-data";
@@ -66,6 +66,9 @@ async function main() {
     assert.equal(problem("Ali got 3 out of 10. See www.example.com"), "contains a link");
     assert.equal(problem("Ali got 3 out of 10 and needs his parents."), "shows a gender");
     assert.equal(problem("علی بہت اچھا کام کر رہا ہے، 3 نمبر آئے۔", { language: "ur" }, "آج گھر پر روٹی کے چار حصے کریں۔"), "shows a gender");
+    assert.equal(problem("علی قواعد (Grammar) میں اچھے ہیں۔ کسر میں 3 نمبر آئے۔", { language: "ur" }, "آج گھر پر روٹی کے چار حصے کریں۔"), "shows a gender");
+    assert.equal(problem("علی کا قواعد (Grammar) میں کام اچھا ہے۔ کسر میں 3 نمبر آئے۔", { language: "ur" }, "آج گھر پر روٹی کے چار حصے کریں۔"), null);
+    assert.equal(problem("علی کے نمبر قواعد (Grammar) میں اچھے ہیں۔ کسر میں 3 نمبر آئے۔", { language: "ur" }, "آج گھر پر روٹی کے چار حصے کریں۔"), null);
     assert.equal(problem("Ok."), "too short");
   });
 
@@ -177,6 +180,24 @@ async function main() {
       "attendancePercent", "average", "className", "days", "language", "message", "studentName", "topics",
     ]);
     assert.equal(toParentPage(students[0], "Class 6-A", null).message, null);
+  });
+
+  await check("an older message keeps the attendance it was written from", async () => {
+    const before = (await get("progress-13"))!.facts.at(-1)!.lines;
+    const later = Array.from({ length: 6 }, (_, i) => ({ date: `2099-01-0${i + 1}`, status: "absent" as const }));
+    const store = { ...sampleStore, students: async () => sampleRecords().map((s) => ({ ...s, attendance: [...s.attendance, ...later] })) };
+    const after = (await listMessages({ ...context, store })).find((m) => m.id === "progress-13")!;
+    assert.deepEqual(after.facts.at(-1)!.lines, before);
+    assert.ok(DAYS_READ >= 25 + 31, "enough days are read from the database");
+  });
+
+  await check("a draft made while the AI was writing is replaced, not doubled", async () => {
+    const write: MessageContext["write"] = async (list) => {
+      await writeProgress(["sample-15"], context);
+      return sampleWrite(list);
+    };
+    await writeProgress(["sample-15"], { ...context, write });
+    assert.equal((await listMessages(context)).filter((m) => m.studentId === "sample-15").length, 1);
   });
 
   console.log(`\nAll ${count} checks passed.`);

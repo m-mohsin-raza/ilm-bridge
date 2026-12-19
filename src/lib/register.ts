@@ -145,6 +145,7 @@ export function checkRows(details: ScanDetails, rows: unknown, students: ClassSt
     if (seen.has(studentId)) throw new Error("A student is in the list twice.");
     seen.add(studentId);
   }
+  if (parsed.length !== students.length) throw new Error("Some students are missing from the list.");
   const filled = parsed.filter((r): r is typeof r & { value: number | Attendance } => r.value !== null);
   if (filled.length === 0) throw new Error("There is nothing to save.");
   if (details.kind === "attendance" && filled.length !== students.length) {

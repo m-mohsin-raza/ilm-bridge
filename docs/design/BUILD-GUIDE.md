@@ -267,6 +267,7 @@ These work now. In sample mode they use the made-up class, so you need no keys. 
 - The status `sent` only means opened. Always write **Opened in WhatsApp**.
 - The tab numbers count only drafts.
 - While messages are being written, show **Writing messages** without "2 of 5 done".
+- Turn each button off while it works, so a double tap does not do it twice.
 - If any of these functions throws, show **Something went wrong** and keep the text on the page.
 - In sample mode all the buttons work, and every message has the same example text. Restart `npm run dev` to start again.
 

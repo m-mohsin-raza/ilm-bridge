@@ -2,7 +2,7 @@
 // Needs no keys, internet or database. Run: npm run test:numbers
 
 import assert from "node:assert/strict";
-import { attendancePercent, classResults, percent, studentResults, studentStatus, topicResults, type Quiz } from "../src/lib/calculate";
+import { attendancePercent, classResults, percent, shortName, studentResults, studentStatus, topicResults, type Quiz } from "../src/lib/calculate";
 import { toClassPart, toStudentPage } from "../src/lib/class-data";
 import { sampleRecords } from "../src/lib/sample-class";
 import type { Attendance, Day } from "../src/lib/types";
@@ -89,6 +89,10 @@ check("a real zero is 0%, not missing", () => {
 check("two students with the same first name are shown by full name", () => {
   const make = (id: string, name: string, rollNo: number) => ({ id, name, rollNo, ...studentResults({ days: [], quizzes: [quiz("Fractions", 2)] }) });
   assert.deepEqual(classResults([make("1", "Ali Hassan", 1), make("2", "Ali Raza", 2), make("3", "Saad Q", 3)]).weakestTopics[0].students, ["Ali Hassan", "Ali Raza", "Saad"]);
+});
+check("Muhammad, Syed or Abdul alone is not a clear name, so the full name is used", () => {
+  const names = ["Ali Hassan", "Muhammad Ali", "Mohammad Umar", "M. Saad", "Syeda Hira", "Abdul Rehman", "Maryam Iqbal", "Mahnoor Abbasi"];
+  assert.deepEqual(names.map(shortName), ["Ali", "Muhammad Ali", "Mohammad Umar", "M. Saad", "Syeda Hira", "Abdul Rehman", "Maryam", "Mahnoor"]);
 });
 
 console.log(`\nAll ${count} checks passed.`);

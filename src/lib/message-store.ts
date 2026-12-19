@@ -8,7 +8,7 @@ export type NewMessage = Pick<MessageRow, "student_id" | "language" | "kind" | "
 /** Where the messages of one class are kept: the database, or memory in sample mode. */
 export interface MessageStore {
   students(): Promise<StudentRecord[]>;
-  /** Everything to show: not skipped, and opened ones only from the last 7 days. */
+  /** Everything to show: not skipped, and opened ones only if approved in the last 7 days. */
   list(): Promise<MessageRow[]>;
   find(id: string): Promise<MessageRow | null>;
   /** Changes the message only if its status is still one of these. Null if it is not. */
@@ -41,7 +41,7 @@ export function databaseStore(classId: string): MessageStore {
     async list() {
       const since = new Date(Date.now() - WEEK_MS).toISOString();
       const { data, error } = await ofClass()
-        .or(`status.in.(draft,approved),and(status.eq.sent,created_at.gte.${since})`)
+        .or(`status.in.(draft,approved),and(status.eq.sent,approved_at.gte.${since})`)
         .overrideTypes<MessageRow[], { merge: false }>();
       check("read the messages", error);
       return data ?? [];

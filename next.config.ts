@@ -11,6 +11,14 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Other sites cannot show our pages inside their own, to trick a teacher into clicking.
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
+      {
         // Parent links are private: keep them out of search engines and never pass them on to other sites.
         source: "/p/:path*",
         headers: [

@@ -16,7 +16,7 @@ Small schools struggle to keep parents informed. School software is expensive, a
 
 ## Tech stack
 - Next.js (React + TypeScript) with Tailwind CSS, deployed on Vercel
-- Supabase (database)
+- Supabase (database, teacher login and private voice files)
 - Google Gemini (photo reading and explanations)
 - msedge-tts (free Urdu voice notes)
 - WhatsApp click-to-send links (wa.me)
@@ -24,10 +24,14 @@ Small schools struggle to keep parents informed. School software is expensive, a
 ## Run it locally
 ```
 npm install
-copy .env.example .env.local   # then fill in your keys
 npm run dev
 ```
-Open http://localhost:3000.
+Open http://localhost:3000/login. Without keys the app runs in sample mode, with a made-up class and any email and password.
+
+To use a real database and AI:
+1. Copy `.env.example` to `.env.local` and fill in the keys.
+2. In the Supabase SQL Editor, run the files in `db/`: `schema.sql`, then `002-teacher-login.sql`, then `003-voice-notes.sql`.
+3. Run `npm run data:seed`, then `npm run teacher:create`.
 
 ## Team
 | Member | Role |

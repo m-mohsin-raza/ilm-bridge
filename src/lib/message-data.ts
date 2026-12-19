@@ -160,11 +160,13 @@ function factsFor(student: StudentRecord, language: Lang): ToWrite {
 /** Writes progress messages as drafts. A student's old draft is replaced, so there is never a second one. */
 export async function writeProgress(studentIds: string[], context: MessageContext): Promise<Message[]> {
   const { store } = context;
-  const [students, existing] = await Promise.all([store.students(), store.list()]);
+  const students = await store.students();
   const wanted = students.filter((s) => studentIds.includes(s.id) && s.marks.length > 0);
   if (wanted.length === 0) throw new Error("These students have no marks yet.");
 
   const texts = await context.write(wanted.map((s) => factsFor(s, s.preferred_language)));
+  // Read after the slow writing, so a draft made meanwhile is replaced too.
+  const existing = await store.list();
   const rows: MessageRow[] = [];
   const fresh: NewMessage[] = [];
   for (const student of wanted) {

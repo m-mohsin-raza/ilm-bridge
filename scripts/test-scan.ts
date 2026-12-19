@@ -72,14 +72,18 @@ check("only one reading: every row must be checked", () => {
 
 const row = (studentId: string, value: unknown) => ({ studentId, value });
 check("saving: empty marks are kept apart, not saved as 0", () => {
-  assert.deepEqual(checkRows(marks, [row("s1", 0), row("s2", null)], students), { filled: [row("s1", 0)], empty: ["s2"] });
+  assert.deepEqual(checkRows(marks, [row("s1", 0), row("s2", null), row("s3", 4)], students), { filled: [row("s1", 0), row("s3", 4)], empty: ["s2"] });
 });
 check("saving: wrong values, other classes and copies are refused", () => {
-  assert.throws(() => checkRows(marks, [row("s1", 11)], students));
-  assert.throws(() => checkRows(marks, [row("s1", "present")], students));
-  assert.throws(() => checkRows(marks, [row("other", 5)], students));
-  assert.throws(() => checkRows(marks, [row("s1", 5), row("s1", 6)], students));
-  assert.throws(() => checkRows(marks, [row("s1", null)], students));
+  const rest = [row("s2", 5), row("s3", 5)];
+  assert.throws(() => checkRows(marks, [row("s1", 11), ...rest], students));
+  assert.throws(() => checkRows(marks, [row("s1", "present"), ...rest], students));
+  assert.throws(() => checkRows(marks, [row("other", 5), ...rest], students), /not in this class/);
+  assert.throws(() => checkRows(marks, [row("s1", 5), row("s1", 6), row("s2", 5)], students), /twice/);
+  assert.throws(() => checkRows(marks, ["s1", "s2", "s3"].map((id) => row(id, null)), students), /nothing to save/);
+});
+check("saving marks needs every student in the list, also the empty ones", () => {
+  assert.throws(() => checkRows(marks, [row("s1", 5)], students), /missing/);
 });
 check("saving attendance needs every student", () => {
   const all = [row("s1", "present"), row("s2", "absent"), row("s3", "leave")];

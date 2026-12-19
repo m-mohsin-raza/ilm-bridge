@@ -1,7 +1,7 @@
 // The text of every parent message: the facts, what the AI is asked, the checks on its answer,
 // and the fixed absence alert. No network here, so it is easy to test: npm run test:messages
 import { z } from "zod";
-import { LOW_ATTENDANCE_BELOW, type studentResults } from "./calculate";
+import { LOW_ATTENDANCE_BELOW, shortName, topicKey, type studentResults } from "./calculate";
 import type { Lang, Message } from "./types";
 
 type Results = ReturnType<typeof studentResults>;
@@ -58,7 +58,7 @@ export function progressFacts(results: Results): Facts {
       lines: [
         `${t.percent}% overall`,
         ...quizzes
-          .filter((q) => q.topic === t.topic && q.subject === t.subject)
+          .filter((q) => topicKey(q) === topicKey(t))
           .map((q) => `${q.title}: ${q.obtained} out of ${q.total}`),
       ],
     })),
@@ -100,7 +100,9 @@ export const writingSchema = z.object({
 
 const IN_URDU = `Language: Urdu, for every message.
 - Natural, simple Urdu in Urdu script, as a kind Pakistani teacher speaks to a parent. Full, flowing sentences, not notes.
-- Write the child's name in Urdu script. Write school topics with a simple Urdu word and the English word in brackets, like کسر (Fractions), فعل کے زمانے (Tenses) or مادہ (Matter). Use digits like 3 and 10. Never use Hindi words or Devanagari.
+- Write the child's name in Urdu script. Write school topics with a simple Urdu word and the English word in brackets, like کسر (Fractions), اعشاریہ (Decimals), جیومیٹری (Geometry), فعل کے زمانے (Tenses), عبارت فہمی (Comprehension), قواعد (Grammar), مادہ (Matter) and پودے (Plants). Never spell an English word in Urdu letters, like پلانٹس. Use digits like 3 and 10. Never use Hindi words or Devanagari.
+- Praise the work, not the child: "علی کا قواعد (Grammar) میں کام اچھا ہے", never "علی قواعد میں اچھے ہیں".
+- For missed days write it like this, with the real numbers: "پچھلے 20 دنوں میں سے 6 دن غیر حاضری رہی".
 - We do not know if the child is a boy or a girl. Never show a gender about the child, even if the name suggests one. Build sentences with "کو", "کے نمبر" or "سے پوچھیں". Never write "کر رہا ہے", "کر رہی ہے", "گیا" or "گئی" about the child.
 
 Good example, for other facts:
@@ -118,19 +120,20 @@ tip: "Put some 10, 5 and 2 rupee coins on the table today. Ask Sara how to make 
 export function writingPrompt(students: ToWrite[]): string {
   const list = students.map((s) => ({
     rollNo: s.rollNo,
-    childName: s.name.trim().split(/\s+/)[0],
+    childName: shortName(s.name),
     needsHelp: s.needsHelp,
     attendanceIsLow: s.attendanceIsLow,
-    facts: s.facts,
+    // "Matter (Science)" made the AI put the subject in its brackets instead of the topic.
+    facts: JSON.parse(JSON.stringify(s.facts).replace(/ \((Maths|English|Urdu|Science)\)/g, ", a $1 topic")),
   }));
   return `You help a school teacher in Pakistan write short WhatsApp messages to parents. The teacher reads every message before it is sent. Many parents did not study these subjects, so use very simple, warm, everyday words.
 
 Write one message for each student below. Use only that student's facts.
 
-summary: two or three short sentences.
+summary: two or three short sentences. Say the child's name in the first sentence.
 - If the facts list something under "Doing well", start with one or two of those, without their marks.
 - Then say what is difficult, with the marks from the quizzes. If there are several weak topics, name at most two.
-- If attendanceIsLow is true, also say how many of the last school days were missed (never "this month") and kindly ask for regular attendance. If it is false, do not mention attendance at all.
+- If attendanceIsLow is true, also say how many school days were missed out of the total in the facts (never "this month") and kindly ask for regular attendance. If it is false, do not mention attendance at all.
 - If needsHelp is false, say clearly that things are going well, and mention the first topic only as something to practise a little.
 - Use only numbers that are in the facts, written as digits. Never work out a new number. Never compare with other students.
 - Do not blame anyone, guess a reason, or make promises.
@@ -172,7 +175,7 @@ export function problemWith(student: ToWrite, text: { summary: string; tip: stri
   const latinLetters = both.match(/[a-z]/gi)?.length ?? 0;
   if (student.language === "ur" ? urduLetters < latinLetters : urduLetters > 0) return "wrong language";
   if (student.language === "en" && /\b(he|she|his|her|hers|him)\b/i.test(both)) return "shows a gender";
-  if (student.language === "ur" && /(کر|دکھا|پڑھ|سیکھ|لے|دے) رہ[ای] ہے/.test(both)) return "shows a gender";
+  if (student.language === "ur" && /(کر|دکھا|پڑھ|سیکھ|لے|دے) رہ[ای] ہے|(?<!نمبر[^۔]*)میں (بہت )?اچھ[ےی] ہیں/.test(both)) return "shows a gender";
   return null;
 }
 

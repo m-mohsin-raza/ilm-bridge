@@ -23,7 +23,7 @@ export function attendancePercent(days: { status: Attendance }[]): number | null
   return percent(days.filter((d) => d.status === "present").length, days.length);
 }
 
-const topicKey = (t: { subject: string; topic: string }) =>
+export const topicKey = (t: { subject: string; topic: string }) =>
   `${t.subject.trim().toLowerCase()}|${t.topic.trim().toLowerCase()}`;
 
 /** One result per topic, lowest first. English Comprehension and Urdu Comprehension stay separate. */
@@ -47,6 +47,12 @@ export function studentStatus(attendance: number | null, topics: Topic[]): Statu
   const weakTopic = topics.some((t) => t.percent < WEAK_BELOW);
   if (lowAttendance && weakTopic) return "at_risk";
   return lowAttendance || weakTopic ? "needs_help" : "on_track";
+}
+
+/** "Ali Hassan" as "Ali". Muhammad, Syed or Abdul alone does not say which child, so then the full name is used. */
+export function shortName(name: string): string {
+  const first = name.trim().split(/\s+/)[0];
+  return /^(m[uo]ha?mm?[ae]d|md|m|syeda?|abdul)\.?$/i.test(first) ? name.trim() : first;
 }
 
 /** Puts one student's records in date order and adds every calculated number. */
@@ -84,15 +90,14 @@ export function classResults(students: ClassStudent[]) {
   );
 
   // First names, as in the design. The full name is used when two students share a first name.
-  const first = (name: string) => name.trim().split(/\s+/)[0];
-  const shortName = (name: string) =>
-    students.filter((s) => first(s.name) === first(name)).length > 1 ? name : first(name);
+  const listName = (name: string) =>
+    students.filter((s) => shortName(s.name) === shortName(name)).length > 1 ? name : shortName(name);
 
   const weak = new Map<string, { topic: string; subject: string; students: string[]; lowest: number }>();
   for (const student of ordered) {
     for (const t of student.weakTopics) {
       const entry = weak.get(topicKey(t)) ?? { topic: t.topic, subject: t.subject, students: [], lowest: 100 };
-      entry.students.push(shortName(student.name));
+      entry.students.push(listName(student.name));
       entry.lowest = Math.min(entry.lowest, t.percent);
       weak.set(topicKey(t), entry);
     }
