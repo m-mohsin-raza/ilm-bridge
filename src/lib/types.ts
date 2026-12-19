@@ -1,0 +1,61 @@
+export type Lang = "ur" | "en";
+export type Attendance = "present" | "absent" | "leave";
+export type Status = "on_track" | "needs_help" | "at_risk";
+
+export type Topic = { subject: string; topic: string; percent: number };
+export type Day = { date: string; status: Attendance }; // "2026-12-18"
+
+export type ClassPage = {
+  className: string;
+  teacherName: string;
+  lastDate: string | null;
+  presentCount: number;
+  messagesToReview: number;       // all drafts
+  absentToReview: number;         // how many of those are absence alerts
+  toWrite: string[];              // student ids for writeMessages(), still without a recent message
+  students: {
+    id: string; rollNo: number; name: string;
+    days: Day[]; average: number | null; weakTopics: Topic[]; status: Status;
+  }[];
+  weakestTopics: { topic: string; subject: string; students: string[] }[];
+};
+
+export type StudentPage = {
+  id: string; rollNo: number; name: string;
+  parentName: string; language: Lang;
+  average: number | null; topics: Topic[]; days: Day[];
+  quizzes: { title: string; subject: string; topic: string; obtained: number; total: number; date: string }[];
+};
+
+// What the teacher fills in before a photo is read
+export type ScanDetails =
+  | { kind: "attendance"; date: string }
+  | { kind: "marks"; subject: string; topic: string; total: number; date: string };
+
+// One row in the check table. value is a mark, or an attendance status, or null
+export type ScanRow = {
+  studentId: string; rollNo: number; name: string;
+  value: number | Attendance | null; unclear: boolean;
+};
+
+export type Message = {
+  id: string; studentId: string; studentName: string; parentName: string;
+  kind: "progress" | "absence";
+  reason: string;                 // "Fractions" or "Absent on 18 December"
+  language: Lang;
+  body: string;                   // full WhatsApp text
+  summary: string;                // editable part of body
+  tip: string | null;             // second editable part; null for an absence alert
+  voiceUrl: string | null;        // Urdu voice note, only if built
+  status: "draft" | "approved" | "skipped" | "sent"; // "sent" = opened in WhatsApp
+  facts: { title: string; lines: string[] }[];
+  phone: string; waLink: string; parentLink: string;
+};
+
+export type ParentPage = {
+  studentName: string; className: string; language: Lang;
+  // Latest approved progress message. Absence alerts are not shown here.
+  message: { summary: string; tip: string | null; voiceUrl: string | null } | null;
+  attendancePercent: number | null; average: number | null;
+  topics: Topic[]; days: Day[];
+};

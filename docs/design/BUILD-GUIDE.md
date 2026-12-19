@@ -16,7 +16,7 @@ For Salman. Every screen is designed, so the job is to build these pages, not de
 - **Salman:** all pages and components, using sample data first.
 - **Mohsin:** login check, database, photo reading, AI messages, and the calculations.
 
-All pages get their data from one file, `src/lib/data.ts`. Create it with the functions listed below, returning sample data from `data/sample/class.json`. Mohsin then replaces the inside of each function with the real code. Keep the function names and types exactly the same, and the pages will keep working.
+Pages get their data only from the functions listed under **Data** below. `getClassPage()` and `getStudent(id)` are ready. Add the others with sample data, and Mohsin then replaces the inside of each one with the real code. Keep the function names and types exactly the same, and the pages will keep working.
 
 ## Mid hackathon features and their screens
 
@@ -129,11 +129,11 @@ The server calculates these. They are here so the sample data matches.
 | Needs help | Attendance below 75%, or at least one topic below 50% |
 | On track | Everything else |
 
-A topic's percentage is the marks received divided by the total marks, across all quizzes on that topic.
+A topic's percentage is the marks received divided by the total marks, across all quizzes on that topic. Attendance is the present days out of the last 25 school days. Leave counts as not present.
 
 ## Data
 
-Put these types in `src/lib/types.ts`:
+These types are already in `src/lib/types.ts`:
 
 ```ts
 export type Lang = "ur" | "en";
@@ -148,7 +148,9 @@ export type ClassPage = {
   teacherName: string;
   lastDate: string | null;
   presentCount: number;
-  messagesToReview: number;
+  messagesToReview: number;       // all drafts
+  absentToReview: number;         // how many of those are absence alerts
+  toWrite: string[];              // student ids for writeMessages(), still without a recent message
   students: {
     id: string; rollNo: number; name: string;
     days: Day[]; average: number | null; weakTopics: Topic[]; status: Status;
@@ -197,12 +199,30 @@ export type ParentPage = {
 };
 ```
 
-Functions in `src/lib/data.ts` (all are `async`):
+### Ready to use
+
+Both are in `src/lib/data.ts`. In sample mode they give the made-up class, so you need no keys. On the live site they read the database.
 
 | Function | Gives back |
 |---|---|
-| `getClassPage()` | `ClassPage` |
-| `getStudent(id)` | `StudentPage` |
+| `getClassPage()` | `ClassPage`, already in the right order: At risk, Needs help, On track |
+| `getStudent(id)` | `StudentPage`, or `null` if there is no such student. Then call `notFound()` |
+
+- Call them in a server component inside `<Suspense>`, and pass the result to your components.
+- **Do not calculate averages, weak topics or status in the pages.** Show the numbers as they come.
+- `days` and `quizzes` go from oldest to newest. `topics` and `weakTopics` go from lowest to highest.
+- If `average` is `null`, show a dash, not 0%.
+- If `messagesToReview` is 0 and `toWrite` has students, show **Write N messages** and pass `toWrite` to `writeMessages()`.
+
+### For you to add, with sample data
+
+- Reading goes in `src/lib/data.ts`: `getMessages()` and `getParentPage(token)`.
+- Everything else goes in a new file, `src/lib/actions.ts`, with `"use server"` as its first line. Buttons can only call functions from that file.
+
+All are `async`:
+
+| Function | Gives back |
+|---|---|
 | `readPhoto(details, photo)` | `ScanRow[]` |
 | `saveRecords(details, rows)` | number of students saved. Saving attendance also prepares the absence alerts |
 | `getMessages()` | `Message[]` |
@@ -227,7 +247,7 @@ The login check is ready, so only the login page design is left. Import these tw
 - While `login()` runs, turn the button off and show **Logging in...** (`useTransition` works well).
 - **You need no keys and no teacher password.** With `npm run dev` and no Supabase address in `.env.local`, the app runs in sample mode: any email and password opens `/teacher`, and the password `wrong` shows the red message. This never works on the live site.
 - Wrap any part that loads data in `<Suspense>` with a simple loading version. Without it, `npm run build` fails in this Next.js version.
-- Do not change `src/proxy.ts`, `src/lib/auth.ts`, `src/lib/auth-actions.ts`, `src/lib/sample-mode.ts` or `src/lib/supabase/`.
+- Do not change `src/proxy.ts`, `src/lib/types.ts`, `src/lib/calculate.ts`, `src/lib/class-data.ts`, `src/lib/sample-class.ts`, `src/lib/auth.ts`, `src/lib/auth-actions.ts`, `src/lib/sample-mode.ts` or `src/lib/supabase/`.
 
 ## Screens
 
@@ -268,7 +288,7 @@ The login check is ready, so only the login page design is left. Import these tw
 **Rules**
 
 - Order: At risk, Needs help, On track.
-- If no messages are written yet, the blue panel shows **Write 5 messages** instead.
+- If there is nothing to review but `toWrite` has students, the blue panel shows **Write 5 messages** instead (use the real number).
 - The status always has words, never colour alone.
 
 ### 03 Student page

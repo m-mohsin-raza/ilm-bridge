@@ -10,6 +10,7 @@
     "data:generate": "tsx scripts/generate-sample-data.ts",
     "data:seed": "tsx scripts/seed-supabase.ts",
     "teacher:create": "tsx scripts/create-teacher.ts",
+    "test:numbers": "tsx --conditions=react-server scripts/test-numbers.ts",
     "test:voice": "tsx scripts/test-urdu-voice.ts",
     "test:gemini": "tsx scripts/test-gemini.ts"
   },
@@ -50,6 +51,7 @@
     "dotenv": "^18.0.10",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "server-only": "^0.0.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.16",
     "typescript": "^5",
