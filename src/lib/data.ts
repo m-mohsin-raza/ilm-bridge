@@ -3,7 +3,8 @@ import { z } from "zod";
 import { requireTeacher } from "./auth";
 import { readClassPage, readStudentPage, toClassPart, toStudentPage } from "./class-data";
 import { sampleMode } from "./sample-mode";
-import type { ClassPage, StudentPage } from "./types";
+import { readScanForm, toScanForm } from "./scan-data";
+import type { ClassPage, ScanForm, StudentPage } from "./types";
 
 // What the pages read. Call these in server components, inside <Suspense>.
 // Functions that change something go in src/lib/actions.ts.
@@ -29,4 +30,14 @@ export async function getStudent(id: string): Promise<StudentPage | null> {
     return record ? toStudentPage(record) : null;
   }
   return z.guid().safeParse(id).success ? readStudentPage(teacher.classId, id) : null;
+}
+
+/** For the scan page: old topics to suggest, and empty rows for typing by hand. */
+export async function getScanForm(): Promise<ScanForm> {
+  const teacher = await requireTeacher();
+  if (sampleMode) {
+    const { sampleClassList, sampleQuizzes } = await import("./sample-class");
+    return toScanForm(sampleClassList(), sampleQuizzes);
+  }
+  return readScanForm(teacher.classId);
 }

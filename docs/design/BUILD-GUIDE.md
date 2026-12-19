@@ -176,6 +176,19 @@ export type ScanRow = {
   value: number | Attendance | null; unclear: boolean;
 };
 
+// What readPhoto() gives back. "unreadable": show "We could not read this photo".
+// "failed": show "Something went wrong" (internet, or the free AI limit).
+export type ScanResult =
+  | { ok: true; rows: ScanRow[] }
+  | { ok: false; reason: "unreadable" | "failed" };
+
+// For the scan form, and for typing by hand
+export type ScanForm = {
+  today: string;                                // newest date the teacher can choose
+  topics: { subject: string; topic: string }[]; // old topics, to suggest
+  emptyRows: ScanRow[];                         // every student in roll number order, no values
+};
+
 export type Message = {
   id: string; studentId: string; studentName: string; parentName: string;
   kind: "progress" | "absence";
@@ -201,30 +214,48 @@ export type ParentPage = {
 
 ### Ready to use
 
-Both are in `src/lib/data.ts`. In sample mode they give the made-up class, so you need no keys. On the live site they read the database.
+These work now. In sample mode they use the made-up class, so you need no keys. On the live site they use the database and the AI.
+
+**For reading, in `src/lib/data.ts`:**
 
 | Function | Gives back |
 |---|---|
 | `getClassPage()` | `ClassPage`, already in the right order: At risk, Needs help, On track |
 | `getStudent(id)` | `StudentPage`, or `null` if there is no such student. Then call `notFound()` |
+| `getScanForm()` | `ScanForm`: today's date, old topics to suggest, and `emptyRows` with every student, for typing by hand |
 
-- Call them in a server component inside `<Suspense>`, and pass the result to your components.
+**For buttons, in `src/lib/actions.ts`:**
+
+| Function | What it does |
+|---|---|
+| `readPhoto(details, photo)` | Gives back a `ScanResult`. It takes about 5 seconds, sometimes up to a minute |
+| `saveRecords(details, rows)` | Gives back the number of students saved. Throws if it could not save |
+
+- Call the reading functions in a server component inside `<Suspense>`, and pass the result to your components.
 - **Do not calculate averages, weak topics or status in the pages.** Show the numbers as they come.
 - `days` and `quizzes` go from oldest to newest. `topics` and `weakTopics` go from lowest to highest.
 - If `average` is `null`, show a dash, not 0%.
 - If `messagesToReview` is 0 and `toWrite` has students, show **Write N messages** and pass `toWrite` to `writeMessages()`.
 
+**Scan page:**
+
+- Shrink the photo first: `const small = await shrinkPhoto(file)` from `src/lib/shrink-photo.ts`, then `readPhoto(details, small)`. If `shrinkPhoto` throws, show **We could not read this photo**.
+- If `ok` is `false`: `unreadable` shows **We could not read this photo**, and `failed` shows **Something went wrong** (both on screen 18).
+- If `readPhoto()` or `saveRecords()` throws, show **Something went wrong** and keep the table as it is.
+- Pass every row to `saveRecords()`, also the empty ones. Turn the button off while it saves.
+- In the date box, use `today` from `getScanForm()` as the newest date.
+- The quiz name, like Quiz 3, is added when saving, so leave it out of the heading on screen 07.
+- Saving attendance will also prepare the absence alerts. Mohsin adds that with the messages.
+
 ### For you to add, with sample data
 
 - Reading goes in `src/lib/data.ts`: `getMessages()` and `getParentPage(token)`.
-- Everything else goes in a new file, `src/lib/actions.ts`, with `"use server"` as its first line. Buttons can only call functions from that file.
+- Everything else goes at the end of `src/lib/actions.ts`. Buttons can only call functions from that file. Do not change the functions already there.
 
 All are `async`:
 
 | Function | Gives back |
 |---|---|
-| `readPhoto(details, photo)` | `ScanRow[]` |
-| `saveRecords(details, rows)` | number of students saved. Saving attendance also prepares the absence alerts |
 | `getMessages()` | `Message[]` |
 | `writeMessages(studentIds, language?)` | `Message[]` |
 | `saveMessageEdit(id, summary, tip)` | `Message`, as a draft |
@@ -247,7 +278,7 @@ The login check is ready, so only the login page design is left. Import these tw
 - While `login()` runs, turn the button off and show **Logging in...** (`useTransition` works well).
 - **You need no keys and no teacher password.** With `npm run dev` and no Supabase address in `.env.local`, the app runs in sample mode: any email and password opens `/teacher`, and the password `wrong` shows the red message. This never works on the live site.
 - Wrap any part that loads data in `<Suspense>` with a simple loading version. Without it, `npm run build` fails in this Next.js version.
-- Do not change `src/proxy.ts`, `src/lib/types.ts`, `src/lib/calculate.ts`, `src/lib/class-data.ts`, `src/lib/sample-class.ts`, `src/lib/auth.ts`, `src/lib/auth-actions.ts`, `src/lib/sample-mode.ts` or `src/lib/supabase/`.
+- Do not change `src/proxy.ts`, `src/lib/types.ts`, `src/lib/calculate.ts`, `src/lib/class-data.ts`, `src/lib/register.ts`, `src/lib/scan-data.ts`, `src/lib/gemini.ts`, `src/lib/shrink-photo.ts`, `src/lib/sample-class.ts`, `src/lib/auth.ts`, `src/lib/auth-actions.ts`, `src/lib/sample-mode.ts` or `src/lib/supabase/`.
 
 ## Screens
 
@@ -328,7 +359,7 @@ The login check is ready, so only the login page design is left. Import these tw
 
 - Subject is a list: Maths, English, Urdu, Science. Topic suggests old topics but also accepts a new one.
 - **Read photo** stays grey until every box is filled and a photo is added.
-- Shrink the photo to 1600 px wide in the browser first, because Vercel refuses large uploads.
+- Shrink the photo first with `shrinkPhoto()`, because Vercel refuses large uploads.
 
 ### 05 Scan: attendance
 

@@ -11,6 +11,8 @@
     "data:seed": "tsx scripts/seed-supabase.ts",
     "teacher:create": "tsx scripts/create-teacher.ts",
     "test:numbers": "tsx --conditions=react-server scripts/test-numbers.ts",
+    "test:scan": "tsx --conditions=react-server scripts/test-scan.ts",
+    "scan:photo": "tsx --conditions=react-server --env-file=.env.local scripts/read-photo.ts",
     "test:voice": "tsx scripts/test-urdu-voice.ts",
     "test:gemini": "tsx scripts/test-gemini.ts"
   },

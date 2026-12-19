@@ -1,7 +1,8 @@
 import "server-only";
 import sample from "../../data/sample/class.json";
 import type { StudentRecord } from "./class-data";
-import type { Attendance, Lang } from "./types";
+import type { ClassStudent, Reading } from "./register";
+import type { Attendance, Lang, ScanDetails } from "./types";
 
 /** The made-up class in the same shape as the database, for sample mode and tests. */
 export function sampleRecords(): StudentRecord[] {
@@ -23,3 +24,23 @@ export function sampleRecords(): StudentRecord[] {
       }),
   }));
 }
+
+export function sampleClassList(): ClassStudent[] {
+  return sample.students.map((s) => ({ studentId: `sample-${s.roll_no}`, rollNo: s.roll_no, name: s.name }));
+}
+
+/** What the AI would read from a photo. Two rows are unclear, as in the design. */
+export function sampleReading(details: ScanDetails): Reading {
+  return {
+    isRegister: true,
+    rows: sample.students.map(({ roll_no: rollNo, name }) => {
+      const value =
+        details.kind === "marks"
+          ? String(Math.min(details.total, sample.marks.find((m) => m.roll_no === rollNo)!.obtained))
+          : sample.attendance.filter((a) => a.roll_no === rollNo).at(-1)!.status;
+      return { rollNo, name, written: value, value, sure: rollNo !== 5 && rollNo !== 8 };
+    }),
+  };
+}
+
+export const sampleQuizzes = sample.assessments.map(({ subject, topic }) => ({ subject, topic }));

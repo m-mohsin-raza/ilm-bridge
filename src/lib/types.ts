@@ -38,6 +38,19 @@ export type ScanRow = {
   value: number | Attendance | null; unclear: boolean;
 };
 
+// What readPhoto() gives back. "unreadable": show "We could not read this photo".
+// "failed": show "Something went wrong" (internet, or the free AI limit).
+export type ScanResult =
+  | { ok: true; rows: ScanRow[] }
+  | { ok: false; reason: "unreadable" | "failed" };
+
+// For the scan form, and for typing by hand
+export type ScanForm = {
+  today: string;                                // newest date the teacher can choose
+  topics: { subject: string; topic: string }[]; // old topics, to suggest
+  emptyRows: ScanRow[];                         // every student in roll number order, no values
+};
+
 export type Message = {
   id: string; studentId: string; studentName: string; parentName: string;
   kind: "progress" | "absence";
