@@ -98,6 +98,7 @@ async function main() {
     `Seeded ${data.class.name}: ${studentRows.length} students, ${asmRows.length} assessments, ` +
       `${data.attendance.length} attendance rows, ${data.marks.length} marks.`,
   );
+  console.log("The class was replaced, so link the teacher again: npm run teacher:create");
 }
 
 main();

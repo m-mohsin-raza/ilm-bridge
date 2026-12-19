@@ -1,0 +1,539 @@
+# ilm-Bridge: build guide for the screens
+
+For Salman. Every screen is designed, so the job is to build these pages, not design new ones. The pictures are in this folder and the numbers match the sections below.
+
+## Rules
+
+1. **Build what is in the pictures.** If something is missing or unclear, ask Mohsin before adding or changing it.
+2. **Use our colours and fonts only.** They are already matched to the screens. No dark mode.
+3. **Use the parts already in `src/components/ui`.** Do not install another UI library.
+4. **Work on your own branch, `salman/screens`,** and open a pull request. Never push to `main`.
+5. **Do not touch** `db/`, `scripts/`, `.env.local`, or the AI and database code. You never need the Supabase secret key.
+6. **Use made-up data only.** No real student names or phone numbers.
+
+## Who does what
+
+- **Salman:** all pages and components, using sample data first.
+- **Mohsin:** login check, database, photo reading, AI messages, and the calculations.
+
+All pages get their data from one file, `src/lib/data.ts`. Create it with the functions listed below, returning sample data from `data/sample/class.json`. Mohsin then replaces the inside of each function with the real code. Keep the function names and types exactly the same, and the pages will keep working.
+
+## Build order
+
+1. Theme colours, top menu and login (01, 12)
+2. Class page and student page (02, 03, 12)
+3. Scan pages (04 to 08, 13, 14)
+4. Messages (09 to 11, 14, 15)
+5. Parent page (16, 17)
+6. Errors and empty pages (18)
+
+If time runs short, finish steps 1 to 5 on a phone and a laptop before any extra polish.
+
+## Pages
+
+| Address | Page | Screens | Login needed |
+|---|---|---|---|
+| `/` | Opens `/teacher`, or `/login` if logged out | | |
+| `/login` | Teacher login | 01, 12 | No |
+| `/teacher` | Class | 02, 12 | Yes |
+| `/teacher/students/[id]` | Student | 03, 12 | Yes |
+| `/teacher/scan` | Scan: form, reading, checking | 04 to 08, 13, 14 | Yes |
+| `/teacher/messages` | Messages | 09 to 11, 14, 15 | Yes |
+| `/p/[token]` | Parent page | 16, 17 | No |
+| `/p/[token]/marks` | Parent: marks | 16, 17 | No |
+| `/p/[token]/attendance` | Parent: attendance | 16, 17 | No |
+
+`/teacher/scan` is one page with three steps, so the photo and the form are not lost between steps.
+
+## Colours
+
+In `src/app/globals.css`, replace the whole `:root { ... }` block with this, and leave the rest of the file as it is:
+
+```css
+:root {
+  --background: #ffffff;
+  --foreground: #131f35;
+  --card: #ffffff;
+  --card-foreground: #131f35;
+  --popover: #ffffff;
+  --popover-foreground: #131f35;
+  --primary: #1957d2;
+  --primary-foreground: #ffffff;
+  --secondary: #e6efff;
+  --secondary-foreground: #1448b0;
+  --muted: #f7f9fd;
+  --muted-foreground: #586478;
+  --accent: #e6efff;
+  --accent-foreground: #131f35;
+  --destructive: #b02a2d;
+  --border: #e2e6ee;
+  --input: #8e9ab0;
+  --ring: #1957d2;
+  --radius: 0.625rem;
+}
+```
+
+All colours used in the screens:
+
+| Use | Colour |
+|---|---|
+| Page background | `#FFFFFF` |
+| Soft background | `#F7F9FD` |
+| Pale blue panel | `#E6EFFF` |
+| Main blue | `#1957D2` |
+| Blue text on pale blue | `#1448B0` |
+| Navy | `#0C2D6F` |
+| Text | `#131F35` |
+| Grey text | `#586478` |
+| Lines | `#E2E6EE` |
+| Present (small bars) | `#C4D8FD` |
+| Leave | `#E9B45C` |
+| Weak bar | `#D98A1F` |
+| Needs help | `#8D5406 on #FFEED3` |
+| At risk, absent | `#B02A2D on #FEEBE9` |
+| Approved | `#1B683E on #E1F7E7` |
+
+## Sizes
+
+- **Fonts:** Geist for English and Noto Nastaliq for Urdu. Both are already set up.
+- **Text:** normal 15 to 16 px, page title 32 px (26 to 28 px on a phone), section title 19 px.
+- **Buttons:** 46 px high, 52 px on a phone, 10 px corners, one blue button per screen.
+- **Input boxes:** 50 px high, with the label always above the box.
+- **Panels:** 14 to 18 px corners. Phone side space is 22 px.
+- **Laptop pages:** at most 1280 px wide, in the centre. Use the phone layout below 768 px.
+
+The grey-blue area, the window corners and the phone frame in the pictures are only for presentation. Do not build them.
+
+## Status rules
+
+The server calculates these. They are here so the sample data matches.
+
+| Status | When |
+|---|---|
+| At risk | Attendance below 75% and at least one topic below 50% |
+| Needs help | Attendance below 75%, or at least one topic below 50% |
+| On track | Everything else |
+
+A topic's percentage is the marks received divided by the total marks, across all quizzes on that topic.
+
+## Data
+
+Put these types in `src/lib/types.ts`:
+
+```ts
+export type Lang = "ur" | "en";
+export type Attendance = "present" | "absent" | "leave";
+export type Status = "on_track" | "needs_help" | "at_risk";
+
+export type Topic = { subject: string; topic: string; percent: number };
+export type Day = { date: string; status: Attendance }; // "2026-12-18"
+
+export type ClassPage = {
+  className: string;
+  teacherName: string;
+  lastDate: string | null;
+  presentCount: number;
+  messagesToReview: number;
+  students: {
+    id: string; rollNo: number; name: string;
+    days: Day[]; average: number | null; weakTopics: Topic[]; status: Status;
+  }[];
+  weakestTopics: { topic: string; subject: string; students: string[] }[];
+};
+
+export type StudentPage = {
+  id: string; rollNo: number; name: string;
+  parentName: string; language: Lang;
+  average: number | null; topics: Topic[]; days: Day[];
+  quizzes: { title: string; subject: string; topic: string; obtained: number; total: number; date: string }[];
+};
+
+// What the teacher fills in before a photo is read
+export type ScanDetails =
+  | { kind: "attendance"; date: string }
+  | { kind: "marks"; subject: string; topic: string; total: number; date: string };
+
+// One row in the check table. value is a mark, or an attendance status, or null
+export type ScanRow = {
+  studentId: string; rollNo: number; name: string;
+  value: number | Attendance | null; unclear: boolean;
+};
+
+export type Message = {
+  id: string; studentId: string; studentName: string; parentName: string;
+  reason: string;                 // "Fractions"
+  language: Lang;
+  body: string;                   // full WhatsApp text
+  summary: string; tip: string;   // the two editable parts of body
+  status: "draft" | "approved" | "skipped" | "sent"; // "sent" = opened in WhatsApp
+  facts: { title: string; lines: string[] }[];
+  phone: string; waLink: string; parentLink: string;
+};
+
+export type ParentPage = {
+  studentName: string; className: string; language: Lang;
+  message: { summary: string; tip: string } | null; // null = nothing approved yet
+  attendancePercent: number | null; average: number | null;
+  topics: Topic[]; days: Day[];
+};
+```
+
+Functions in `src/lib/data.ts` (all are `async`):
+
+| Function | Gives back |
+|---|---|
+| `login(email, password)` | error text, or opens `/teacher` |
+| `logout()` | opens `/login` |
+| `getClassPage()` | `ClassPage` |
+| `getStudent(id)` | `StudentPage` |
+| `readPhoto(details, photo)` | `ScanRow[]` |
+| `saveRecords(details, rows)` | number of students saved |
+| `getMessages()` | `Message[]` |
+| `writeMessages(studentIds, language?)` | `Message[]` |
+| `saveMessageEdit(id, summary, tip)` | `Message`, as a draft |
+| `approveMessage(id)` | `Message` |
+| `skipMessage(id)` | nothing |
+| `markOpened(id)` | nothing |
+| `getParentPage(token)` | `ParentPage`, or `null` if the link is wrong |
+
+## Screens
+
+### 01 Teacher login
+
+![Teacher login](01-login.png)
+
+- **Address:** `/login`
+- **DFD step:** 1
+- **Data:** `login()`
+
+**Buttons**
+
+- **Log in**: checks email and password, then opens `/teacher`
+- **Show**: shows or hides the password
+
+**Rules**
+
+- Wrong details: show the red message from screen 18. Never say which of the two was wrong.
+- No sign-up link. We create the accounts.
+- On a phone, hide the right half.
+
+### 02 Class page
+
+![Class page](02-class.png)
+
+- **Address:** `/teacher`
+- **DFD step:** 4
+- **Data:** `getClassPage()`
+
+**Buttons**
+
+- **Scan register** opens `/teacher/scan`
+- **A student row** opens that student's page
+- **Show all 20 students** opens the full list on this page
+- **Review messages** opens `/teacher/messages`
+
+**Rules**
+
+- Order: At risk, Needs help, On track.
+- If no messages are written yet, the blue panel shows **Write 5 messages** instead.
+- The status always has words, never colour alone.
+
+### 03 Student page
+
+![Student page](03-student.png)
+
+- **Address:** `/teacher/students/[id]`
+- **DFD step:** 4
+- **Data:** `getStudent()`
+
+**Buttons**
+
+- **Class 6-A** goes back to the class
+- **Write to parent** writes one message, then opens it in `/teacher/messages`
+
+**Rules**
+
+- Amber panel: the lowest topic, only if it is below 50%. Hide the panel if there is none.
+- Topics go from lowest to highest. Below 50% is amber.
+
+### 04 Scan: marks
+
+![Scan: marks](04-scan-marks.png)
+
+- **Address:** `/teacher/scan`
+- **DFD step:** 2
+- **Data:** `readPhoto()`
+
+**Buttons**
+
+- **Attendance / Marks** switches the form
+- **Change photo** picks another photo
+- **Read photo** shows screen 06, then screen 07
+- **Type marks by hand** opens screen 07 with empty boxes
+
+**Rules**
+
+- Subject is a list: Maths, English, Urdu, Science. Topic suggests old topics but also accepts a new one.
+- **Read photo** stays grey until every box is filled and a photo is added.
+- Shrink the photo to 1600 px wide in the browser first, because Vercel refuses large uploads.
+
+### 05 Scan: attendance
+
+![Scan: attendance](05-scan-attendance.png)
+
+- **Address:** `/teacher/scan`
+- **DFD step:** 2
+- **Data:** `readPhoto()`
+
+**Buttons**
+
+- **Choose photo** or drop a file
+- **Type attendance by hand** opens screen 08 with nothing selected
+
+**Rules**
+
+- This is also how the marks page looks before a photo is added.
+- Only the date is needed here.
+
+### 06 Reading the photo
+
+![Reading the photo](06-reading.png)
+
+- **Address:** `/teacher/scan`
+- **DFD step:** 2
+- **Data:** `readPhoto()` is running
+
+**Buttons**
+
+- **Cancel** goes back to the form with everything still filled in
+
+**Rules**
+
+- If it fails, show "We could not read this photo" from screen 18.
+- No fake percentage or progress bar.
+
+### 07 Check marks
+
+![Check marks](07-check-marks.png)
+
+- **Address:** `/teacher/scan`
+- **DFD step:** 3
+- **Data:** `saveRecords()`
+
+**Buttons**
+
+- **A mark box** can be edited
+- **Retake photo** goes back to the form
+- **Save marks** saves, then opens the class page with the green message
+
+**Rules**
+
+- Show all 20 students; the page scrolls. The picture shows only the first 10.
+- Amber box and **Please check** when `unclear` is true.
+- An empty box means no mark is saved. Never turn it into 0.
+- Do not accept a mark above the total.
+
+### 08 Check attendance
+
+![Check attendance](08-check-attendance.png)
+
+- **Address:** `/teacher/scan`
+- **DFD step:** 3
+- **Data:** `saveRecords()`
+
+**Buttons**
+
+- **P, A, L** sets present, absent or leave
+- **Save attendance** saves, then opens the class page
+
+**Rules**
+
+- Same layout as screen 07.
+- **Save** stays grey until every student has P, A or L.
+
+### 09 Review messages
+
+![Review messages](09-messages-review.png)
+
+- **Address:** `/teacher/messages`
+- **DFD step:** 5, 6
+- **Data:** `getMessages()`, `approveMessage()`, `skipMessage()`, `writeMessages()`
+
+**Buttons**
+
+- **Approve message** changes to screen 11
+- **Edit** changes to screen 10
+- **Skip** removes it from the list and opens the next one
+- **Urdu / English** writes the message again in that language
+
+**Rules**
+
+- Ask before changing the language if the teacher has edited the text.
+- Urdu text: `dir="rtl"`, `lang="ur"`, class `font-urdu`, line height 2.2 or more.
+
+### 10 Edit a message
+
+![Edit a message](10-messages-edit.png)
+
+- **Address:** `/teacher/messages`
+- **DFD step:** 6
+- **Data:** `saveMessageEdit()`
+
+**Buttons**
+
+- **Save changes** goes back to screen 09 as a draft
+- **Cancel** keeps the old text
+
+**Rules**
+
+- Only two boxes can be edited. The greeting and the teacher's name are plain text.
+- After every edit the teacher must approve again, even if it was approved before.
+
+### 11 Send on WhatsApp
+
+![Send on WhatsApp](11-messages-send.png)
+
+- **Address:** `/teacher/messages`
+- **DFD step:** 7
+- **Data:** `markOpened()`
+
+**Buttons**
+
+- **Open WhatsApp** opens `waLink` in a new tab
+- **Edit again** opens screen 10
+- **See what the parent sees** opens the parent page in a new tab
+
+**Rules**
+
+- Never write Sent or Delivered. After the tap, show **Opened in WhatsApp**.
+- The real message shows a full web address, not the blue Urdu text.
+
+### 12 Phone: login, class, student
+
+![Phone: login, class, student](12-phone-start.png)
+
+- **Address:** same addresses
+- **DFD step:** 1, 4
+- **Data:** same as laptop
+
+**Buttons**
+
+- **5 messages to review** opens the message list
+- **Write to parent** stays fixed at the bottom
+
+**Rules**
+
+- Same pages as the laptop, not a separate app.
+- The class page lists only students who need attention, then **Show all 20 students**.
+
+### 13 Phone: scan and check marks
+
+![Phone: scan and check marks](13-phone-scan.png)
+
+- **Address:** `/teacher/scan`
+- **DFD step:** 2, 3
+- **Data:** same as laptop
+
+**Buttons**
+
+- **Take photo** opens the phone camera
+- **See photo** shows the photo full screen
+
+**Rules**
+
+- Camera: `<input type="file" accept="image/*" capture="environment">`. **Choose a photo** is a second input without `capture`.
+- Unclear rows come first on a phone.
+
+### 14 Phone: attendance, message list
+
+![Phone: attendance, message list](14-phone-attendance-messages.png)
+
+- **Address:** `/teacher/scan`, `/teacher/messages`
+- **DFD step:** 2, 3, 6
+- **Data:** same as laptop
+
+**Buttons**
+
+- **Review** opens that message
+
+**Rules**
+
+- On a phone the list and the message are two steps. On a laptop they sit side by side.
+
+### 15 Phone: review, edit, send
+
+![Phone: review, edit, send](15-phone-message.png)
+
+- **Address:** `/teacher/messages`
+- **DFD step:** 6, 7
+- **Data:** same as laptop
+
+**Buttons**
+
+- The same buttons as screens 09, 10 and 11
+
+**Rules**
+
+- Buttons stay fixed at the bottom while the message scrolls.
+
+### 16 Parent page in Urdu
+
+![Parent page in Urdu](16-parent-urdu.png)
+
+- **Address:** `/p/[token]`
+- **DFD step:** 8
+- **Data:** `getParentPage()`
+
+**Buttons**
+
+- **Attendance box** opens `/p/[token]/attendance`
+- **Average marks box** opens `/p/[token]/marks`
+
+**Rules**
+
+- No login and no menu. Never link to a teacher page.
+- Shown when `language` is `ur`. The page reads right to left, but the bars and names stay left to right.
+- The message appears only after the teacher approves it.
+- On a laptop, keep it as one centre column, 440 px wide.
+
+### 17 Parent page in English
+
+![Parent page in English](17-parent-english.png)
+
+- **Address:** `/p/[token]`
+- **DFD step:** 8
+- **Data:** `getParentPage()`
+
+**Buttons**
+
+- The same as screen 16
+
+**Rules**
+
+- Shown when `language` is `en`. Same parts, left to right.
+
+### 18 Messages the app shows
+
+![Messages the app shows](18-states.png)
+
+- **Address:** on the page named above each box
+- **DFD step:** all
+- **Data:** errors and empty lists
+
+**Buttons**
+
+- **Try again** repeats the last action
+- **Write 5 messages** writes one for each student who needs help
+
+**Rules**
+
+- Use this exact wording.
+- The green message uses the toast that is already in the project (`sonner`).
+
+## Before saying a page is done
+
+- It matches the picture on a laptop and on a real phone.
+- Long names and 20 students do not break it.
+- Its error and empty versions from screen 18 work.
+- Every button can be reached with the Tab key, and every box has a label.
+- `npm run lint` and `npm run build` finish without errors.

@@ -9,6 +9,7 @@
     "lint": "eslint",
     "data:generate": "tsx scripts/generate-sample-data.ts",
     "data:seed": "tsx scripts/seed-supabase.ts",
+    "teacher:create": "tsx scripts/create-teacher.ts",
     "test:voice": "tsx scripts/test-urdu-voice.ts",
     "test:gemini": "tsx scripts/test-gemini.ts"
   },
