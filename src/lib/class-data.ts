@@ -20,12 +20,15 @@ export type StudentRecord = {
   }[];
 };
 
+export const STUDENT_COLUMNS =
+  "id, roll_no, name, parent_name, parent_phone, parent_token, preferred_language, attendance(date, status), marks(obtained, assessments!inner(subject, topic, title, total_marks, date))";
+
 /** Students of one class with their marks and latest attendance, in one request. */
 export async function readStudents(classId: string, studentId?: string): Promise<StudentRecord[]> {
   let query = createDb()
     .from("students")
     .select(
-      "id, roll_no, name, parent_name, parent_phone, parent_token, preferred_language, attendance(date, status), marks(obtained, assessments!inner(subject, topic, title, total_marks, date))",
+      STUDENT_COLUMNS,
     )
     .eq("class_id", classId)
     .order("roll_no")

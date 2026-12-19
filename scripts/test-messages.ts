@@ -7,6 +7,7 @@ import {
   approve, editMessage, listMessages, opened, rewriteIn, skip, writeProgress, type MessageContext,
 } from "../src/lib/message-data";
 import { absenceText, problemWith, progressFacts, progressReason, showPhone, whatsappLink, type ToWrite } from "../src/lib/messages";
+import { toParentPage } from "../src/lib/parent-data";
 import { sampleRecords } from "../src/lib/sample-class";
 import { sampleStore, sampleWrite } from "../src/lib/sample-messages";
 
@@ -115,6 +116,17 @@ async function main() {
   await check("skip: leaves the list", async () => {
     await skip("progress-3", context);
     assert.equal(await get("progress-3"), undefined);
+  });
+
+  await check("parent page: right numbers, and nothing private", () => {
+    const row = { language: "en" as const, summary: "Text", tip: "Tip", audio_url: null, id: "secret", status: "approved" };
+    const page = toParentPage(students[3], "Class 6-A", row);
+    assert.deepEqual([page.studentName, page.attendancePercent, page.average, page.days.length], ["Ayesha Siddiqui", 84, 68, 25]);
+    assert.deepEqual(page.message, { summary: "Text", tip: "Tip", voiceUrl: null });
+    assert.deepEqual(Object.keys(page).sort(), [
+      "attendancePercent", "average", "className", "days", "language", "message", "studentName", "topics",
+    ]);
+    assert.equal(toParentPage(students[0], "Class 6-A", null).message, null);
   });
 
   console.log(`\nAll ${count} checks passed.`);

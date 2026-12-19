@@ -1,12 +1,14 @@
 import "server-only";
+import { connection } from "next/server";
 import { z } from "zod";
 import { requireTeacher } from "./auth";
 import { readClassPage, readStudentPage, toClassPart, toStudentPage } from "./class-data";
 import { messageContext } from "./message-context";
 import { listMessages } from "./message-data";
+import { readParentPage, toParentPage } from "./parent-data";
 import { sampleMode } from "./sample-mode";
 import { readScanForm, toScanForm } from "./scan-data";
-import type { ClassPage, Message, ScanForm, StudentPage } from "./types";
+import type { ClassPage, Message, ParentPage, ScanForm, StudentPage } from "./types";
 
 // What the pages read. Call these in server components, inside <Suspense>.
 // Functions that change something go in src/lib/actions.ts.
@@ -55,4 +57,20 @@ export async function getScanForm(): Promise<ScanForm> {
 /** Messages to review, approved ones, and those opened in WhatsApp in the last 7 days. */
 export async function getMessages(): Promise<Message[]> {
   return listMessages(await messageContext());
+}
+
+/** For the public parent page. No login: the token in the link is the key. Null if the link is wrong. */
+export async function getParentPage(token: string): Promise<ParentPage | null> {
+  await connection(); // always fresh, never saved at build time
+  if (sampleMode) {
+    const { sampleRecords } = await import("./sample-class");
+    const { sampleStore } = await import("./sample-messages");
+    const student = sampleRecords().find((s) => s.parent_token === token);
+    if (!student) return null;
+    const message = (await sampleStore.list()).findLast(
+      (m) => m.student_id === student.id && m.kind === "progress" && (m.status === "approved" || m.status === "sent"),
+    );
+    return toParentPage(student, "Class 6-A", message ?? null);
+  }
+  return readParentPage(token);
 }
