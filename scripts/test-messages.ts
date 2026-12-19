@@ -1,0 +1,123 @@
+// Checks the parent messages: the facts, the checks on the AI's text, approval and WhatsApp links.
+// Needs no keys, internet or database. Run: npm run test:messages
+
+import assert from "node:assert/strict";
+import { results } from "../src/lib/class-data";
+import {
+  approve, editMessage, listMessages, opened, rewriteIn, skip, writeProgress, type MessageContext,
+} from "../src/lib/message-data";
+import { absenceText, problemWith, progressFacts, progressReason, showPhone, whatsappLink, type ToWrite } from "../src/lib/messages";
+import { sampleRecords } from "../src/lib/sample-class";
+import { sampleStore, sampleWrite } from "../src/lib/sample-messages";
+
+let count = 0;
+async function check(name: string, run: () => void | Promise<void>) {
+  await run();
+  count += 1;
+  console.log(`ok  ${name}`);
+}
+
+const students = sampleRecords();
+const numbers = (rollNo: number) => results(students.find((s) => s.roll_no === rollNo)!);
+const ali: ToWrite = { rollNo: 1, name: "Ali Hassan", language: "en", needsHelp: true, attendanceIsLow: false, facts: progressFacts(numbers(1)) };
+const tip = "Cut a roti into 4 parts and ask which part is half.";
+const problem = (summary: string, more: Partial<ToWrite> = {}, home = tip) => problemWith({ ...ali, ...more }, { summary, tip: home });
+
+const context: MessageContext = {
+  store: sampleStore,
+  teacherName: "Miss Ayesha",
+  siteUrl: "https://example.test",
+  write: sampleWrite,
+};
+const get = async (id: string) => (await listMessages(context)).find((m) => m.id === id);
+
+async function main() {
+  await check("facts: Ali's weak topic, strong topics and attendance", () => {
+    assert.deepEqual(ali.facts, [
+      { title: "Fractions (Maths)", lines: ["30% overall", "Quiz 1: 3 out of 10", "Quiz 3: 3 out of 10"] },
+      { title: "Doing well", lines: ["Geometry (Maths) 80%", "Comprehension (English) 80%", "Grammar (Urdu) 80%"] },
+      { title: "Attendance", lines: ["22 of 25 days present", "3 absent"] },
+    ]);
+  });
+  await check("reason in the list", () => {
+    assert.deepEqual([1, 3, 5, 2].map((r) => progressReason(numbers(r))), ["Fractions", "Attendance and marks", "Tenses", "Progress"]);
+  });
+
+  await check("AI text: correct numbers pass, invented numbers do not", () => {
+    assert.equal(problem("Ali got 3 out of 10 in both Fractions quizzes."), null);
+    assert.match(problem("Ali got 4 out of 10 in the Fractions quiz.")!, /number 4/);
+    assert.match(problem("علی کے ۱۰ میں سے ۴ نمبر آئے اور مدد چاہیے۔", { language: "ur" }, "آج گھر پر روٹی کے چار حصے کریں۔")!, /number 4/);
+    assert.equal(problem("علی کے ۱۰ میں سے ۳ نمبر آئے اور مدد چاہیے۔", { language: "ur" }, "آج گھر پر روٹی کے چار حصے کریں۔"), null);
+  });
+  await check("AI text: wrong language, Devanagari, links and empty text are refused", () => {
+    assert.equal(problem("Ali got 3 out of 10 in both quizzes.", { language: "ur" }), "wrong language");
+    assert.equal(problem("علی کو کسر میں مدد چاہیے، 3 نمبر آئے۔"), "wrong language");
+    assert.equal(problem("अली को भिन्न में मदद चाहिए, 3 नंबर आए।", { language: "ur" }), "not in Urdu script");
+    assert.equal(problem("Ali got 3 out of 10. See www.example.com"), "contains a link");
+    assert.equal(problem("Ali got 3 out of 10 and needs his parents."), "shows a gender");
+    assert.equal(problem("علی بہت اچھا کام کر رہا ہے، 3 نمبر آئے۔", { language: "ur" }, "آج گھر پر روٹی کے چار حصے کریں۔"), "shows a gender");
+    assert.equal(problem("Ok."), "too short");
+  });
+
+  await check("absence alert: fixed text in both languages", () => {
+    assert.equal(
+      absenceText("Ali Hassan", "2026-12-18", "ur"),
+      "Ali Hassan کی جمعہ 18 دسمبر کو اسکول سے غیر حاضری لگی ہے۔ اگر کوئی مسئلہ ہو تو اسی نمبر پر بتا دیں۔",
+    );
+    assert.match(absenceText("Ali Hassan", "2026-12-18", "en"), /absent from school on Friday 18 December\./);
+  });
+  await check("phone numbers and WhatsApp links", () => {
+    assert.equal(showPhone("923000000001"), "+92 300 0000001");
+    assert.equal(whatsappLink("+92 300-0000001", "a b&c"), "https://wa.me/923000000001?text=a%20b%26c");
+    assert.equal(whatsappLink(null, "x"), null);
+  });
+
+  await check("list: 2 absent and 5 progress, none can be sent yet", async () => {
+    const list = await listMessages(context);
+    assert.deepEqual(list.map((m) => `${m.studentName}: ${m.reason}`), [
+      "Ali Hassan: Absent on 18 December", "Ahmed Bilal: Absent on 18 December",
+      "Ali Hassan: Fractions", "Ahmed Bilal: Attendance and marks", "Hamza Tariq: Tenses", "Saad Qureshi: Fractions", "Daniyal Malik: Tenses",
+    ]);
+    assert.ok(list.every((m) => m.status === "draft" && m.waLink === null));
+  });
+  await check("a draft cannot be opened in WhatsApp", async () => {
+    await assert.rejects(opened("progress-1", context));
+    assert.equal((await get("progress-1"))!.status, "draft");
+  });
+  await check("approve: the link carries exactly the text the teacher saw", async () => {
+    const before = (await get("progress-1"))!;
+    const after = await approve("progress-1", context);
+    assert.equal(after.body, before.body);
+    assert.equal(new URL(after.waLink!).searchParams.get("text"), before.body);
+    assert.ok(after.body.includes("https://example.test/p/sample-1"));
+    await assert.rejects(approve("progress-1", context), /has changed/);
+    await opened("progress-1", context);
+    assert.equal((await get("progress-1"))!.status, "sent");
+  });
+  await check("edit: must be approved again, even after it was opened", async () => {
+    const edited = await editMessage("progress-1", "New text", "New tip", context);
+    assert.deepEqual([edited.status, edited.waLink, edited.summary, edited.tip], ["draft", null, "New text", "New tip"]);
+    await assert.rejects(editMessage("progress-1", "Text", null, context), /tip is empty/);
+  });
+  await check("change language: becomes a draft in that language", async () => {
+    await approve("absence-1", context);
+    const english = await rewriteIn("absence-1", "en", context);
+    assert.deepEqual([english.status, english.language, english.tip], ["draft", "en", null]);
+    assert.match(english.body, /^Assalam-o-Alaikum,\n\nAli Hassan was absent/);
+    assert.ok(!english.body.includes("/p/"));
+  });
+  await check("write again: replaces the draft instead of adding a second one", async () => {
+    const [message] = await writeProgress(["sample-1"], context);
+    assert.equal(message.id, "progress-1");
+    assert.equal((await listMessages(context)).length, 7);
+    await assert.rejects(writeProgress(["someone-else"], context));
+  });
+  await check("skip: leaves the list", async () => {
+    await skip("progress-3", context);
+    assert.equal(await get("progress-3"), undefined);
+  });
+
+  console.log(`\nAll ${count} checks passed.`);
+}
+
+main();

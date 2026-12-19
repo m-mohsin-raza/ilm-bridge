@@ -6,14 +6,16 @@ import { z } from "zod";
 // the bigger ones are often busy on the free plan, so they are only the backup.
 export const FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const;
 export const BACKUP_MODELS = ["gemini-3.8-flash", "gemini-3.7-flash"] as const;
-const TIMEOUT_MS = 20_000;
 const BUSY_WAIT_MS = 1_000;
 
+type Options = { timeoutMs?: number; thinking?: ThinkingLevel };
+
 /** Asks the models one after another (list a model twice to retry it) until one gives an answer that fits the schema, or throws. */
-export async function askGemini<T>(schema: z.ZodType<T>, contents: Part[], models: readonly string[]): Promise<T> {
+export async function askGemini<T>(schema: z.ZodType<T>, contents: Part[], models: readonly string[], options: Options = {}): Promise<T> {
+  const { timeoutMs = 20_000, thinking = ThinkingLevel.LOW } = options;
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("Missing GEMINI_API_KEY. Add it to .env.local, or to the Vercel project settings.");
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: TIMEOUT_MS, retryOptions: { attempts: 1 } } });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: timeoutMs, retryOptions: { attempts: 1 } } });
 
   let lastError: unknown;
   for (const model of models) {
@@ -24,7 +26,7 @@ export async function askGemini<T>(schema: z.ZodType<T>, contents: Part[], model
         config: {
           responseMimeType: "application/json",
           responseJsonSchema: z.toJSONSchema(schema),
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          thinkingConfig: { thinkingLevel: thinking },
         },
       });
       return schema.parse(JSON.parse(text ?? ""));

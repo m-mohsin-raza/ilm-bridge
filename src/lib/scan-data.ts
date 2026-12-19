@@ -1,5 +1,6 @@
 import "server-only";
 import { askGemini, BACKUP_MODELS, FAST_MODELS } from "./gemini";
+import { updateAbsenceAlerts } from "./message-data";
 import { checkRows, combineReadings, readingPrompt, readingSchema, todayInPakistan, type ClassStudent } from "./register";
 import { createDb } from "./supabase/server";
 import type { ScanDetails, ScanForm, ScanRow } from "./types";
@@ -66,6 +67,7 @@ export async function saveRegister(classId: string, details: ScanDetails, rows: 
       { onConflict: "student_id,date" },
     );
     check("save the attendance", error);
+    await updateAbsenceAlerts(classId, details.date, filled);
     return filled.length;
   }
 

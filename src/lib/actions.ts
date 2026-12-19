@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireTeacher } from "./auth";
+import { messageContext } from "./message-context";
+import { approve, editMessage, opened, rewriteIn, skip, writeProgress } from "./message-data";
 import { checkRows, scanDetails, toScanRows } from "./register";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readRegister, saveRegister } from "./scan-data";
-import type { ScanDetails, ScanResult, ScanRow } from "./types";
+import type { Lang, Message, ScanDetails, ScanResult, ScanRow } from "./types";
 
 // What the buttons call. Anyone can send a request to these functions,
 // so each one checks the login first and never trusts what it is given.
@@ -45,4 +47,59 @@ export async function saveRecords(details: ScanDetails, rows: ScanRow[]): Promis
   const saved = await saveRegister(teacher.classId, quiz, rows);
   revalidatePath("/teacher", "layout"); // so the class page shows the new numbers
   return saved;
+}
+
+// ---- Messages ----
+// Each one throws if it could not be done. Then show "Something went wrong" and keep the page as it is.
+
+const messageId = z.string().min(1).max(64);
+const messageText = z.string().trim().min(1).max(1500);
+const refreshTeacherPages = () => revalidatePath("/teacher", "layout");
+
+/**
+ * Writes a progress message for each student, as a draft in the language the parent prefers.
+ * If the AI could not write some of them, only the finished ones come back.
+ */
+export async function writeMessages(studentIds: string[]): Promise<Message[]> {
+  const context = await messageContext();
+  const messages = await writeProgress(z.array(messageId).min(1).max(30).parse(studentIds), context);
+  refreshTeacherPages();
+  return messages;
+}
+
+/** Urdu / English: writes this message again in that language, as a draft. */
+export async function changeLanguage(id: string, language: Lang): Promise<Message> {
+  const context = await messageContext();
+  const message = await rewriteIn(messageId.parse(id), z.enum(["ur", "en"]).parse(language), context);
+  refreshTeacherPages();
+  return message;
+}
+
+/** Saves the teacher's text as a draft, so it must be approved again. tip is null for an absence alert. */
+export async function saveMessageEdit(id: string, summary: string, tip: string | null): Promise<Message> {
+  const context = await messageContext();
+  const message = await editMessage(messageId.parse(id), messageText.parse(summary), messageText.nullable().parse(tip), context);
+  refreshTeacherPages();
+  return message;
+}
+
+/** After this the message has a waLink, and a progress message appears on the parent page. */
+export async function approveMessage(id: string): Promise<Message> {
+  const context = await messageContext();
+  const message = await approve(messageId.parse(id), context);
+  refreshTeacherPages();
+  return message;
+}
+
+export async function skipMessage(id: string): Promise<void> {
+  const context = await messageContext();
+  await skip(messageId.parse(id), context);
+  refreshTeacherPages();
+}
+
+/** Call it when the teacher taps Open WhatsApp. We cannot know if it was really sent. */
+export async function markOpened(id: string): Promise<void> {
+  const context = await messageContext();
+  await opened(messageId.parse(id), context);
+  refreshTeacherPages();
 }

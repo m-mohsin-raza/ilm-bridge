@@ -10,6 +10,8 @@ export type StudentRecord = {
   roll_no: number;
   name: string;
   parent_name: string | null;
+  parent_phone: string | null;
+  parent_token: string;
   preferred_language: Lang;
   attendance: { date: string; status: Attendance }[];
   marks: {
@@ -19,11 +21,11 @@ export type StudentRecord = {
 };
 
 /** Students of one class with their marks and latest attendance, in one request. */
-async function readStudents(classId: string, studentId?: string): Promise<StudentRecord[]> {
+export async function readStudents(classId: string, studentId?: string): Promise<StudentRecord[]> {
   let query = createDb()
     .from("students")
     .select(
-      "id, roll_no, name, parent_name, preferred_language, attendance(date, status), marks(obtained, assessments!inner(subject, topic, title, total_marks, date))",
+      "id, roll_no, name, parent_name, parent_phone, parent_token, preferred_language, attendance(date, status), marks(obtained, assessments!inner(subject, topic, title, total_marks, date))",
     )
     .eq("class_id", classId)
     .order("roll_no")
@@ -37,7 +39,7 @@ async function readStudents(classId: string, studentId?: string): Promise<Studen
   return data;
 }
 
-function results(record: StudentRecord) {
+export function results(record: StudentRecord) {
   return studentResults({
     days: record.attendance,
     quizzes: record.marks.map(({ obtained, assessments: quiz }) => ({
@@ -75,7 +77,7 @@ export function toStudentPage(record: StudentRecord): StudentPage {
   };
 }
 
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 async function readMessageCounts(classId: string) {
   const since = new Date(Date.now() - WEEK_MS).toISOString();

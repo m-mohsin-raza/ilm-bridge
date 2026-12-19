@@ -2,9 +2,11 @@ import "server-only";
 import { z } from "zod";
 import { requireTeacher } from "./auth";
 import { readClassPage, readStudentPage, toClassPart, toStudentPage } from "./class-data";
+import { messageContext } from "./message-context";
+import { listMessages } from "./message-data";
 import { sampleMode } from "./sample-mode";
 import { readScanForm, toScanForm } from "./scan-data";
-import type { ClassPage, ScanForm, StudentPage } from "./types";
+import type { ClassPage, Message, ScanForm, StudentPage } from "./types";
 
 // What the pages read. Call these in server components, inside <Suspense>.
 // Functions that change something go in src/lib/actions.ts.
@@ -15,8 +17,16 @@ export async function getClassPage(): Promise<ClassPage> {
   if (sampleMode) {
     const { sampleRecords } = await import("./sample-class");
     const part = toClassPart(sampleRecords());
-    // The counts from the design. The real ones come from the database.
-    return { className: teacher.className, teacherName: teacher.name, ...part, messagesToReview: 7, absentToReview: 2, toWrite: [] };
+    const { sampleStore } = await import("./sample-messages");
+    const drafts = (await sampleStore.list()).filter((m) => m.status === "draft");
+    return {
+      className: teacher.className,
+      teacherName: teacher.name,
+      ...part,
+      messagesToReview: drafts.length,
+      absentToReview: drafts.filter((m) => m.kind === "absence").length,
+      toWrite: [],
+    };
   }
   return readClassPage(teacher);
 }
@@ -40,4 +50,9 @@ export async function getScanForm(): Promise<ScanForm> {
     return toScanForm(sampleClassList(), sampleQuizzes);
   }
   return readScanForm(teacher.classId);
+}
+
+/** Messages to review, approved ones, and those opened in WhatsApp in the last 7 days. */
+export async function getMessages(): Promise<Message[]> {
+  return listMessages(await messageContext());
 }

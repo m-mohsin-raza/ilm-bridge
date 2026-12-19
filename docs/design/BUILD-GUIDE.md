@@ -194,13 +194,17 @@ export type Message = {
   kind: "progress" | "absence";
   reason: string;                 // "Fractions" or "Absent on 18 December"
   language: Lang;
-  body: string;                   // full WhatsApp text
+  body: string;                   // full WhatsApp text, exactly as it will be sent
+  greeting: string;               // first line of body, cannot be edited
   summary: string;                // editable part of body
   tip: string | null;             // second editable part; null for an absence alert
+  signOff: string;                // teacher's name, cannot be edited
   voiceUrl: string | null;        // Urdu voice note, only if built
   status: "draft" | "approved" | "skipped" | "sent"; // "sent" = opened in WhatsApp
   facts: { title: string; lines: string[] }[];
-  phone: string; waLink: string; parentLink: string;
+  phone: string;                  // "+92 300 0000001"
+  waLink: string | null;          // null until the teacher approves
+  parentLink: string;
 };
 
 export type ParentPage = {
@@ -222,6 +226,7 @@ These work now. In sample mode they use the made-up class, so you need no keys. 
 |---|---|
 | `getClassPage()` | `ClassPage`, already in the right order: At risk, Needs help, On track |
 | `getStudent(id)` | `StudentPage`, or `null` if there is no such student. Then call `notFound()` |
+| `getMessages()` | `Message[]`: drafts, approved, and those opened in WhatsApp in the last 7 days. Skipped ones are left out |
 | `getScanForm()` | `ScanForm`: today's date, old topics to suggest, and `emptyRows` with every student, for typing by hand |
 
 **For buttons, in `src/lib/actions.ts`:**
@@ -229,7 +234,13 @@ These work now. In sample mode they use the made-up class, so you need no keys. 
 | Function | What it does |
 |---|---|
 | `readPhoto(details, photo)` | Gives back a `ScanResult`. It takes about 5 seconds, sometimes up to a minute |
-| `saveRecords(details, rows)` | Gives back the number of students saved. Throws if it could not save |
+| `saveRecords(details, rows)` | Gives back the number of students saved. Throws if it could not save. Saving attendance also prepares the absence alerts |
+| `writeMessages(studentIds)` | AI writes a progress message for each student, as drafts. Takes about 15 seconds, sometimes up to a minute. May give back fewer messages than asked |
+| `changeLanguage(id, "ur" or "en")` | Writes this message again in that language, as a draft |
+| `saveMessageEdit(id, summary, tip)` | Saves the edit as a draft. `tip` is `null` for an absence alert |
+| `approveMessage(id)` | Approves it. The message it gives back has a `waLink` |
+| `skipMessage(id)` | Removes it from the list |
+| `markOpened(id)` | Call it when the teacher taps **Open WhatsApp** |
 
 - Call the reading functions in a server component inside `<Suspense>`, and pass the result to your components.
 - **Do not calculate averages, weak topics or status in the pages.** Show the numbers as they come.
@@ -245,25 +256,29 @@ These work now. In sample mode they use the made-up class, so you need no keys. 
 - Pass every row to `saveRecords()`, also the empty ones. Turn the button off while it saves.
 - In the date box, use `today` from `getScanForm()` as the newest date.
 - The quiz name, like Quiz 3, is added when saving, so leave it out of the heading on screen 07.
-- Saving attendance will also prepare the absence alerts. Mohsin adds that with the messages.
+
+**Messages page:**
+
+- `body` is the exact WhatsApp text, so show it on screens 09, 11, 15, 19 and 20 with `whitespace-pre-line`. On the edit screen show `greeting`, the two boxes (`summary` and `tip`), then `signOff`.
+- The greeting and the teacher's name are a little different from the pictures. Show what `greeting` and `signOff` give you.
+- `waLink` is `null` until the message is approved. Make **Open WhatsApp** a normal link (`<a href={waLink} target="_blank">`) that also calls `markOpened(id)`, or phones block the new window.
+- The status `sent` only means opened. Always write **Opened in WhatsApp**.
+- The tab numbers count only drafts.
+- While messages are being written, show **Writing messages** without "2 of 5 done".
+- If any of these functions throws, show **Something went wrong** and keep the text on the page.
+- In sample mode all the buttons work, and every message has the same example text. Restart `npm run dev` to start again.
 
 ### For you to add, with sample data
 
-- Reading goes in `src/lib/data.ts`: `getMessages()` and `getParentPage(token)`.
+- Reading goes in `src/lib/data.ts`: `getParentPage(token)`.
 - Everything else goes at the end of `src/lib/actions.ts`. Buttons can only call functions from that file. Do not change the functions already there.
 
 All are `async`:
 
 | Function | Gives back |
 |---|---|
-| `getMessages()` | `Message[]` |
-| `writeMessages(studentIds, language?)` | `Message[]` |
-| `saveMessageEdit(id, summary, tip)` | `Message`, as a draft |
-| `approveMessage(id)` | `Message` |
-| `skipMessage(id)` | nothing |
-| `markOpened(id)` | nothing |
-| `makeVoice(id)` | `Message` with `voiceUrl`, only if there is time |
-| `getParentPage(token)` | `ParentPage`, or `null` if the link is wrong |
+| `getParentPage(token)` | `ParentPage`, or `null` if the link is wrong. Goes in `src/lib/data.ts` |
+| `makeVoice(id)` | `Message` with `voiceUrl`, only if there is time. Goes in `src/lib/actions.ts` |
 
 ## Login (already built)
 
@@ -278,7 +293,7 @@ The login check is ready, so only the login page design is left. Import these tw
 - While `login()` runs, turn the button off and show **Logging in...** (`useTransition` works well).
 - **You need no keys and no teacher password.** With `npm run dev` and no Supabase address in `.env.local`, the app runs in sample mode: any email and password opens `/teacher`, and the password `wrong` shows the red message. This never works on the live site.
 - Wrap any part that loads data in `<Suspense>` with a simple loading version. Without it, `npm run build` fails in this Next.js version.
-- Do not change `src/proxy.ts`, `src/lib/types.ts`, `src/lib/calculate.ts`, `src/lib/class-data.ts`, `src/lib/register.ts`, `src/lib/scan-data.ts`, `src/lib/gemini.ts`, `src/lib/shrink-photo.ts`, `src/lib/sample-class.ts`, `src/lib/auth.ts`, `src/lib/auth-actions.ts`, `src/lib/sample-mode.ts` or `src/lib/supabase/`.
+- Do not change `src/proxy.ts`, `src/lib/types.ts`, `src/lib/calculate.ts`, `src/lib/class-data.ts`, `src/lib/register.ts`, `src/lib/scan-data.ts`, `src/lib/gemini.ts`, `src/lib/shrink-photo.ts`, `src/lib/messages.ts`, `src/lib/message-data.ts`, `src/lib/message-store.ts`, `src/lib/message-context.ts`, `src/lib/sample-messages.ts`, `src/lib/sample-class.ts`, `src/lib/auth.ts`, `src/lib/auth-actions.ts`, `src/lib/sample-mode.ts` or `src/lib/supabase/`.
 
 ## Screens
 
@@ -441,7 +456,7 @@ The login check is ready, so only the login page design is left. Import these tw
 
 - **Address:** `/teacher/messages`
 - **DFD step:** 5, 6
-- **Data:** `getMessages()`, `approveMessage()`, `skipMessage()`, `writeMessages()`
+- **Data:** `getMessages()`, `approveMessage()`, `skipMessage()`, `changeLanguage()`
 
 **Buttons**
 

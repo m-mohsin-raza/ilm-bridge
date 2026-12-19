@@ -12,6 +12,8 @@ export function sampleRecords(): StudentRecord[] {
     roll_no: s.roll_no,
     name: s.name,
     parent_name: s.parent_name,
+    parent_phone: s.parent_phone,
+    parent_token: `sample-${s.roll_no}`,
     preferred_language: s.preferred_language as Lang,
     attendance: sample.attendance
       .filter((a) => a.roll_no === s.roll_no)

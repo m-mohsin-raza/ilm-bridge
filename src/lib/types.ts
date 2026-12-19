@@ -56,13 +56,17 @@ export type Message = {
   kind: "progress" | "absence";
   reason: string;                 // "Fractions" or "Absent on 18 December"
   language: Lang;
-  body: string;                   // full WhatsApp text
+  body: string;                   // full WhatsApp text, exactly as it will be sent
+  greeting: string;               // first line of body, cannot be edited
   summary: string;                // editable part of body
   tip: string | null;             // second editable part; null for an absence alert
+  signOff: string;                // teacher's name, cannot be edited
   voiceUrl: string | null;        // Urdu voice note, only if built
   status: "draft" | "approved" | "skipped" | "sent"; // "sent" = opened in WhatsApp
   facts: { title: string; lines: string[] }[];
-  phone: string; waLink: string; parentLink: string;
+  phone: string;                  // "+92 300 0000001"
+  waLink: string | null;          // null until the teacher approves
+  parentLink: string;
 };
 
 export type ParentPage = {

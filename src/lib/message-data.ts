@@ -1,0 +1,283 @@
+import "server-only";
+import { ThinkingLevel } from "@google/genai";
+import { results, WEEK_MS, type StudentRecord } from "./class-data";
+import { askGemini, BACKUP_MODELS, FAST_MODELS } from "./gemini";
+import { storedBody, type MessageStore, type NewMessage } from "./message-store";
+import {
+  absenceFacts,
+  absenceText,
+  fullText,
+  greeting,
+  isAttendanceLow,
+  problemWith,
+  progressFacts,
+  progressReason,
+  shortDate,
+  showPhone,
+  whatsappLink,
+  writingPrompt,
+  writingSchema,
+  type MessageRow,
+  type ToWrite,
+} from "./messages";
+import { todayInPakistan } from "./register";
+import { createDb } from "./supabase/server";
+import type { Attendance, Lang, Message } from "./types";
+
+// Nothing here checks the login, so only call it after requireTeacher().
+
+type Text = { summary: string; tip: string };
+
+export type MessageContext = {
+  store: MessageStore;
+  teacherName: string;
+  siteUrl: string; // e.g. "https://ilm-bridge.vercel.app"
+  write: (students: ToWrite[]) => Promise<Map<number, Text>>;
+};
+
+/** The student's numbers as they were on that day, so a message keeps the facts it was written from. */
+function resultsOn(student: StudentRecord, date: string) {
+  return results({
+    ...student,
+    attendance: student.attendance.filter((a) => a.date <= date),
+    marks: student.marks.filter((m) => m.assessments.date <= date),
+  });
+}
+
+function toMessage(row: MessageRow, student: StudentRecord, { teacherName, siteUrl }: MessageContext): Message {
+  const numbers = resultsOn(student, row.absence_date ?? todayInPakistan(new Date(row.created_at)));
+  const parentLink = `${siteUrl}/p/${student.parent_token}`;
+  const body = fullText(row, teacherName, parentLink);
+  const approved = row.status === "approved" || row.status === "sent";
+  return {
+    id: row.id,
+    studentId: student.id,
+    studentName: student.name,
+    parentName: student.parent_name ?? "",
+    kind: row.kind,
+    reason: row.absence_date ? `Absent on ${shortDate(row.absence_date)}` : progressReason(numbers),
+    language: row.language,
+    body,
+    greeting: greeting(row.kind, row.language),
+    summary: row.summary,
+    tip: row.tip,
+    signOff: teacherName,
+    voiceUrl: row.audio_url,
+    status: row.status,
+    facts: row.absence_date ? absenceFacts(row.absence_date, numbers) : progressFacts(numbers),
+    phone: showPhone(student.parent_phone),
+    waLink: approved ? whatsappLink(student.parent_phone, body) : null,
+    parentLink,
+  };
+}
+
+/** Newest absences first, then in roll number order, so the list does not jump when one is approved. */
+function toMessages(rows: MessageRow[], students: StudentRecord[], context: MessageContext): Message[] {
+  const byId = new Map(students.map((s) => [s.id, s]));
+  return rows
+    .flatMap((row) => {
+      const student = byId.get(row.student_id);
+      return student ? [{ row, student }] : [];
+    })
+    .sort(
+      (a, b) =>
+        (b.row.absence_date ?? "").localeCompare(a.row.absence_date ?? "") || a.student.roll_no - b.student.roll_no,
+    )
+    .map(({ row, student }) => toMessage(row, student, context));
+}
+
+export async function listMessages(context: MessageContext): Promise<Message[]> {
+  const [rows, students] = await Promise.all([context.store.list(), context.store.students()]);
+  return toMessages(rows, students, context);
+}
+
+// ---- Writing with AI ----
+
+const BATCH = 5;
+// With deeper thinking, the first one wrote the best Urdu and the most useful home tips in our tests.
+const WRITERS = [...FAST_MODELS, BACKUP_MODELS[0]];
+
+/** Asks Gemini for up to 5 messages at a time, in one language. Only messages that pass every check come back. */
+export async function writeWithGemini(students: ToWrite[]): Promise<Map<number, Text>> {
+  const written = new Map<number, Text>();
+  let lastError: unknown;
+
+  async function ask(batch: ToWrite[]) {
+    try {
+      const { messages } = await askGemini(writingSchema, [{ text: writingPrompt(batch) }], WRITERS, {
+        thinking: ThinkingLevel.HIGH,
+        timeoutMs: 40_000,
+      });
+      for (const student of batch) {
+        const text = messages.find((m) => m.rollNo === student.rollNo);
+        const problem = text ? problemWith(student, text) : "missing";
+        if (text && !problem) written.set(student.rollNo, { summary: text.summary.trim(), tip: text.tip.trim() });
+        else console.error(`Message for roll ${student.rollNo} not used: ${problem}`);
+      }
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  const batches: ToWrite[][] = [];
+  for (const language of ["ur", "en"]) {
+    const group = students.filter((s) => s.language === language);
+    for (let i = 0; i < group.length; i += BATCH) batches.push(group.slice(i, i + BATCH));
+  }
+  await Promise.all(batches.map((batch) => ask(batch)));
+
+  // One more try for messages that failed a check, but not if Gemini itself did not answer.
+  if (!lastError) {
+    const missing = batches.map((batch) => batch.filter((s) => !written.has(s.rollNo))).filter((b) => b.length > 0);
+    await Promise.all(missing.map((batch) => ask(batch)));
+  }
+
+  if (written.size === 0) throw lastError ?? new Error("No message passed the checks.");
+  return written;
+}
+
+function factsFor(student: StudentRecord, language: Lang): ToWrite {
+  const numbers = results(student);
+  return {
+    rollNo: student.roll_no,
+    name: student.name,
+    language,
+    needsHelp: numbers.status !== "on_track",
+    attendanceIsLow: isAttendanceLow(numbers),
+    facts: progressFacts(numbers),
+  };
+}
+
+/** Writes progress messages as drafts. A student's old draft is replaced, so there is never a second one. */
+export async function writeProgress(studentIds: string[], context: MessageContext): Promise<Message[]> {
+  const { store } = context;
+  const [students, existing] = await Promise.all([store.students(), store.list()]);
+  const wanted = students.filter((s) => studentIds.includes(s.id) && s.marks.length > 0);
+  if (wanted.length === 0) throw new Error("These students have no marks yet.");
+
+  const texts = await context.write(wanted.map((s) => factsFor(s, s.preferred_language)));
+  const rows: MessageRow[] = [];
+  const fresh: NewMessage[] = [];
+  for (const student of wanted) {
+    const text = texts.get(student.roll_no);
+    if (!text) continue;
+    const language = student.preferred_language;
+    const draft = existing.find((m) => m.student_id === student.id && m.kind === "progress" && m.status === "draft");
+    const updated =
+      draft && (await store.update(draft.id, ["draft"], { ...text, language, created_at: new Date().toISOString() }));
+    if (updated) rows.push(updated);
+    else fresh.push({ ...text, language, student_id: student.id, kind: "progress", absence_date: null });
+  }
+  rows.push(...(await store.add(fresh)));
+  return toMessages(rows, students, context);
+}
+
+// ---- The teacher's decisions ----
+
+async function findMessage(id: string, { store }: MessageContext): Promise<MessageRow> {
+  const row = await store.find(id);
+  if (!row) throw new Error("There is no such message.");
+  return row;
+}
+
+async function change(
+  id: string,
+  from: MessageRow["status"][],
+  patch: Partial<MessageRow>,
+  context: MessageContext,
+): Promise<Message> {
+  const row = await context.store.update(id, from, patch);
+  if (!row) throw new Error("This message has changed. Open the page again.");
+  const [message] = toMessages([row], await context.store.students(), context);
+  return message;
+}
+
+/** Writes the same message again in this language. It becomes a draft. */
+export async function rewriteIn(id: string, language: Lang, context: MessageContext): Promise<Message> {
+  const row = await findMessage(id, context);
+  const student = (await context.store.students()).find((s) => s.id === row.student_id);
+  if (!student) throw new Error("There is no such student.");
+
+  const draft = { language, status: "draft", audio_url: null } as const;
+  if (row.absence_date) {
+    const summary = absenceText(student.name, row.absence_date, language);
+    return change(id, [row.status], { ...draft, summary, tip: null }, context);
+  }
+  const text = (await context.write([factsFor(student, language)])).get(student.roll_no);
+  if (!text) throw new Error("No message passed the checks.");
+  return change(id, [row.status], { ...draft, ...text, created_at: new Date().toISOString() }, context);
+}
+
+/** Every edit makes it a draft again, so the teacher must approve the new text. */
+export async function editMessage(
+  id: string,
+  summary: string,
+  tip: string | null,
+  context: MessageContext,
+): Promise<Message> {
+  const row = await findMessage(id, context);
+  if (row.kind === "progress" && !tip) throw new Error("The home tip is empty.");
+  const patch = { summary, tip: row.kind === "absence" ? null : tip, status: "draft", audio_url: null } as const;
+  return change(id, [row.status], patch, context);
+}
+
+export const approve = (id: string, context: MessageContext) => change(id, ["draft"], { status: "approved" }, context);
+
+export const skip = (id: string, context: MessageContext) =>
+  change(id, ["draft", "approved"], { status: "skipped" }, context);
+
+/** Only an approved message can be opened in WhatsApp. */
+export const opened = (id: string, context: MessageContext) =>
+  change(id, ["approved", "sent"], { status: "sent" }, context);
+
+// ---- Absence alerts ----
+
+/**
+ * Prepares one draft alert for each absent student, right after attendance is saved.
+ * Saving the same day again never makes a second alert. If a student was not absent after all, the unsent alert is removed.
+ */
+export async function updateAbsenceAlerts(
+  classId: string,
+  date: string,
+  saved: { studentId: string; value: number | Attendance }[],
+): Promise<void> {
+  const db = createDb();
+  const notAbsent = saved.filter((r) => r.value !== "absent").map((r) => r.studentId);
+  if (notAbsent.length > 0) {
+    const { error } = await db
+      .from("messages")
+      .delete()
+      .eq("absence_date", date)
+      .in("student_id", notAbsent)
+      .neq("status", "sent");
+    if (error) throw new Error(`Could not update the absence alerts: ${error.message}`);
+  }
+
+  // No alerts for old registers that are added later.
+  const isRecent = Date.now() - Date.parse(date) < WEEK_MS;
+  const absent = saved.filter((r) => r.value === "absent").map((r) => r.studentId);
+  if (!isRecent || absent.length === 0) return;
+
+  const students = await db
+    .from("students")
+    .select("id, name, preferred_language")
+    .eq("class_id", classId)
+    .in("id", absent);
+  if (students.error) throw new Error(`Could not read the absent students: ${students.error.message}`);
+
+  const { error } = await db.from("messages").upsert(
+    students.data.map((s) => {
+      const text = { summary: absenceText(s.name, date, s.preferred_language), tip: null };
+      return {
+        ...text,
+        body: storedBody(text),
+        student_id: s.id,
+        language: s.preferred_language,
+        kind: "absence",
+        absence_date: date,
+      };
+    }),
+    { onConflict: "student_id,absence_date", ignoreDuplicates: true },
+  );
+  if (error) throw new Error(`Could not prepare the absence alerts: ${error.message}`);
+}
