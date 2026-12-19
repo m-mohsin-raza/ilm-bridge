@@ -18,14 +18,29 @@ For Salman. Every screen is designed, so the job is to build these pages, not de
 
 All pages get their data from one file, `src/lib/data.ts`. Create it with the functions listed below, returning sample data from `data/sample/class.json`. Mohsin then replaces the inside of each function with the real code. Keep the function names and types exactly the same, and the pages will keep working.
 
+## Mid hackathon features and their screens
+
+| Feature | Screens |
+|---|---|
+| 1. Register photo to data | 04 to 08, 13, 14 |
+| 2. Parent alerts on WhatsApp | Absence: 19, 20. Marks: 09, 11, 15 |
+| 3. AI explanation with a home tip | 09, 10, 15, 16, 17 |
+| 4. Urdu voice note, if time | 21 |
+| 5. Weak topics | 02, 03, 12, 16 |
+| 6. Teacher approval | 09 to 11, 14, 15, 19, 20 |
+| 7. Parent dashboard link | 16, 17 |
+
+The teacher login (01, 12) is extra, so that only the teacher can open the class.
+
 ## Build order
 
 1. Theme colours, top menu and login (01, 12)
 2. Class page and student page (02, 03, 12)
 3. Scan pages (04 to 08, 13, 14)
-4. Messages (09 to 11, 14, 15)
+4. Messages and absence alerts (09 to 11, 14, 15, 19, 20)
 5. Parent page (16, 17)
 6. Errors and empty pages (18)
+7. Urdu voice, only if there is time (21)
 
 If time runs short, finish steps 1 to 5 on a phone and a laptop before any extra polish.
 
@@ -38,7 +53,7 @@ If time runs short, finish steps 1 to 5 on a phone and a laptop before any extra
 | `/teacher` | Class | 02, 12 | Yes |
 | `/teacher/students/[id]` | Student | 03, 12 | Yes |
 | `/teacher/scan` | Scan: form, reading, checking | 04 to 08, 13, 14 | Yes |
-| `/teacher/messages` | Messages | 09 to 11, 14, 15 | Yes |
+| `/teacher/messages` | Messages | 09 to 11, 14, 15, 19, 20 | Yes |
 | `/p/[token]` | Parent page | 16, 17 | No |
 | `/p/[token]/marks` | Parent: marks | 16, 17 | No |
 | `/p/[token]/attendance` | Parent: attendance | 16, 17 | No |
@@ -161,10 +176,13 @@ export type ScanRow = {
 
 export type Message = {
   id: string; studentId: string; studentName: string; parentName: string;
-  reason: string;                 // "Fractions"
+  kind: "progress" | "absence";
+  reason: string;                 // "Fractions" or "Absent on 18 December"
   language: Lang;
   body: string;                   // full WhatsApp text
-  summary: string; tip: string;   // the two editable parts of body
+  summary: string;                // editable part of body
+  tip: string | null;             // second editable part; null for an absence alert
+  voiceUrl: string | null;        // Urdu voice note, only if built
   status: "draft" | "approved" | "skipped" | "sent"; // "sent" = opened in WhatsApp
   facts: { title: string; lines: string[] }[];
   phone: string; waLink: string; parentLink: string;
@@ -172,7 +190,8 @@ export type Message = {
 
 export type ParentPage = {
   studentName: string; className: string; language: Lang;
-  message: { summary: string; tip: string } | null; // null = nothing approved yet
+  // Latest approved progress message. Absence alerts are not shown here.
+  message: { summary: string; tip: string | null; voiceUrl: string | null } | null;
   attendancePercent: number | null; average: number | null;
   topics: Topic[]; days: Day[];
 };
@@ -187,13 +206,14 @@ Functions in `src/lib/data.ts` (all are `async`):
 | `getClassPage()` | `ClassPage` |
 | `getStudent(id)` | `StudentPage` |
 | `readPhoto(details, photo)` | `ScanRow[]` |
-| `saveRecords(details, rows)` | number of students saved |
+| `saveRecords(details, rows)` | number of students saved. Saving attendance also prepares the absence alerts |
 | `getMessages()` | `Message[]` |
 | `writeMessages(studentIds, language?)` | `Message[]` |
 | `saveMessageEdit(id, summary, tip)` | `Message`, as a draft |
 | `approveMessage(id)` | `Message` |
 | `skipMessage(id)` | nothing |
 | `markOpened(id)` | nothing |
+| `makeVoice(id)` | `Message` with `voiceUrl`, only if there is time |
 | `getParentPage(token)` | `ParentPage`, or `null` if the link is wrong |
 
 ## Screens
@@ -418,7 +438,7 @@ Functions in `src/lib/data.ts` (all are `async`):
 
 **Buttons**
 
-- **5 messages to review** opens the message list
+- **7 messages to review** opens the message list
 - **Write to parent** stays fixed at the bottom
 
 **Rules**
@@ -529,6 +549,62 @@ Functions in `src/lib/data.ts` (all are `async`):
 
 - Use this exact wording.
 - The green message uses the toast that is already in the project (`sonner`).
+
+### 19 Absence alert
+
+![Absence alert](19-absence-alert.png)
+
+- **Address:** `/teacher/messages`
+- **DFD step:** 5, 6
+- **Data:** `getMessages()` with `kind: "absence"`
+
+**Buttons**
+
+- **Absent / Progress** switches the list
+- **Approve, Edit, Skip** work as on screen 09, then screen 11 opens
+
+**Rules**
+
+- One alert for each absent student, ready as soon as attendance is saved.
+- The text is a fixed template, not AI, so names stay in English letters.
+- No alert for students on leave.
+- **Edit** shows one box only, because there is no home tip.
+
+### 20 Phone: absence alert
+
+![Phone: absence alert](20-phone-absence-alert.png)
+
+- **Address:** `/teacher`, `/teacher/messages`
+- **DFD step:** 3, 5, 6
+- **Data:** same as laptop
+
+**Buttons**
+
+- **7 messages to review** opens the list, on the Absent tab if anyone is absent
+- **Review** opens that alert
+
+**Rules**
+
+- The green message goes away after a few seconds.
+- If nobody is absent, open the Progress tab.
+
+### 21 Urdu voice note (if time)
+
+![Urdu voice note (if time)](21-voice-if-time.png)
+
+- **Address:** `/teacher/messages`, `/p/[token]`
+- **DFD step:** 6, 8
+- **Data:** `makeVoice()`, `voiceUrl`
+
+**Buttons**
+
+- **Play / pause** plays the voice note
+
+**Rules**
+
+- Build this last. If `voiceUrl` is null, hide the player.
+- Urdu messages only. Never play it by itself.
+- WhatsApp links cannot carry audio, so the parent plays it on their page.
 
 ## Before saying a page is done
 
