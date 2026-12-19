@@ -201,8 +201,6 @@ Functions in `src/lib/data.ts` (all are `async`):
 
 | Function | Gives back |
 |---|---|
-| `login(email, password)` | error text, or opens `/teacher` |
-| `logout()` | opens `/login` |
 | `getClassPage()` | `ClassPage` |
 | `getStudent(id)` | `StudentPage` |
 | `readPhoto(details, photo)` | `ScanRow[]` |
@@ -215,6 +213,21 @@ Functions in `src/lib/data.ts` (all are `async`):
 | `markOpened(id)` | nothing |
 | `makeVoice(id)` | `Message` with `voiceUrl`, only if there is time |
 | `getParentPage(token)` | `ParentPage`, or `null` if the link is wrong |
+
+## Login (already built)
+
+The login check is ready, so only the login page design is left. Import these two from `src/lib/auth-actions.ts`. Do not add them to `data.ts`.
+
+| Function | What it does |
+|---|---|
+| `login(email, password)` | Opens `/teacher`. If it fails, gives back the exact text for the red message |
+| `logout()` | Opens `/login`. Use it as `<form action={logout}>` |
+
+- `src/proxy.ts` already sends logged-out visitors to `/login`, and logged-in teachers from `/` and `/login` to `/teacher`. Do not add your own redirects.
+- While `login()` runs, turn the button off and show **Logging in...** (`useTransition` works well).
+- **You need no keys and no teacher password.** With `npm run dev` and no Supabase address in `.env.local`, the app runs in sample mode: any email and password opens `/teacher`, and the password `wrong` shows the red message. This never works on the live site.
+- Wrap any part that loads data in `<Suspense>` with a simple loading version. Without it, `npm run build` fails in this Next.js version.
+- Do not change `src/proxy.ts`, `src/lib/auth.ts`, `src/lib/auth-actions.ts`, `src/lib/sample-mode.ts` or `src/lib/supabase/`.
 
 ## Screens
 

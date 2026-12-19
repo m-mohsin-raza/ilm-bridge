@@ -1,0 +1,48 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { sampleMode } from "@/lib/sample-mode";
+import { cookieOptions } from "@/lib/supabase/cookie-options";
+
+// Runs before the teacher and login pages: renews the login cookies and redirects early.
+// The check that protects the data is requireTeacher() in src/lib/auth.ts.
+export async function proxy(request: NextRequest) {
+  let response = NextResponse.next({ request });
+  if (sampleMode) return response;
+
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookieOptions,
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll(list, headers) {
+          list.forEach(({ name, value }) => request.cookies.set(name, value));
+          response = NextResponse.next({ request });
+          list.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+          Object.entries(headers).forEach(([name, value]) => response.headers.set(name, value));
+        },
+      },
+    },
+  );
+
+  const { data } = await supabase.auth.getClaims();
+  const loggedIn = Boolean(data?.claims.sub);
+  const { pathname } = request.nextUrl;
+
+  const target = pathname === "/" ? (loggedIn ? "/teacher" : "/login")
+    : pathname === "/login" ? (loggedIn ? "/teacher" : null)
+    : loggedIn ? null : "/login";
+  if (!target) return response;
+
+  const redirect = NextResponse.redirect(new URL(target, request.url));
+  // Keep renewed or cleared login cookies when redirecting.
+  response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+  redirect.headers.set("Cache-Control", "private, no-store");
+  return redirect;
+}
+
+export const config = {
+  // Never the parent pages (/p/...): they have no login.
+  matcher: ["/", "/login", "/teacher/:path*"],
+};
