@@ -4,6 +4,7 @@ import { requireTeacher } from "./auth";
 import { writeWithGemini, type MessageContext } from "./message-data";
 import { databaseStore } from "./message-store";
 import { sampleMode } from "./sample-mode";
+import { speak, storedVoices } from "./voice";
 
 /** The address parents open. On Vercel it is always the main site, never a preview address that may need a login. */
 async function siteUrl(): Promise<string> {
@@ -15,10 +16,10 @@ async function siteUrl(): Promise<string> {
 /** Checks the login, then gives everything needed to work with the messages of the teacher's class. */
 export async function messageContext(): Promise<MessageContext> {
   const teacher = await requireTeacher();
-  const base = { teacherName: teacher.name, siteUrl: await siteUrl() };
+  const base = { teacherName: teacher.name, siteUrl: await siteUrl(), speak };
   if (sampleMode) {
-    const { sampleStore, sampleWrite } = await import("./sample-messages");
-    return { ...base, store: sampleStore, write: sampleWrite };
+    const { sampleStore, sampleVoices, sampleWrite } = await import("./sample-messages");
+    return { ...base, store: sampleStore, write: sampleWrite, voices: sampleVoices };
   }
-  return { ...base, store: databaseStore(teacher.classId), write: writeWithGemini };
+  return { ...base, store: databaseStore(teacher.classId), write: writeWithGemini, voices: storedVoices() };
 }

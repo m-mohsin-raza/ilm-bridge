@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireTeacher } from "./auth";
 import { messageContext } from "./message-context";
-import { approve, editMessage, opened, rewriteIn, skip, writeProgress } from "./message-data";
+import { approve, editMessage, makeVoiceNote, opened, rewriteIn, skip, writeProgress } from "./message-data";
 import { checkRows, scanDetails, toScanRows } from "./register";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readRegister, saveRegister } from "./scan-data";
@@ -102,4 +102,12 @@ export async function markOpened(id: string): Promise<void> {
   const context = await messageContext();
   await opened(messageId.parse(id), context);
   refreshTeacherPages();
+}
+
+/** Makes the Urdu voice note after approval. Gives back the message with a voiceUrl. */
+export async function makeVoice(id: string): Promise<Message> {
+  const context = await messageContext();
+  const message = await makeVoiceNote(messageId.parse(id), context);
+  refreshTeacherPages();
+  return message;
 }

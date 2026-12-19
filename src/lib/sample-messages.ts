@@ -2,6 +2,7 @@ import "server-only";
 import type { MessageStore, NewMessage } from "./message-store";
 import { absenceText, type MessageRow, type ToWrite } from "./messages";
 import { sampleRecords } from "./sample-class";
+import type { VoiceStore } from "./voice";
 
 // Sample mode only: messages kept in memory, so every button works without keys.
 // Restart "npm run dev" to start again.
@@ -48,7 +49,10 @@ const rows = () => (memory.sampleMessageRows ??= startRows());
 export const sampleStore: MessageStore = {
   students: async () => sampleRecords(),
   list: async () => rows().filter((m) => m.status !== "skipped"),
-  find: async (id) => rows().find((m) => m.id === id) ?? null,
+  async find(id) {
+    const row = rows().find((m) => m.id === id);
+    return row ? { ...row } : null; // a copy, like the database gives
+  },
   async update(id, from, change) {
     const row = rows().find((m) => m.id === id && from.includes(m.status));
     return row ? { ...Object.assign(row, change) } : null;
@@ -58,6 +62,13 @@ export const sampleStore: MessageStore = {
     rows().push(...added);
     return added;
   },
+};
+
+/** The voice is real in sample mode too, it needs no key. The whole file is inside the link. */
+export const sampleVoices: VoiceStore = {
+  save: async (_id, audio) => `data:audio/mpeg;base64,${audio.toString("base64")}`,
+  links: async (paths) => new Map(paths.map((path) => [path, path])),
+  remove: async () => {},
 };
 
 /** The same example text for everyone, after a short wait, like the real AI. */

@@ -199,7 +199,7 @@ export type Message = {
   summary: string;                // editable part of body
   tip: string | null;             // second editable part; null for an absence alert
   signOff: string;                // teacher's name, cannot be edited
-  voiceUrl: string | null;        // Urdu voice note, only if built
+  voiceUrl: string | null;        // Urdu voice note, null until makeVoice(). The link works for one day
   status: "draft" | "approved" | "skipped" | "sent"; // "sent" = opened in WhatsApp
   facts: { title: string; lines: string[] }[];
   phone: string;                  // "+92 300 0000001"
@@ -242,6 +242,7 @@ These work now. In sample mode they use the made-up class, so you need no keys. 
 | `approveMessage(id)` | Approves it. The message it gives back has a `waLink` |
 | `skipMessage(id)` | Removes it from the list |
 | `markOpened(id)` | Call it when the teacher taps **Open WhatsApp** |
+| `makeVoice(id)` | Makes the Urdu voice note of an approved message. Takes about 5 to 10 seconds. The message it gives back has a `voiceUrl` |
 
 - Call the reading functions in a server component inside `<Suspense>`, and pass the result to your components.
 - **Do not calculate averages, weak topics or status in the pages.** Show the numbers as they come.
@@ -269,6 +270,14 @@ These work now. In sample mode they use the made-up class, so you need no keys. 
 - If any of these functions throws, show **Something went wrong** and keep the text on the page.
 - In sample mode all the buttons work, and every message has the same example text. Restart `npm run dev` to start again.
 
+**Urdu voice note (screen 21):**
+
+- On an approved message with `kind` `progress`, `language` `ur` and no `voiceUrl`, show a **Make voice note** button that calls `makeVoice(id)`. Show **Making the voice note** while it works, then the player.
+- Do not show it for drafts, English messages or absence alerts. `makeVoice()` throws for those.
+- If it throws, show **Something went wrong**. The message can still be sent without a voice.
+- After an edit, a skip or a language change the voice is deleted. The teacher makes it again after approving.
+- It works in sample mode with the real voice, but needs internet.
+
 **Parent page:**
 
 - All three pages (`/p/[token]`, `/marks` and `/attendance`) use `getParentPage(token)`.
@@ -276,16 +285,8 @@ These work now. In sample mode they use the made-up class, so you need no keys. 
 - If `message` is `null`, show **No message from the teacher yet**, with attendance and marks below it.
 - Use `language` for the whole page. It follows the language of the message.
 - In sample mode open `/p/sample-1` (Ali, Urdu) or `/p/sample-4` (Ayesha, English). The message appears after you approve it on the messages page.
-- If `voiceUrl` is `null`, do not show the player.
+- If `voiceUrl` is `null`, do not show the player. Play it with `<audio src={voiceUrl} preload="metadata">` and your own play button, as on screen 21.
 - Do not add any link from here to a teacher page.
-
-### Not ready yet
-
-Everything is ready except the voice note. Leave it until Mohsin says there is time.
-
-| Function | Gives back |
-|---|---|
-| `makeVoice(id)` | `Message` with `voiceUrl`, only if there is time. Goes in `src/lib/actions.ts` |
 
 ## Login (already built)
 
@@ -300,7 +301,7 @@ The login check is ready, so only the login page design is left. Import these tw
 - While `login()` runs, turn the button off and show **Logging in...** (`useTransition` works well).
 - **You need no keys and no teacher password.** With `npm run dev` and no Supabase address in `.env.local`, the app runs in sample mode: any email and password opens `/teacher`, and the password `wrong` shows the red message. This never works on the live site.
 - Wrap any part that loads data in `<Suspense>` with a simple loading version. Without it, `npm run build` fails in this Next.js version.
-- Do not change `src/proxy.ts`, `src/lib/types.ts`, `src/lib/calculate.ts`, `src/lib/class-data.ts`, `src/lib/register.ts`, `src/lib/scan-data.ts`, `src/lib/parent-data.ts`, `src/lib/gemini.ts`, `src/lib/shrink-photo.ts`, `src/lib/messages.ts`, `src/lib/message-data.ts`, `src/lib/message-store.ts`, `src/lib/message-context.ts`, `src/lib/sample-messages.ts`, `src/lib/sample-class.ts`, `src/lib/auth.ts`, `src/lib/auth-actions.ts`, `src/lib/sample-mode.ts` or `src/lib/supabase/`.
+- Do not change `src/proxy.ts`, `src/lib/types.ts`, `src/lib/calculate.ts`, `src/lib/class-data.ts`, `src/lib/register.ts`, `src/lib/scan-data.ts`, `src/lib/parent-data.ts`, `src/lib/voice.ts`, `src/lib/gemini.ts`, `src/lib/shrink-photo.ts`, `src/lib/messages.ts`, `src/lib/message-data.ts`, `src/lib/message-store.ts`, `src/lib/message-context.ts`, `src/lib/sample-messages.ts`, `src/lib/sample-class.ts`, `src/lib/auth.ts`, `src/lib/auth-actions.ts`, `src/lib/sample-mode.ts` or `src/lib/supabase/`.
 
 ## Screens
 
@@ -688,7 +689,7 @@ The login check is ready, so only the login page design is left. Import these tw
 
 **Rules**
 
-- Build this last. If `voiceUrl` is null, hide the player.
+- The function is ready. If `voiceUrl` is null, hide the player.
 - Urdu messages only. Never play it by itself.
 - WhatsApp links cannot carry audio, so the parent plays it on their page.
 

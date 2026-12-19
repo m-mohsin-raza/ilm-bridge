@@ -4,12 +4,13 @@
 import assert from "node:assert/strict";
 import { results } from "../src/lib/class-data";
 import {
-  approve, editMessage, listMessages, opened, rewriteIn, skip, writeProgress, type MessageContext,
+  approve, editMessage, listMessages, makeVoiceNote, opened, rewriteIn, skip, writeProgress, type MessageContext,
 } from "../src/lib/message-data";
 import { absenceText, problemWith, progressFacts, progressReason, showPhone, whatsappLink, type ToWrite } from "../src/lib/messages";
 import { toParentPage } from "../src/lib/parent-data";
 import { sampleRecords } from "../src/lib/sample-class";
 import { sampleStore, sampleWrite } from "../src/lib/sample-messages";
+import { voiceText } from "../src/lib/voice";
 
 let count = 0;
 async function check(name: string, run: () => void | Promise<void>) {
@@ -24,11 +25,19 @@ const ali: ToWrite = { rollNo: 1, name: "Ali Hassan", language: "en", needsHelp:
 const tip = "Cut a roti into 4 parts and ask which part is half.";
 const problem = (summary: string, more: Partial<ToWrite> = {}, home = tip) => problemWith({ ...ali, ...more }, { summary, tip: home });
 
+const files = new Set<string>(); // the voice files that exist
+let saved = 0;
 const context: MessageContext = {
   store: sampleStore,
   teacherName: "Miss Ayesha",
   siteUrl: "https://example.test",
   write: sampleWrite,
+  voices: {
+    save: async (id) => (files.add(`${id}-${++saved}`), `${id}-${saved}`),
+    links: async (paths) => new Map(paths.filter((p) => files.has(p)).map((p) => [p, `https://files.test/${p}`])),
+    remove: async (path) => void files.delete(path),
+  },
+  speak: async (text) => Buffer.from(text),
 };
 const get = async (id: string) => (await listMessages(context)).find((m) => m.id === id);
 
@@ -116,6 +125,47 @@ async function main() {
   await check("skip: leaves the list", async () => {
     await skip("progress-3", context);
     assert.equal(await get("progress-3"), undefined);
+  });
+
+  await check("voice: says the text without brackets, and special characters are safe", () => {
+    const text = voiceText({ kind: "progress", language: "ur", summary: "کسر (Fractions) میں 3/4 & <b>", tip: "گھر (10 منٹ)" }, "Miss Ayesha");
+    assert.equal(text, "السلام علیکم محترم والدین،\n\nکسر میں 3/4 &amp; &lt;b&gt;\n\nگھر (10 منٹ)\n\nMiss Ayesha");
+  });
+
+  await check("voice: only for approved Urdu progress messages, and made once", async () => {
+    const [m] = await writeProgress(["sample-5"], context);
+    await assert.rejects(makeVoiceNote(m.id, context), /Approve/);
+    await approve(m.id, context);
+    const voice = await makeVoiceNote(m.id, context);
+    assert.equal(voice.voiceUrl, `https://files.test/${m.id}-1`);
+    assert.equal((await makeVoiceNote(m.id, context)).voiceUrl, voice.voiceUrl);
+    assert.equal((await opened(m.id, context)).voiceUrl, voice.voiceUrl);
+    const alert = (await listMessages(context)).find((x) => x.kind === "absence")!;
+    await assert.rejects(makeVoiceNote(alert.id, context), /Only Urdu/);
+  });
+
+  await check("voice: an edit or skip deletes the old voice", async () => {
+    const m = (await listMessages(context)).find((x) => x.voiceUrl)!;
+    assert.equal((await editMessage(m.id, "نیا پیغام", "نئی سرگرمی", context)).voiceUrl, null);
+    assert.equal(files.size, 0);
+    await approve(m.id, context);
+    await makeVoiceNote(m.id, context);
+    assert.equal(files.size, 1);
+    await skip(m.id, context);
+    assert.equal(files.size, 0);
+  });
+
+  await check("voice: nothing is kept if the text changes while it is made", async () => {
+    const [m] = await writeProgress(["sample-9"], context);
+    await approve(m.id, context);
+    const speak = async () => {
+      await editMessage(m.id, "بدلا ہوا پیغام", "سرگرمی", context);
+      await approve(m.id, context);
+      return Buffer.from("old");
+    };
+    await assert.rejects(makeVoiceNote(m.id, { ...context, speak }), /has changed/);
+    assert.equal(files.size, 0);
+    assert.equal((await get(m.id))?.voiceUrl, null);
   });
 
   await check("parent page: right numbers, and nothing private", () => {

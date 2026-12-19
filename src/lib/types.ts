@@ -61,7 +61,7 @@ export type Message = {
   summary: string;                // editable part of body
   tip: string | null;             // second editable part; null for an absence alert
   signOff: string;                // teacher's name, cannot be edited
-  voiceUrl: string | null;        // Urdu voice note, only if built
+  voiceUrl: string | null;        // Urdu voice note, null until makeVoice(). The link works for one day
   status: "draft" | "approved" | "skipped" | "sent"; // "sent" = opened in WhatsApp
   facts: { title: string; lines: string[] }[];
   phone: string;                  // "+92 300 0000001"

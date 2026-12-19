@@ -70,7 +70,7 @@ export async function getParentPage(token: string): Promise<ParentPage | null> {
     const message = (await sampleStore.list()).findLast(
       (m) => m.student_id === student.id && m.kind === "progress" && (m.status === "approved" || m.status === "sent"),
     );
-    return toParentPage(student, "Class 6-A", message ?? null);
+    return toParentPage(student, "Class 6-A", message ?? null, message?.audio_url);
   }
   return readParentPage(token);
 }

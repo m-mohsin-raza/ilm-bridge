@@ -23,6 +23,7 @@ import {
 import { todayInPakistan } from "./register";
 import { createDb } from "./supabase/server";
 import type { Attendance, Lang, Message } from "./types";
+import { voiceText, type VoiceStore } from "./voice";
 
 // Nothing here checks the login, so only call it after requireTeacher().
 
@@ -33,6 +34,8 @@ export type MessageContext = {
   teacherName: string;
   siteUrl: string; // e.g. "https://ilm-bridge.vercel.app"
   write: (students: ToWrite[]) => Promise<Map<number, Text>>;
+  voices: VoiceStore;
+  speak: (text: string) => Promise<Buffer>;
 };
 
 /** The student's numbers as they were on that day, so a message keeps the facts it was written from. */
@@ -44,7 +47,12 @@ function resultsOn(student: StudentRecord, date: string) {
   });
 }
 
-function toMessage(row: MessageRow, student: StudentRecord, { teacherName, siteUrl }: MessageContext): Message {
+function toMessage(
+  row: MessageRow,
+  student: StudentRecord,
+  voiceUrl: string | null,
+  { teacherName, siteUrl }: MessageContext,
+): Message {
   const numbers = resultsOn(student, row.absence_date ?? todayInPakistan(new Date(row.created_at)));
   const parentLink = `${siteUrl}/p/${student.parent_token}`;
   const body = fullText(row, teacherName, parentLink);
@@ -62,7 +70,7 @@ function toMessage(row: MessageRow, student: StudentRecord, { teacherName, siteU
     summary: row.summary,
     tip: row.tip,
     signOff: teacherName,
-    voiceUrl: row.audio_url,
+    voiceUrl,
     status: row.status,
     facts: row.absence_date ? absenceFacts(row.absence_date, numbers) : progressFacts(numbers),
     phone: showPhone(student.parent_phone),
@@ -72,7 +80,8 @@ function toMessage(row: MessageRow, student: StudentRecord, { teacherName, siteU
 }
 
 /** Newest absences first, then in roll number order, so the list does not jump when one is approved. */
-function toMessages(rows: MessageRow[], students: StudentRecord[], context: MessageContext): Message[] {
+async function toMessages(rows: MessageRow[], students: StudentRecord[], context: MessageContext): Promise<Message[]> {
+  const links = await context.voices.links(rows.flatMap((row) => row.audio_url ?? []));
   const byId = new Map(students.map((s) => [s.id, s]));
   return rows
     .flatMap((row) => {
@@ -83,7 +92,7 @@ function toMessages(rows: MessageRow[], students: StudentRecord[], context: Mess
       (a, b) =>
         (b.row.absence_date ?? "").localeCompare(a.row.absence_date ?? "") || a.student.roll_no - b.student.roll_no,
     )
-    .map(({ row, student }) => toMessage(row, student, context));
+    .map(({ row, student }) => toMessage(row, student, links.get(row.audio_url ?? "") ?? null, context));
 }
 
 export async function listMessages(context: MessageContext): Promise<Message[]> {
@@ -186,9 +195,13 @@ async function change(
   patch: Partial<MessageRow>,
   context: MessageContext,
 ): Promise<Message> {
+  const before = patch.audio_url === null ? await context.store.find(id) : null;
+  const oldVoice = before?.audio_url;
   const row = await context.store.update(id, from, patch);
   if (!row) throw new Error("This message has changed. Open the page again.");
-  const [message] = toMessages([row], await context.store.students(), context);
+  // The parent must never hear the old text. A failed clean-up should not stop the teacher's work.
+  if (oldVoice) await context.voices.remove(oldVoice).catch((error) => console.error(error));
+  const [message] = await toMessages([row], await context.store.students(), context);
   return message;
 }
 
@@ -224,11 +237,39 @@ export async function editMessage(
 export const approve = (id: string, context: MessageContext) => change(id, ["draft"], { status: "approved" }, context);
 
 export const skip = (id: string, context: MessageContext) =>
-  change(id, ["draft", "approved"], { status: "skipped" }, context);
+  change(id, ["draft", "approved"], { status: "skipped", audio_url: null }, context);
 
 /** Only an approved message can be opened in WhatsApp. */
 export const opened = (id: string, context: MessageContext) =>
   change(id, ["approved", "sent"], { status: "sent" }, context);
+
+/**
+ * Makes the Urdu voice note of an approved progress message, and gives back the message with voiceUrl.
+ * Absence alerts have none: the voice plays on the parent page, and alerts are not shown there.
+ */
+export async function makeVoiceNote(id: string, context: MessageContext): Promise<Message> {
+  const { store, voices, speak, teacherName } = context;
+  const row = await findMessage(id, context);
+  if (row.kind !== "progress" || row.language !== "ur") throw new Error("Only Urdu progress messages have a voice note.");
+  if (row.status !== "approved" && row.status !== "sent") throw new Error("Approve the message first.");
+
+  // Made already: just give it back, unless its file is gone.
+  if (row.audio_url && (await voices.links([row.audio_url])).size > 0) {
+    const [message] = await toMessages([row], await store.students(), context);
+    return message;
+  }
+
+  const path = await voices.save(id, await speak(voiceText(row, teacherName)));
+  try {
+    // The teacher may have edited the text while the voice was being made.
+    const now = await findMessage(id, context);
+    if (now.summary !== row.summary || now.tip !== row.tip) throw new Error("This message has changed. Open the page again.");
+    return await change(id, ["approved", "sent"], { audio_url: path }, context);
+  } catch (error) {
+    await voices.remove(path).catch((e) => console.error(e));
+    throw error;
+  }
+}
 
 // ---- Absence alerts ----
 
