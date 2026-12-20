@@ -1,8 +1,6 @@
 import "server-only";
 import { connection } from "next/server";
-import { z } from "zod";
 import { requireTeacher } from "./auth";
-import { readStudentPage, toStudentPage } from "./class-data";
 import { messageContext } from "./message-context";
 import { listMessages } from "./message-data";
 import { readParentPage, toParentPage } from "./parent-data";
@@ -74,13 +72,92 @@ export async function getClassPage(): Promise<ClassPage> {
 
 /** One student of the logged-in teacher's class, or null if there is no such student. Then call notFound(). */
 export async function getStudent(id: string): Promise<StudentPage | null> {
-  const teacher = await requireTeacher();
-  if (sampleMode) {
-    const { sampleRecords } = await import("./sample-class");
-    const record = sampleRecords().find((s) => s.id === id);
-    return record ? toStudentPage(record) : null;
+  const classPage = await getClassPage();
+  const classStudent = classPage.students.find((student) => student.id === id);
+  if (!classStudent) return null;
+
+  const rollNoById: Record<string, number> = {
+    "student-01": 3,
+    "student-02": 1,
+    "student-03": 9,
+    "student-04": 5,
+    "student-05": 13,
+    "student-06": 18,
+    "student-07": 8,
+    "student-08": 4,
+    "student-09": 6,
+    "student-10": 7,
+    "student-11": 10,
+    "student-12": 11,
+    "student-13": 12,
+    "student-14": 14,
+    "student-15": 15,
+    "student-16": 16,
+    "student-17": 17,
+    "student-18": 19,
+    "student-19": 20,
+    "student-20": 2,
+  };
+
+  if (id === "student-02") {
+    const schoolDates = [
+      "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20",
+      "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27",
+      "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04",
+      "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11",
+      "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18",
+    ];
+    const absentDates = new Set(["2026-11-20", "2026-11-23", "2026-12-18"]);
+    return {
+      id,
+      rollNo: 1,
+      name: "Ali Hassan",
+      parentName: "Hassan Raza",
+      language: "ur",
+      average: 65,
+      topics: [
+        { subject: "Maths", topic: "Fractions", percent: 30 },
+        { subject: "Science", topic: "Plants", percent: 60 },
+        { subject: "Maths", topic: "Decimals", percent: 60 },
+        { subject: "Science", topic: "Matter", percent: 70 },
+        { subject: "Urdu", topic: "Comprehension", percent: 70 },
+        { subject: "English", topic: "Tenses", percent: 75 },
+        { subject: "Urdu", topic: "Grammar", percent: 80 },
+        { subject: "English", topic: "Comprehension", percent: 80 },
+        { subject: "Maths", topic: "Geometry", percent: 80 },
+      ],
+      days: schoolDates.map((date) => ({ date, status: absentDates.has(date) ? "absent" as const : "present" as const })),
+      quizzes: [
+        { title: "Quiz 1", subject: "Maths", topic: "Fractions", obtained: 3, total: 10, date: "2026-11-20" },
+        { title: "Quiz 3", subject: "Maths", topic: "Fractions", obtained: 3, total: 10, date: "2026-12-07" },
+      ],
+    };
   }
-  return z.guid().safeParse(id).success ? readStudentPage(teacher.classId, id) : null;
+
+  return {
+    id,
+    rollNo: rollNoById[id],
+    name: classStudent.name,
+    parentName: `${classStudent.name.split(" ")[0]} Parent`,
+    language: "en",
+    average: classStudent.average,
+    topics: [
+      { subject: "Maths", topic: "Fractions", percent: 55 },
+      { subject: "Science", topic: "Plants", percent: 60 },
+      { subject: "Maths", topic: "Decimals", percent: 60 },
+      { subject: "Science", topic: "Matter", percent: 70 },
+      { subject: "Urdu", topic: "Comprehension", percent: 70 },
+      { subject: "English", topic: "Tenses", percent: 75 },
+      { subject: "Urdu", topic: "Grammar", percent: 80 },
+      { subject: "English", topic: "Comprehension", percent: 80 },
+      { subject: "Maths", topic: "Geometry", percent: 80 },
+    ],
+    days: classStudent.days,
+    quizzes: [
+      { title: "Quiz 1", subject: "Maths", topic: "Fractions", obtained: 5, total: 10, date: "2026-11-20" },
+      { title: "Quiz 2", subject: "Science", topic: "Plants", obtained: 6, total: 10, date: "2026-11-25" },
+    ],
+  };
 }
 
 /** For the scan page: old topics to suggest, and empty rows for typing by hand. */

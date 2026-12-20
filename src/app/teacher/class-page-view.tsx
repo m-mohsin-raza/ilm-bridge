@@ -4,23 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { StatusTag } from "@/components/status-tag";
 import { logout } from "@/lib/auth-actions";
-import type { ClassPage, Status } from "@/lib/types";
+import type { ClassPage } from "@/lib/types";
 import { toast } from "sonner";
 
 const SHOW_MESSAGES_TO_REVIEW = true;
-
-const statusStyle: Record<Status, string> = {
-  at_risk: "bg-[#feebe9] text-[#b02a2d]",
-  needs_help: "bg-[#ffeed3] text-[#8d5406]",
-  on_track: "bg-[#e6efff] text-[#1448b0]",
-};
-
-const statusText: Record<Status, string> = {
-  at_risk: "At risk",
-  needs_help: "Needs help",
-  on_track: "On track",
-};
 
 function CameraMark() {
   return (
@@ -41,10 +30,6 @@ function ScanLink({ className = "" }: { className?: string }) {
       Scan register
     </Link>
   );
-}
-
-function StatusTag({ status }: { status: Status }) {
-  return <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${statusStyle[status]}`}>{statusText[status]}</span>;
 }
 
 function schoolDateLabel(value: string | null) {
