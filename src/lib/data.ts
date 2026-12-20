@@ -7,7 +7,7 @@ import { messageContext } from "./message-context";
 import { listMessages } from "./message-data";
 import { readParentPage, toParentPage } from "./parent-data";
 import { sampleMode } from "./sample-mode";
-import { readScanForm, toScanForm } from "./scan-data";
+import { readClassList, readScanForm, toScanForm } from "./scan-data";
 import type { ClassPage, Message, ParentPage, ScanForm, StudentPage } from "./types";
 
 // What the pages read. Call these in server components, inside <Suspense>.
@@ -42,6 +42,20 @@ export async function getStudent(id: string): Promise<StudentPage | null> {
     return record ? toStudentPage(record) : null;
   }
   return z.guid().safeParse(id).success ? readStudentPage(teacher.classId, id) : null;
+}
+
+/** For the new student form: every class of this teacher with its students. */
+export async function getClassLists() {
+  const teacher = await requireTeacher();
+  const { sampleClassList } = sampleMode ? await import("./sample-class") : {};
+  const classes = await Promise.all(
+    teacher.classes.map(async ({ id, name }) => ({
+      id,
+      name,
+      students: (sampleClassList ? sampleClassList() : await readClassList(id)).map((s) => ({ rollNo: s.rollNo, name: s.name })),
+    })),
+  );
+  return { classId: teacher.classId, classes };
 }
 
 /** For the scan page: old topics to suggest, and empty rows for typing by hand. */

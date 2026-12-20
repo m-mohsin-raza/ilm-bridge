@@ -8,15 +8,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
 import { addStudent } from "@/lib/actions";
-import { checkStudent, mobileNumber, type StudentErrors, type StudentForm } from "@/lib/new-student";
-import type { Lang } from "@/lib/types";
+import { checkStudent, GRADES, mobileNumber, NEW_CLASS, newClassName, SECTIONS, type StudentErrors, type StudentForm } from "@/lib/new-student";
 
 type ClassList = { rollNo: number; name: string }[];
-type Box = Exclude<keyof StudentForm, "language">;
+type SchoolClass = { id: string; name: string; students: ClassList };
+type ClassChoice = Pick<StudentForm, "classId" | "grade" | "section">;
+type Box = "name" | "rollNo" | "parentName" | "parentPhone";
 const BOXES: Box[] = ["name", "rollNo", "parentName", "parentPhone"]; // in the order on the page
 
 const nextRoll = (classList: ClassList) => String(Math.max(0, ...classList.map((s) => s.rollNo)) + 1);
-const emptyForm = (classList: ClassList, language: Lang = "ur"): StudentForm => ({ name: "", rollNo: nextRoll(classList), parentName: "", parentPhone: "", language });
+const emptyForm = (classId: string, classList: ClassList): StudentForm => ({
+  classId, grade: "6", section: "B", name: "", rollNo: nextRoll(classList), parentName: "", parentPhone: "", language: "ur",
+});
+const SELECT = "h-[50px] w-full rounded-[10px] border border-input bg-white px-3 text-base text-[#131f35] outline-none focus-visible:border-[#1957d2] focus-visible:ring-2 focus-visible:ring-[#1957d2]/20";
 
 function Section({ title, text, children }: { title: string; text: string; children: ReactNode }) {
   return (
@@ -28,10 +32,14 @@ function Section({ title, text, children }: { title: string; text: string; child
   );
 }
 
-export function AddStudentView({ className, classList }: { className: string; classList: ClassList }) {
+export function AddStudentView({ currentClassId, classes }: { currentClassId: string; classes: SchoolClass[] }) {
   const router = useRouter();
-  const [students, setStudents] = useState(classList);
-  const [form, setForm] = useState(() => emptyForm(classList));
+  const [form, setForm] = useState(() => emptyForm(currentClassId, classes.find((c) => c.id === currentClassId)?.students ?? []));
+  // Choosing "new" for a class the teacher already has means that class.
+  const classFor = (choice: ClassChoice) =>
+    classes.find((c) => (choice.classId === NEW_CLASS ? c.name.toLowerCase() === newClassName(choice).toLowerCase() : c.id === choice.classId));
+  const students = classFor(form)?.students ?? [];
+  const className = classFor(form)?.name ?? newClassName(form);
   const [errors, setErrors] = useState<StudentErrors>({});
   const [failed, setFailed] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -64,6 +72,12 @@ export function AddStudentView({ className, classList }: { className: string; cl
     setErrors((current) => ({ ...current, [box]: undefined }));
   }
 
+  function changeClass(choice: Partial<ClassChoice>) {
+    const next = { ...form, ...choice };
+    setForm({ ...next, rollNo: nextRoll(classFor(next)?.students ?? []) });
+    setErrors((current) => ({ ...current, rollNo: undefined }));
+  }
+
   function save(addAnother: boolean) {
     setFailed(false);
     const found = findErrors();
@@ -74,9 +88,8 @@ export function AddStudentView({ className, classList }: { className: string; cl
         if (!result.ok) return showErrors(result.errors);
         toast.success(`${form.name.trim()} was added to ${className}`);
         if (!addAnother) return router.push(result.id ? `/teacher/students/${result.id}` : "/teacher");
-        const updated = [...students, { rollNo: Number(form.rollNo), name: form.name.trim() }];
-        setStudents(updated);
-        setForm(emptyForm(updated, form.language));
+        // The server sends the new class list. Until it arrives, the next number is worked out here.
+        setForm({ ...form, name: "", parentName: "", parentPhone: "", rollNo: nextRoll([...students, { rollNo: Number(form.rollNo), name: "" }]) });
         setErrors({});
         focusNext.current = "name";
       } catch {
@@ -126,13 +139,36 @@ export function AddStudentView({ className, classList }: { className: string; cl
             </button>
             <h1 className="text-[26px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Add a student</h1>
           </div>
-          <p className="mt-2 text-sm text-[#586478]">{className} has {students.length} {students.length === 1 ? "student" : "students"}. Please fill in every box.</p>
+          <p className="mt-2 text-sm text-[#586478]">{className} has {students.length === 0 ? "no students yet" : `${students.length} ${students.length === 1 ? "student" : "students"}`}. Please fill in every box.</p>
         </header>
 
         {failed ? <p role="alert" className="mb-5 rounded-[10px] bg-[#feebe9] p-4 text-[15px] text-[#b02a2d]">The student was not saved. What you typed is still here. Check your internet and try again.</p> : null}
 
         <fieldset disabled={isPending} className="space-y-5">
           <Section title="Student" text="Write the name as it is in the school register.">
+            <div className="space-y-2">
+              <Label htmlFor="classId" className="text-sm text-[#131f35]">Class and section</Label>
+              <select id="classId" value={form.classId} onChange={(event) => changeClass({ classId: event.target.value })} className={SELECT}>
+                {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                <option value={NEW_CLASS}>New class or section</option>
+              </select>
+            </div>
+            {form.classId === NEW_CLASS ? (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="grade" className="text-sm text-[#131f35]">Class</Label>
+                  <select id="grade" value={form.grade} onChange={(event) => changeClass({ grade: event.target.value })} className={SELECT}>
+                    {GRADES.map((grade) => <option key={grade}>{grade}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="section" className="text-sm text-[#131f35]">Section</Label>
+                  <select id="section" value={form.section} onChange={(event) => changeClass({ section: event.target.value })} className={SELECT}>
+                    {SECTIONS.map((section) => <option key={section}>{section}</option>)}
+                  </select>
+                </div>
+              </div>
+            ) : <div className="hidden md:block" />}
             {field("name", "Full name", null, { placeholder: "Sara Khan", maxLength: 60 })}
             {field("rollNo", "Roll number", "The next free number is filled in.", { inputMode: "numeric", maxLength: 3 })}
           </Section>

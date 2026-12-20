@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ClassPicker } from "@/app/teacher/class-picker";
 import { Button } from "@/components/ui/button";
 import { StatusTag } from "@/components/status-tag";
 import { WriteMessagesPanel } from "@/components/write-messages-panel";
@@ -193,12 +194,14 @@ function PhoneStudentList({ students }: { students: ClassPage["students"] }) {
   );
 }
 
-export function ClassPageView({ classPage }: { classPage: ClassPage }) {
+type Props = { classPage: ClassPage; classId: string; classes: { id: string; name: string }[] };
+
+export function ClassPageView({ classPage, classId, classes }: Props) {
   const [showAllStudents, setShowAllStudents] = useState(false);
-  const isEmpty = classPage.lastDate === null || classPage.students.length === 0;
+  const isEmpty = classPage.students.length === 0;
   const needAttention = classPage.students.filter((student) => student.status !== "on_track");
   const phoneStudents = showAllStudents ? classPage.students : needAttention;
-  const showAllLabel = showAllStudents ? "Show fewer students" : `Show all ${classPage.students.length} students`;
+  const showAllLabel = showAllStudents ? "Show fewer students" : classPage.students.length === 1 ? "Show the class list" : `Show all ${classPage.students.length} students`;
   const tableStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 10);
   const dayLabel = schoolDateLabel(classPage.lastDate);
   // A student who was added after that day is not counted as missing.
@@ -212,11 +215,12 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
             <h1 className="text-[32px] font-bold leading-tight text-[#0c2d6f]">{classPage.className}</h1>
             {!isEmpty && dayLabel ? <p className="mt-2 text-sm text-[#586478]">{dayLabel.full}. {classPage.presentCount} of {markedCount} students present.</p> : null}
           </div>
-          <div className="flex shrink-0 gap-3"><AddStudentLink /><ScanLink /></div>
+          <div className="flex shrink-0 items-center gap-3"><ClassPicker classId={classId} classes={classes} /><AddStudentLink /><ScanLink /></div>
         </div>
 
         <div className="flex items-center justify-between gap-4 py-5 md:hidden">
           <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f]">{classPage.className}</h1>
+          <div className="ml-auto"><ClassPicker classId={classId} classes={classes} /></div>
           <form action={logout}>
             <button type="submit" className="text-sm font-medium text-[#1957d2]">Log out</button>
           </form>
@@ -225,8 +229,8 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
 
         {isEmpty ? (
           <section className="rounded-[16px] border border-[#e2e6ee] bg-white px-6 py-12 text-center md:py-16">
-            <h2 className="text-xl font-semibold text-[#131f35]">No records for {classPage.className} yet</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">Scan today&apos;s attendance or a quiz to see how the class is doing.</p>
+            <h2 className="text-xl font-semibold text-[#131f35]">No students in {classPage.className} yet</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">Add the students first. Then you can scan attendance and quizzes.</p>
             <div className="mt-6 flex flex-wrap justify-center gap-3"><AddStudentLink /><ScanLink /></div>
           </section>
         ) : (

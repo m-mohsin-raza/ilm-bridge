@@ -1,7 +1,21 @@
 import "server-only";
 import type { AddStudentResult, NewStudent } from "./new-student";
+import type { Teacher } from "./auth";
 import { createDb } from "./supabase/server";
 import { storedVoices } from "./voice";
+
+/** Makes a new class or section for this teacher. If the teacher already has it, gives back that one. */
+export async function openSection(teacher: Teacher, name: string): Promise<string> {
+  const existing = teacher.classes.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  if (existing) return existing.id;
+  const { data, error } = await createDb()
+    .from("classes")
+    .insert({ name, teacher_name: teacher.name, teacher_id: teacher.id })
+    .select("id")
+    .single();
+  if (error) throw new Error(`Could not add the class: ${error.message}`);
+  return data.id;
+}
 
 /** Adds a student to this class. The database makes the parent's private link. */
 export async function insertStudent(classId: string, student: NewStudent): Promise<AddStudentResult> {

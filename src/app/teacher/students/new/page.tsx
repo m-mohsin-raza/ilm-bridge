@@ -1,11 +1,10 @@
 import { Suspense } from "react";
-import { requireTeacher } from "@/lib/auth";
-import { getScanForm } from "@/lib/data";
+import { getClassLists } from "@/lib/data";
 import { AddStudentView } from "./add-student-view";
 
 async function AddStudentData() {
-  const [{ emptyRows }, teacher] = await Promise.all([getScanForm(), requireTeacher()]);
-  return <AddStudentView className={teacher.className} classList={emptyRows.map(({ rollNo, name }) => ({ rollNo, name }))} />;
+  const { classId, classes } = await getClassLists();
+  return <AddStudentView currentClassId={classId} classes={classes} />;
 }
 
 function AddStudentLoading() {

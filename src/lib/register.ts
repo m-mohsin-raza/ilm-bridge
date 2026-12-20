@@ -10,7 +10,7 @@ export type ClassStudent = { studentId: string; rollNo: number; name: string };
 const CHECK_ALL_ABOVE = 1 / 3; // the teacher must check every row
 const UNREADABLE_ABOVE = 1 / 2; // the photo is not good enough
 
-const SUBJECTS = ["Maths", "English", "Urdu", "Science"] as const;
+import { SUBJECTS } from "./subjects";
 
 /** Today in Pakistan, e.g. "2026-12-20". */
 export function todayInPakistan(now = new Date()): string {

@@ -1,10 +1,11 @@
 import { Suspense } from "react";
+import { requireTeacher } from "@/lib/auth";
 import { getClassPage } from "@/lib/data";
 import { ClassPageView } from "@/app/teacher/class-page-view";
 
 async function ClassPageData() {
-  const classPage = await getClassPage();
-  return <ClassPageView classPage={classPage} />;
+  const [classPage, teacher] = await Promise.all([getClassPage(), requireTeacher()]);
+  return <ClassPageView key={teacher.classId} classPage={classPage} classId={teacher.classId} classes={teacher.classes} />;
 }
 
 function ClassPageLoading() {

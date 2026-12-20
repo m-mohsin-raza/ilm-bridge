@@ -9,7 +9,8 @@ import { ErrorCard } from "@/components/error-card";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
 import { deleteStudent, writeMessages } from "@/lib/actions";
 import { shortName, WEAK_BELOW } from "@/lib/calculate";
-import type { StudentPage } from "@/lib/types";
+import type { ScanForm, StudentPage } from "@/lib/types";
+import { AddRecord } from "./add-record";
 
 function BackArrow() {
   return (
@@ -53,7 +54,9 @@ function DeleteStudent({ student }: { student: StudentPage }) {
   );
 }
 
-export function StudentPageView({ student, className }: { student: StudentPage; className: string }) {
+type Props = { student: StudentPage; className: string; scanForm: Pick<ScanForm, "today" | "topics"> };
+
+export function StudentPageView({ student, className, scanForm }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [writeFailed, setWriteFailed] = useState(false);
@@ -100,6 +103,8 @@ export function StudentPageView({ student, className }: { student: StudentPage; 
           <Link href="/teacher" aria-label={`Back to ${className}`} className="text-[#1957d2]"><BackArrow /></Link>
           <h1 className="truncate text-[26px] font-bold leading-tight text-[#0c2d6f]">{student.name}</h1>
         </header>
+
+        <AddRecord studentId={student.id} studentName={student.name} scanForm={scanForm} />
 
         {showHelpPanel && lowestTopic ? (
           <section className="mb-6 flex items-center justify-between gap-4 rounded-[16px] bg-[#ffeed3] px-5 py-5 sm:px-6">

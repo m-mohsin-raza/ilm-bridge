@@ -1,14 +1,14 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
-import { getStudent } from "@/lib/data";
+import { getScanForm, getStudent } from "@/lib/data";
 import { StudentPageView } from "./student-page-view";
 
 async function StudentPageData({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [student, teacher] = await Promise.all([getStudent(id), requireTeacher()]);
+  const [student, teacher, { today, topics }] = await Promise.all([getStudent(id), requireTeacher(), getScanForm()]);
   if (!student) notFound();
-  return <StudentPageView student={student} className={teacher.className} />;
+  return <StudentPageView student={student} className={teacher.className} scanForm={{ today, topics }} />;
 }
 
 function StudentPageLoading() {

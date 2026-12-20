@@ -35,7 +35,7 @@ type ScanState = {
 };
 
 const MAX_TOTAL = 1000;
-const SUBJECTS = ["Maths", "English", "Urdu", "Science"];
+import { SUBJECTS } from "@/lib/subjects";
 
 function CameraIcon() {
   return (

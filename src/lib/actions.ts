@@ -1,16 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
-import { requireTeacher } from "./auth";
+import { CLASS_COOKIE, requireTeacher } from "./auth";
 import { messageContext } from "./message-context";
 import { approve, editMessage, makeVoiceNote, opened, rewriteIn, skip, writeProgress } from "./message-data";
-import { checkStudent, type AddStudentResult, type StudentForm } from "./new-student";
+import { checkStudent, NEW_CLASS, newClassName, type AddStudentResult, type StudentForm } from "./new-student";
 import { checkRows, scanDetails, toScanRows } from "./register";
 import { sampleMode } from "./sample-mode";
-import { readClassList, readRegister, saveRegister } from "./scan-data";
-import { insertStudent, removeStudent } from "./student-data";
-import type { Lang, Message, ScanDetails, ScanResult, ScanRow } from "./types";
+import { readClassList, readRegister, saveRegister, saveStudentDay, saveStudentMark } from "./scan-data";
+import { insertStudent, openSection, removeStudent } from "./student-data";
+import type { Attendance, Lang, Message, ScanDetails, ScanResult, ScanRow } from "./types";
 
 // What the buttons call. Anyone can send a request to these functions,
 // so each one checks the login first and never trusts what it is given.
@@ -51,14 +52,61 @@ export async function saveRecords(details: ScanDetails, rows: ScanRow[]): Promis
   return saved;
 }
 
-/** Adds a student to the teacher's class. If a box is wrong, gives back what to fix. Throws if it could not save. */
+async function rememberClass(classId: string) {
+  (await cookies()).set(CLASS_COOKIE, classId, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
+}
+
+/** Opens another class or section of this teacher. */
+export async function chooseClass(classId: string): Promise<void> {
+  const teacher = await requireTeacher();
+  if (!teacher.classes.some((c) => c.id === classId)) throw new Error("This is not a class of this teacher.");
+  await rememberClass(classId);
+  revalidatePath("/teacher", "layout");
+}
+
+/** Marks of one student in one quiz, without a photo. Gives back what is wrong, or null when it is saved. */
+export async function addMark(studentId: string, details: ScanDetails, obtained: number): Promise<string | null> {
+  const teacher = await requireTeacher();
+  const quiz = scanDetails.parse(details);
+  if (quiz.kind !== "marks") throw new Error("This needs marks.");
+  const mark = z.number().min(0).max(quiz.total).parse(obtained);
+  if (sampleMode) return null;
+  const problem = await saveStudentMark(teacher.classId, z.guid().parse(studentId), quiz, mark);
+  if (!problem) revalidatePath("/teacher", "layout");
+  return problem;
+}
+
+/** Attendance of one student on one day, without a photo. */
+export async function addAttendance(studentId: string, date: string, status: Attendance): Promise<string | null> {
+  const teacher = await requireTeacher();
+  const day = scanDetails.parse({ kind: "attendance", date });
+  const value = z.enum(["present", "absent", "leave"]).parse(status);
+  if (sampleMode) return null;
+  await saveStudentDay(teacher.classId, z.guid().parse(studentId), day.date, value);
+  revalidatePath("/teacher", "layout");
+  return null;
+}
+
+/** Adds a student to one of the teacher's classes, or to a new one. If a box is wrong, gives back what to fix. Throws if it could not save. */
 export async function addStudent(form: StudentForm): Promise<AddStudentResult> {
   const teacher = await requireTeacher();
   const checked = checkStudent(form);
   if (!checked.ok) return checked;
   if (sampleMode) return { ok: true, id: null };
-  const result = await insertStudent(teacher.classId, checked.student);
-  if (result.ok) revalidatePath("/teacher", "layout");
+  const { student } = checked;
+  if (student.classId !== NEW_CLASS && !teacher.classes.some((c) => c.id === student.classId)) {
+    throw new Error("This is not a class of this teacher.");
+  }
+  const classId = student.classId === NEW_CLASS ? await openSection(teacher, newClassName(student)) : student.classId;
+  const result = await insertStudent(classId, student);
+  await rememberClass(classId); // so the new student's class is the one that is open
+  revalidatePath("/teacher", "layout");
   return result;
 }
 

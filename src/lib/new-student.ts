@@ -4,7 +4,8 @@ import type { Lang } from "./types";
 // The rules of the "Add a student" form. The form and the server use the same ones.
 
 /** What the teacher types. Everything is text until it is checked. */
-export type StudentForm = { name: string; rollNo: string; parentName: string; parentPhone: string; language: Lang };
+/** classId is one of the teacher's classes, or NEW_CLASS with a grade and a section. */
+export type StudentForm = { classId: string; grade: string; section: string; name: string; rollNo: string; parentName: string; parentPhone: string; language: Lang };
 export type StudentErrors = Partial<Record<keyof StudentForm, string>>;
 export type AddStudentResult = { ok: true; id: string | null } | { ok: false; errors: StudentErrors };
 
@@ -25,7 +26,15 @@ const personName = (who: string) =>
         .regex(/^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u, "Use letters only, without numbers or signs."),
     );
 
+export const NEW_CLASS = "new";
+export const GRADES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] as const;
+export const SECTIONS = ["A", "B", "C", "D", "E", "F"] as const;
+export const newClassName = (form: { grade: string; section: string }) => `Class ${form.grade}-${form.section}`;
+
 const studentForm = z.object({
+  classId: z.string().min(1).max(64),
+  grade: z.enum(GRADES),
+  section: z.enum(SECTIONS),
   name: personName("the student's"),
   rollNo: z.string().trim().regex(/^[1-9]\d{0,2}$/, "Type a roll number from 1 to 999.").transform(Number),
   parentName: personName("the parent's"),

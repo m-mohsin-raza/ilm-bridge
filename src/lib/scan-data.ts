@@ -3,7 +3,7 @@ import { askGemini, BACKUP_MODELS, FAST_MODELS } from "./gemini";
 import { updateAbsenceAlerts } from "./message-data";
 import { checkRows, closestPair, combineReadings, readingPrompt, readingSchema, shouldReadAgain, todayInPakistan, type ClassStudent, type Reading } from "./register";
 import { createDb } from "./supabase/server";
-import type { ScanDetails, ScanForm, ScanRow } from "./types";
+import type { Attendance, ScanDetails, ScanForm, ScanRow } from "./types";
 
 // Nothing here checks the login, so only call it after requireTeacher().
 
@@ -80,35 +80,16 @@ export async function saveRegister(classId: string, details: ScanDetails, rows: 
     return filled.length;
   }
 
-  const { subject, total, date } = details;
-  const past = await db.from("assessments").select("id, topic, title, date").eq("class_id", classId).eq("subject", subject);
-  check("read the old quizzes", past.error);
-  const old = past.data ?? [];
-  // Keep the spelling the class already uses, so "fractions" joins "Fractions".
-  const topic = old.find((q) => same(q.topic, details.topic))?.topic ?? details.topic.trim();
-  const existing = old.find((q) => q.date === date && same(q.topic, topic));
-
-  let quizId = existing?.id as string | undefined;
-  if (!quizId) {
-    const lastNumber = Math.max(0, ...old.map((q) => Number(q.title?.match(/^Quiz (\d+)$/)?.[1] ?? 0)));
-    const created = await db
-      .from("assessments")
-      .insert({ class_id: classId, subject, topic, title: `Quiz ${lastNumber + 1}`, total_marks: total, date })
-      .select("id")
-      .single();
-    check("save the quiz", created.error);
-    quizId = created.data!.id as string;
-  }
-
+  const { quizId, isNew } = await openQuiz(classId, details);
   const saved = await db.from("marks").upsert(
     filled.map((r) => ({ assessment_id: quizId, student_id: r.studentId, obtained: r.value })),
     { onConflict: "assessment_id,student_id" },
   );
-  if (saved.error && !existing) await db.from("assessments").delete().eq("id", quizId); // no quiz without marks
+  if (saved.error && isNew) await db.from("assessments").delete().eq("id", quizId); // no quiz without marks
   check("save the marks", saved.error);
 
-  if (existing) {
-    const updated = await db.from("assessments").update({ total_marks: total }).eq("id", quizId);
+  if (!isNew) {
+    const updated = await db.from("assessments").update({ total_marks: details.total }).eq("id", quizId);
     check("update the quiz", updated.error);
     if (empty.length > 0) {
       const removed = await db.from("marks").delete().eq("assessment_id", quizId).in("student_id", empty);
@@ -116,4 +97,62 @@ export async function saveRegister(classId: string, details: ScanDetails, rows: 
     }
   }
   return filled.length;
+}
+
+/** Finds the quiz of this topic and day, or makes it. */
+async function openQuiz(classId: string, details: Extract<ScanDetails, { kind: "marks" }>) {
+  const db = createDb();
+  const { subject, total, date } = details;
+  const past = await db.from("assessments").select("id, topic, title, date, total_marks").eq("class_id", classId).eq("subject", subject);
+  check("read the old quizzes", past.error);
+  const old = past.data ?? [];
+  // Keep the spelling the class already uses, so "fractions" joins "Fractions".
+  const topic = old.find((q) => same(q.topic, details.topic))?.topic ?? details.topic.trim();
+  const existing = old.find((q) => q.date === date && same(q.topic, topic));
+
+  if (existing) return { quizId: existing.id as string, isNew: false, total: Number(existing.total_marks) };
+
+  const lastNumber = Math.max(0, ...old.map((q) => Number(q.title?.match(/^Quiz (\d+)$/)?.[1] ?? 0)));
+  const created = await db
+    .from("assessments")
+    .insert({ class_id: classId, subject, topic, title: `Quiz ${lastNumber + 1}`, total_marks: total, date })
+    .select("id")
+    .single();
+  check("save the quiz", created.error);
+  return { quizId: created.data!.id as string, isNew: true, total };
+}
+
+async function mustBeInClass(classId: string, studentId: string) {
+  const isInClass = (await readClassList(classId)).some((s) => s.studentId === studentId);
+  if (!isInClass) throw new Error("There is no such student in this class.");
+}
+
+/** Saves one student's marks and leaves the rest of the class as it is. Gives back what is wrong, or null. */
+export async function saveStudentMark(
+  classId: string,
+  studentId: string,
+  details: Extract<ScanDetails, { kind: "marks" }>,
+  obtained: number,
+): Promise<string | null> {
+  const db = createDb();
+  await mustBeInClass(classId, studentId);
+  const { quizId, isNew, total } = await openQuiz(classId, details);
+  // The total belongs to the whole class, so one student's form must not change it.
+  if (total !== details.total) return `The class already has this quiz out of ${total}. Change "Out of" to ${total}.`;
+  const { error } = await db
+    .from("marks")
+    .upsert([{ assessment_id: quizId, student_id: studentId, obtained }], { onConflict: "assessment_id,student_id" });
+  if (error && isNew) await db.from("assessments").delete().eq("id", quizId); // no quiz without marks
+  check("save the marks", error);
+  return null;
+}
+
+/** Saves one student's attendance for one day, and the absence message if it is needed. */
+export async function saveStudentDay(classId: string, studentId: string, date: string, status: Attendance): Promise<void> {
+  await mustBeInClass(classId, studentId);
+  const { error } = await createDb()
+    .from("attendance")
+    .upsert([{ student_id: studentId, date, status }], { onConflict: "student_id,date" });
+  check("save the attendance", error);
+  await updateAbsenceAlerts(classId, date, [{ studentId, value: status }]);
 }
