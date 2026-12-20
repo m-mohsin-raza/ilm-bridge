@@ -10,8 +10,8 @@ function env(name: string, value: string | undefined): string {
   return value;
 }
 
-/** Knows who is logged in, from the login cookies. Uses the public key. */
-export async function createAuthClient() {
+/** Knows who is logged in, from the login cookies. Uses the public key. With timeoutMs, a request that takes longer fails. */
+export async function createAuthClient(timeoutMs?: number) {
   const store = await cookies();
   await io(); // Supabase reads the current time, so this must run per request
   return createServerClient(
@@ -19,6 +19,9 @@ export async function createAuthClient() {
     env("NEXT_PUBLIC_SUPABASE_ANON_KEY", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
     {
       cookieOptions,
+      global: timeoutMs
+        ? { fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }) }
+        : undefined,
       cookies: {
         getAll: () => store.getAll(),
         setAll(list) {

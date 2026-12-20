@@ -35,8 +35,8 @@ export default function LoginPage() {
           <p className="mt-2 text-base text-[#586478]">Log in to see your class.</p>
           <LoginForm />
           <p className="mt-6 text-sm leading-6 text-[#586478]">
-            <span className="block">No account, or forgot your password?</span>
-            <span className="block">Ask your school office.</span>
+            <span className="block">Your school gives you your login.</span>
+            <span className="block">To get one, or to reset your password, contact the school office.</span>
           </p>
         </div>
       </section>

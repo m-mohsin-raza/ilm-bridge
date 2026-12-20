@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // By default, "next dev" prints what is passed to server functions, also the password on the login page.
+  logging: { serverFunctions: false },
   partialPrefetching: true,
   experimental: {
     // Register photos. The default is 1 MB, and Vercel refuses more than 4.5 MB.
