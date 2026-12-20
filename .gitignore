@@ -47,3 +47,7 @@ scripts/output/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# made again by "next dev"
+/AGENTS.md
+/CLAUDE.md

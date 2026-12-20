@@ -3,6 +3,8 @@
 AI-powered school-to-parent communication for small schools in Pakistan.
 Built by our team for the Pak Angels Generative & Agentic AI Hackathon (Cohort 12).
 
+**Live app:** https://ilm-bridge.vercel.app
+
 ## The problem
 Small schools struggle to keep parents informed. School software is expensive, and parents rarely install or open a separate app.
 
@@ -40,11 +42,11 @@ To check the code: `npm run test:numbers`, `npm run test:scan`, `npm run test:me
 | Member | Role |
 |---|---|
 | Muhammad Mohsin Raza | Team lead and main developer: system design, AI, database, backend, testing and deployment |
-| Salman | Frontend developer: teacher and parent screens |
+| Muhammad Salman | Frontend developer: teacher and parent screens |
 | Eram Batool | Sample data |
 | Mudasir Ahmed | Backend support |
 | Maria Bibi | Documentation: first PRD and slides |
-| Aqsa | Testing and video |
+| Aqsa Ibrar | Testing and video |
 
 ## Privacy
 We use made-up sample data only. No real student names or marks are stored in this repo.
