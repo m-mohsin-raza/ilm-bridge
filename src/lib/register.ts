@@ -35,6 +35,10 @@ const attendanceValue = z.enum(["present", "absent", "leave"]);
 /** The JSON Gemini must answer with. */
 export const readingSchema = z.object({
   isRegister: z.boolean().describe("False if the photo is not a class list, or nothing on it can be read"),
+  // Copying the column first stops the AI from starting one row too low on a tilted page.
+  column: z
+    .array(z.string())
+    .describe("Only the column you read, from top to bottom: first its heading, then every cell in order. ? for a cell you cannot read, empty for a blank one"),
   rows: z.array(
     z.object({
       rollNo: z.number().int().nullable().describe("Roll number from the class list for this row, or null if no student matches"),
@@ -46,7 +50,7 @@ export const readingSchema = z.object({
     }),
   ),
 });
-export type Reading = z.infer<typeof readingSchema>;
+export type Reading = Omit<z.infer<typeof readingSchema>, "column">; // column only helps the AI
 
 export function readingPrompt(details: ScanDetails, students: ClassStudent[]): string {
   const list = students.map((s) => `${s.rollNo}. ${s.name}`).join("\n");
@@ -69,6 +73,7 @@ The class list:
 ${list}
 
 Rules:
+- First fill column: the heading, then each cell below it in order. Then give the rows. The first cell after the heading belongs to the first student row on the page, the second to the second row, and so on, even if the page is tilted.
 - Give one row for each student on the page, using the roll number from the class list. Go line by line: read the name, then follow the same ruled line to the cell, so a value is never taken from the row above or below.
 - Match by name and roll number. If they point to different students, go by the name and set sure to false.
 - Leave out students who are not on the page. Never invent a row.

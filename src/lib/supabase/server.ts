@@ -36,6 +36,15 @@ export async function createAuthClient(timeoutMs?: number) {
   );
 }
 
+const READ_TIMEOUT_MS = 5_000;
+
+/**
+ * Drops a database read that gets no answer. Supabase then tries it again, up to 3 times.
+ * Saves are left alone: a save that got no answer may still have worked.
+ */
+const fetchWithReadTimeout: typeof fetch = (url, init) =>
+  init?.method === "GET" ? fetch(url, { ...init, signal: AbortSignal.timeout(READ_TIMEOUT_MS) }) : fetch(url, init);
+
 /**
  * Full database access with the secret key, so it skips every database rule.
  * Server only. Call requireTeacher() first and always filter by the teacher's classId.
@@ -44,6 +53,6 @@ export function createDb() {
   return createClient(
     env("NEXT_PUBLIC_SUPABASE_URL", process.env.NEXT_PUBLIC_SUPABASE_URL),
     env("SUPABASE_SERVICE_ROLE_KEY", process.env.SUPABASE_SERVICE_ROLE_KEY),
-    { auth: { persistSession: false, autoRefreshToken: false } },
+    { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: fetchWithReadTimeout } },
   );
 }

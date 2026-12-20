@@ -14,7 +14,6 @@ export async function findTeacher(userId: string): Promise<Teacher | null> {
     .eq("teacher_id", userId)
     .order("created_at")
     .limit(1)
-    .abortSignal(AbortSignal.timeout(10_000))
     .maybeSingle();
   if (error) throw new Error(`Could not read the teacher's class: ${error.message}`);
   if (!data) return null;

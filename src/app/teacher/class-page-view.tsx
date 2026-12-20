@@ -67,7 +67,7 @@ function StudentTable({ students }: { students: ClassPage["students"] }) {
   const router = useRouter();
   return (
     <div className="overflow-x-auto rounded-[14px] border border-[#e2e6ee] bg-white">
-      <table className="w-full min-w-[810px] border-collapse text-left text-sm">
+      <table className="w-full min-w-[700px] border-collapse text-left text-sm">
         <thead className="bg-[#f7f9fd] text-xs font-medium text-[#586478]">
           <tr>
             <th className="px-4 py-3">Student</th>
@@ -221,7 +221,7 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
               <MessagesPanel classPage={classPage} phone />
             </section>
 
-            <div className="hidden gap-6 md:grid md:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="hidden gap-6 grid-cols-[minmax(0,1fr)] md:grid xl:grid-cols-[minmax(0,1fr)_320px]">
               <section>
                 <StudentTable students={tableStudents} />
                 <div className="mt-4 flex items-center justify-between gap-4">

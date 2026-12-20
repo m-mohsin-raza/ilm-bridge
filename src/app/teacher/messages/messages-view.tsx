@@ -72,7 +72,7 @@ function SendingTo({ message }: { message: Message }) {
       </div>
       <div className="border-t border-[#e2e6ee] pt-4">
         <h2 className="text-lg font-semibold text-[#131f35]">Parent&apos;s private link</h2>
-        <p className="mt-2 text-sm leading-6 text-[#586478]">The message includes a link to {shortName(message.studentName)}&apos;s page. It opens without a login, so send it only to this parent.</p>
+        <p className="mt-2 text-sm leading-6 text-[#586478]">{message.kind === "progress" ? "The message includes this link. " : "This message does not include the link. "}It opens {shortName(message.studentName)}&apos;s page without a login, so send it only to this parent.</p>
         <a href={message.parentLink} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[15px] font-medium text-[#1448b0] hover:underline">See what the parent sees</a>
       </div>
     </section>
@@ -225,7 +225,7 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
   }
 
   const bar = "fixed inset-x-0 bottom-0 z-20 flex flex-row-reverse flex-wrap items-center gap-3 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:static md:mt-6 md:flex-row md:border-0 md:p-0";
-  const barButton = "h-[52px] flex-1 rounded-[10px] px-5 text-[15px] md:h-[46px] md:flex-none";
+  const barButton = "h-[52px] flex-1 whitespace-nowrap rounded-[10px] px-3 text-[15px] md:px-5 md:h-[46px] md:flex-none";
 
   function renderMessage(message: Message) {
     const approved = isApproved(message);

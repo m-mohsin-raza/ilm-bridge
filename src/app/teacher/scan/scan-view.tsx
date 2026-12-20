@@ -82,6 +82,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
     byHand: false,
     saveError: false,
   });
+  const [edited, setEdited] = useState<string[]>([]); // students the teacher has filled in or corrected
   const currentRead = useRef(0); // goes up on Cancel, so a late answer is ignored
   const cameraInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -114,6 +115,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
 
   async function readSelectedPhoto(photo: File, previewUrl: string) {
     const read = ++currentRead.current;
+    setEdited([]);
     const update = (change: Partial<ScanState>) => {
       if (read === currentRead.current) setScan((current) => ({ ...current, busy: false, ...change }));
     };
@@ -164,6 +166,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
 
   function typeByHand() {
     if (!validForm) return;
+    setEdited([]);
     setScan((current) => ({
       ...current,
       screen: "check",
@@ -184,6 +187,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
   }
 
   function updateMark(studentId: string, raw: string) {
+    setEdited((current) => [...current, studentId]);
     setScan((current) => ({
       ...current,
       rows: current.rows.map((row) => row.studentId === studentId
@@ -193,6 +197,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
   }
 
   function updateAttendance(studentId: string, value: Attendance) {
+    setEdited((current) => [...current, studentId]);
     setScan((current) => ({
       ...current,
       rows: current.rows.map((row) => row.studentId === studentId ? { ...row, value } : row),
@@ -201,7 +206,9 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
 
   const isInvalid = (row: ScanRow) => typeof row.value === "number" && !(row.value >= 0 && row.value <= Number(scan.total));
   const filledRows = scan.rows.filter((row) => row.value !== null).length;
-  const unclearCount = scan.rows.filter((row) => row.unclear).length;
+  const needsCheck = (row: ScanRow) => row.unclear && (row.value === null || !edited.includes(row.studentId));
+  const unclearCount = scan.rows.filter(needsCheck).length;
+  const clearCount = scan.rows.filter((row) => !row.unclear).length;
   const invalidMarks = scan.kind === "marks" && scan.rows.some(isInvalid);
   const canSave = !scan.busy && !invalidMarks && scan.rows.length > 0 && (
     scan.kind === "marks" ? scan.rows.some((row) => row.value !== null) : scan.rows.every((row) => row.value === "present" || row.value === "absent" || row.value === "leave")
@@ -255,7 +262,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
             className={`size-9 rounded-[7px] border text-sm font-semibold ${row.value === option.value ? option.selected : "border-[#cdd3df] bg-white text-[#586478]"}`}
           >{option.label}</button>
         ))}
-        {row.unclear ? <span className={`ml-1 whitespace-nowrap rounded-full bg-[#fff1d6] px-2 py-1 text-xs font-medium text-[#9a5700] ${compact ? "hidden" : ""}`}>Please check</span> : null}
+        {needsCheck(row) ? <span className={`ml-1 whitespace-nowrap rounded-full bg-[#fff1d6] px-2 py-1 text-xs font-medium text-[#9a5700] ${compact ? "hidden" : ""}`}>Please check</span> : null}
       </div>
     );
   }
@@ -429,11 +436,12 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
 
   if (scan.screen === "check") {
     const isAttendance = scan.kind === "attendance";
+    // Sorted by what the AI was unsure about, so a row does not move while the teacher types in it.
     const sortedPhoneRows = [...scan.rows].sort((a, b) => Number(b.unclear) - Number(a.unclear) || a.rollNo - b.rollNo);
     const what = isAttendance ? `Attendance, ${formatDate(scan.attendanceDate)}` : `${scan.subject}, ${scan.topic}`;
     const titleLine = scan.byHand
       ? `${what}. ${isAttendance ? "Choose present, absent or leave for every student." : "Leave a box empty if there is no mark."}`
-      : `${what}. ${scan.rows.length - unclearCount} ${isAttendance ? "rows" : "marks"} read clearly, ${unclearCount} ${unclearCount === 1 ? "needs" : "need"} your check.`;
+      : `${what}. ${clearCount} ${isAttendance ? "rows" : "marks"} read clearly${unclearCount > 0 ? `, ${unclearCount} ${unclearCount === 1 ? "needs" : "need"} your check` : clearCount < scan.rows.length ? ", you checked the rest" : ""}.`;
     const phoneLine = isAttendance
         ? formatDate(scan.attendanceDate)
       : `${scan.subject}, ${scan.topic}, out of ${scan.total}`;
@@ -496,9 +504,9 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
                                 step="1"
                                 value={row.value === null ? "" : String(row.value)}
                                 onChange={(event) => updateMark(row.studentId, event.target.value)}
-                                className={`h-9 w-[76px] rounded-[8px] bg-white px-2 text-center ${invalid ? "border-[#c62d3b] ring-1 ring-[#c62d3b]" : row.unclear ? "border-[#d58a17] ring-1 ring-[#d58a17]" : "border-[#cdd3df]"}`}
+                                className={`h-9 w-[76px] rounded-[8px] bg-white px-2 text-center ${invalid ? "border-[#c62d3b] ring-1 ring-[#c62d3b]" : needsCheck(row) ? "border-[#d58a17] ring-1 ring-[#d58a17]" : "border-[#cdd3df]"}`}
                               />
-                              {row.unclear ? <span className="whitespace-nowrap rounded-full bg-[#fff1d6] px-2 py-1 text-xs font-medium text-[#9a5700]">Please check</span> : null}
+                              {needsCheck(row) ? <span className="whitespace-nowrap rounded-full bg-[#fff1d6] px-2 py-1 text-xs font-medium text-[#9a5700]">Please check</span> : null}
                             </div>
                           )}
                         </td>
@@ -516,7 +524,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
                   <div key={row.studentId} className="flex min-h-[68px] items-center justify-between gap-3 border-b border-[#e2e6ee] py-2.5">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-[#131f35]">{row.name}</p>
-                      {row.unclear
+                      {needsCheck(row)
                         ? <p className="mt-1 text-xs font-medium text-[#9a5700]">Please check</p>
                         : <p className="mt-1 text-xs text-[#7b8493]">Roll {row.rollNo}</p>}
                     </div>
@@ -529,7 +537,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
                         step="1"
                         value={row.value === null ? "" : String(row.value)}
                         onChange={(event) => updateMark(row.studentId, event.target.value)}
-                        className={`h-10 w-[70px] shrink-0 rounded-[8px] bg-white px-2 text-center ${invalid ? "border-[#c62d3b] ring-1 ring-[#c62d3b]" : row.unclear ? "border-[#d58a17] ring-1 ring-[#d58a17]" : "border-[#cdd3df]"}`}
+                        className={`h-10 w-[70px] shrink-0 rounded-[8px] bg-white px-2 text-center ${invalid ? "border-[#c62d3b] ring-1 ring-[#c62d3b]" : needsCheck(row) ? "border-[#d58a17] ring-1 ring-[#d58a17]" : "border-[#cdd3df]"}`}
                       />
                     )}
                   </div>
