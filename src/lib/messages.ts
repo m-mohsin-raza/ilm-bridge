@@ -132,7 +132,7 @@ Write one message for each student below. Use only that student's facts.
 
 summary: two or three short sentences. Say the child's name in the first sentence.
 - If the facts list something under "Doing well", start with one or two of those, without their marks.
-- Then say what is difficult, with the marks from the quizzes. If there are several weak topics, name at most two.
+- Then say what is difficult, with the marks from the quizzes. If there are several weak topics, name at most two. The last quiz listed for a topic is the newest: always give its marks, and older ones only if they help.
 - If attendanceIsLow is true, also say how many school days were missed out of the total in the facts (never "this month") and kindly ask for regular attendance. If it is false, do not mention attendance at all.
 - If needsHelp is false, say clearly that things are going well, and mention the first topic only as something to practise a little.
 - Use only numbers that are in the facts, written as digits. Never work out a new number. Never compare with other students.

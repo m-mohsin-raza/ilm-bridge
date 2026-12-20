@@ -113,7 +113,7 @@ export function toScanRows(details: ScanDetails, students: ClassStudent[], readi
 
 /**
  * Two AI models read every photo separately, because one model alone can invent marks on a blurry photo and sound sure.
- * Where they differ, the teacher must check. The more they differ, the less we trust the rest of the page.
+ * Where they differ, the value stays empty and the teacher fills it in. The more they differ, the less we trust the rest of the page.
  * With only one reading there is nothing to compare, so every row must be checked.
  */
 export function combineReadings(details: ScanDetails, students: ClassStudent[], readings: Reading[]): ScanRow[] | null {
@@ -127,7 +127,11 @@ export function combineReadings(details: ScanDetails, students: ClassStudent[], 
   const share = differs.filter(Boolean).length / Math.max(read, 1);
   if (share > UNREADABLE_ABOVE) return null;
   const checkAll = share > CHECK_ALL_ABOVE;
-  return first.map((row, i) => ({ ...row, unclear: checkAll || row.unclear || second[i].unclear || differs[i] }));
+  return first.map((row, i) => ({
+    ...row,
+    value: differs[i] ? null : row.value,
+    unclear: checkAll || row.unclear || second[i].unclear || differs[i],
+  }));
 }
 
 /** Checks the rows the teacher is saving. Throws if something is wrong, because the page already prevents it. */

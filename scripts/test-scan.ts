@@ -56,10 +56,10 @@ check("not a register, or nothing read: no rows at all", () => {
 const compare = (...readings: Reading[]) =>
   combineReadings(marks, students, readings)?.map((r) => `${r.value}${r.unclear ? "?" : ""}`) ?? null;
 
-check("two readings: same is accepted, a difference must be checked", () => {
-  assert.deepEqual(compare(read([1, "5"], [2, "6"], [3, "7"]), read([1, "5"], [2, "6.0"], [3, "1"])), ["5", "6", "7?"]);
+check("two readings: same is accepted, a difference is left empty for checking", () => {
+  assert.deepEqual(compare(read([1, "5"], [2, "6"], [3, "7"]), read([1, "5"], [2, "6.0"], [3, "1"])), ["5", "6", "null?"]);
   const few = [read([1, "5"], [2, "6"]), read([1, "5"], [2, "8"])]; // differ on half of the rows read
-  assert.deepEqual(compare(...few), ["5?", "6?", "null?"]);
+  assert.deepEqual(compare(...few), ["5?", "null?", "null?"]);
   assert.deepEqual(compare(read([1, "5"], [2, "6"], [3, "7"]), read([1, "5"], [2, "6", false], [3, "7"])), ["5", "6?", "7"]);
 });
 check("two readings: too many differences, or one sees no register, means unreadable", () => {
