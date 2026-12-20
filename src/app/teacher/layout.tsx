@@ -15,7 +15,7 @@ export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
 
   return (
     <div className="min-h-svh bg-white">
-      <header className="border-b border-[#e2e6ee] bg-white">
+      <header className="hidden border-b border-[#e2e6ee] bg-white md:block">
         <div className="mx-auto flex min-h-[68px] max-w-[1280px] items-center justify-between gap-5 px-[22px]">
           <div className="flex min-w-0 items-center gap-8">
             <Link href="/teacher" className="flex shrink-0 items-center gap-2.5 font-bold text-[#131f35]">

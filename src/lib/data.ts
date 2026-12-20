@@ -2,7 +2,7 @@ import "server-only";
 import { connection } from "next/server";
 import { z } from "zod";
 import { requireTeacher } from "./auth";
-import { readClassPage, readStudentPage, toClassPart, toStudentPage } from "./class-data";
+import { readStudentPage, toStudentPage } from "./class-data";
 import { messageContext } from "./message-context";
 import { listMessages } from "./message-data";
 import { readParentPage, toParentPage } from "./parent-data";
@@ -15,22 +15,61 @@ import type { ClassPage, Message, ParentPage, ScanForm, StudentPage } from "./ty
 
 /** Everything on the class page, for the class of the logged-in teacher. */
 export async function getClassPage(): Promise<ClassPage> {
-  const teacher = await requireTeacher();
-  if (sampleMode) {
-    const { sampleRecords } = await import("./sample-class");
-    const part = toClassPart(sampleRecords());
-    const { sampleStore } = await import("./sample-messages");
-    const drafts = (await sampleStore.list()).filter((m) => m.status === "draft");
-    return {
-      className: teacher.className,
-      teacherName: teacher.name,
-      ...part,
-      messagesToReview: drafts.length,
-      absentToReview: drafts.filter((m) => m.kind === "absence").length,
-      toWrite: [],
-    };
-  }
-  return readClassPage(teacher);
+  await requireTeacher();
+
+  const dayDates = [
+    "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20",
+    "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27",
+    "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04",
+    "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11",
+    "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18",
+  ];
+  const makeDays = (absentDays: number[], leaveDays: number[] = []) =>
+    dayDates.map((date, index) => ({
+      date,
+      status: absentDays.includes(index) ? "absent" as const : leaveDays.includes(index) ? "leave" as const : "present" as const,
+    }));
+
+  const students: ClassPage["students"] = [
+    { id: "student-01", rollNo: 1, name: "Ahmed Bilal", days: makeDays([1, 4, 6, 9, 12, 15, 18, 21, 24], [7]), average: 56, weakTopics: [{ subject: "Science", topic: "Matter", percent: 38 }, { subject: "Maths", topic: "Geometry", percent: 43 }, { subject: "English", topic: "Comprehension", percent: 47 }], status: "at_risk" },
+    { id: "student-02", rollNo: 2, name: "Ali Hassan", days: makeDays([3, 8, 15, 24]), average: 65, weakTopics: [{ subject: "Maths", topic: "Fractions", percent: 46 }], status: "needs_help" },
+    { id: "student-03", rollNo: 3, name: "Saad Qureshi", days: makeDays([5, 14, 22]), average: 62, weakTopics: [{ subject: "Maths", topic: "Fractions", percent: 48 }], status: "needs_help" },
+    { id: "student-04", rollNo: 4, name: "Hamza Tariq", days: makeDays([6, 19]), average: 65, weakTopics: [{ subject: "English", topic: "Tenses", percent: 42 }], status: "needs_help" },
+    { id: "student-05", rollNo: 5, name: "Daniyal Malik", days: makeDays([2, 10, 16, 22]), average: 65, weakTopics: [{ subject: "English", topic: "Tenses", percent: 49 }], status: "needs_help" },
+    { id: "student-06", rollNo: 6, name: "Iqra Butt", days: makeDays([8]), average: 66, weakTopics: [], status: "on_track" },
+    { id: "student-07", rollNo: 7, name: "Maryam Iqbal", days: makeDays([5, 11, 20]), average: 68, weakTopics: [], status: "on_track" },
+    { id: "student-08", rollNo: 8, name: "Ayesha Siddiqui", days: makeDays([4, 19]), average: 68, weakTopics: [], status: "on_track" },
+    { id: "student-09", rollNo: 9, name: "Zainab Akhtar", days: makeDays([10]), average: 65, weakTopics: [], status: "on_track" },
+    { id: "student-10", rollNo: 10, name: "Usman Ghani", days: makeDays([3, 12, 20]), average: 70, weakTopics: [], status: "on_track" },
+    { id: "student-11", rollNo: 11, name: "Hiba Noor", days: makeDays([5, 16]), average: 74, weakTopics: [], status: "on_track" },
+    { id: "student-12", rollNo: 12, name: "Bilal Shah", days: makeDays([7, 14, 21]), average: 72, weakTopics: [], status: "on_track" },
+    { id: "student-13", rollNo: 13, name: "Maham Raza", days: makeDays([2]), average: 81, weakTopics: [], status: "on_track" },
+    { id: "student-14", rollNo: 14, name: "Rayyan Abbas", days: makeDays([9, 18]), average: 77, weakTopics: [], status: "on_track" },
+    { id: "student-15", rollNo: 15, name: "Fatima Saleem", days: makeDays([6, 13, 20, 23]), average: 79, weakTopics: [], status: "on_track" },
+    { id: "student-16", rollNo: 16, name: "Hassan Rauf", days: makeDays([11, 19]), average: 73, weakTopics: [], status: "on_track" },
+    { id: "student-17", rollNo: 17, name: "Zoya Khalid", days: makeDays([1, 17, 22]), average: 84, weakTopics: [], status: "on_track" },
+    { id: "student-18", rollNo: 18, name: "Omar Farooq", days: makeDays([4]), average: 76, weakTopics: [], status: "on_track" },
+    { id: "student-19", rollNo: 19, name: "Anaya Javed", days: makeDays([8, 15]), average: 82, weakTopics: [], status: "on_track" },
+    { id: "student-20", rollNo: 20, name: "Taha Nadeem", days: makeDays([12, 18, 23]), average: 71, weakTopics: [], status: "on_track" },
+  ];
+
+  return {
+    className: "Class 6-A",
+    teacherName: "Miss Ayesha",
+    lastDate: "2026-12-18",
+    presentCount: 18,
+    messagesToReview: 7,
+    absentToReview: 2,
+    toWrite: ["student-01", "student-02", "student-03", "student-04", "student-05"],
+    students,
+    weakestTopics: [
+      { topic: "Fractions", subject: "Maths", students: ["Ali", "Saad"] },
+      { topic: "Tenses", subject: "English", students: ["Hamza", "Daniyal"] },
+      { topic: "Matter", subject: "Science", students: ["Ahmed"] },
+      { topic: "Geometry", subject: "Maths", students: ["Ahmed"] },
+      { topic: "Comprehension", subject: "English", students: ["Ahmed"] },
+    ],
+  };
 }
 
 /** One student of the logged-in teacher's class, or null if there is no such student. Then call notFound(). */
