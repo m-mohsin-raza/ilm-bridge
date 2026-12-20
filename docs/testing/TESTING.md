@@ -30,13 +30,14 @@ The register photos are made on a computer with made-up names. They are not real
 - [ ] It says 18 of 20 students present.
 - [ ] "Show all 20 students" shows the full list.
 - [ ] Ali Hassan opens, with Fractions as the weak topic.
+- [ ] Add student: empty boxes, roll 5 and a short mobile number each show what to fix. A right one opens the new student's page.
 
 ## 3. Bad photos
 
 Scan register, Marks, Maths, Fractions, out of 10, date 18 December.
 
 - [ ] `4-not-a-register.jpg` shows "We could not read this photo".
-- [ ] `3-blurry-photo.jpg` shows the same, or a table where every row says "Please check". Press Retake photo and do not save it.
+- [ ] `3-blurry-photo.jpg` shows the same, or a table where every row says "Please check". Save marks asks "Save now?" first. Press Cancel, then Retake photo.
 
 ## 4. Marks photo
 

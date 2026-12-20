@@ -1,6 +1,7 @@
 // Checks the rules for register photos: what is accepted, and what the teacher must check.
 // Needs no keys, internet or database. Run: npm run test:scan
 
+import { checkStudent, mobileNumber } from "../src/lib/new-student";
 import assert from "node:assert/strict";
 import { checkRows, closestPair, combineReadings, shouldReadAgain, scanDetails, todayInPakistan, toScanRows, type Reading } from "../src/lib/register";
 import type { ScanDetails } from "../src/lib/types";
@@ -105,6 +106,17 @@ check("details: bad dates, subjects and totals are refused", () => {
     assert.ok(!scanDetails.safeParse({ ...marks, ...wrong }).success, JSON.stringify(wrong));
   }
   assert.equal(todayInPakistan(new Date("2026-12-19T20:00:00Z")), "2026-12-20");
+});
+
+check("adding a student: names, roll number and mobile number are checked", () => {
+  const good = { name: "  Sara   Khan ", rollNo: "21", parentName: "Imran Khan", parentPhone: "0300 1234567", language: "ur" };
+  assert.deepEqual(checkStudent(good), { ok: true, student: { name: "Sara Khan", rollNo: 21, parentName: "Imran Khan", parentPhone: "923001234567", language: "ur" } });
+  for (const phone of ["+92 300 1234567", "0092-300-1234567", "3001234567", "+92 0300 1234567"]) assert.equal(mobileNumber(phone), "923001234567", phone);
+  for (const phone of ["", "0300 123456", "042 35761234", "0300 12345678", "abc"]) assert.equal(mobileNumber(phone), null, phone);
+  assert.ok(checkStudent({ ...good, name: "\u0633\u0627\u0631\u06c1 \u062e\u0627\u0646" }).ok);
+  const bad = checkStudent({ name: "", rollNo: "0", parentName: "A1", parentPhone: "12", language: "ur" });
+  assert.ok(!bad.ok && Object.keys(bad.errors).length === 4);
+  assert.ok(!checkStudent(null).ok);
 });
 
 console.log(`\nAll ${count} checks passed.`);

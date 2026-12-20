@@ -5,10 +5,11 @@ import { z } from "zod";
 import { requireTeacher } from "./auth";
 import { messageContext } from "./message-context";
 import { approve, editMessage, makeVoiceNote, opened, rewriteIn, skip, writeProgress } from "./message-data";
+import { checkStudent, type AddStudentResult, type StudentForm } from "./new-student";
 import { checkRows, scanDetails, toScanRows } from "./register";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readRegister, saveRegister } from "./scan-data";
-import { removeStudent } from "./student-data";
+import { insertStudent, removeStudent } from "./student-data";
 import type { Lang, Message, ScanDetails, ScanResult, ScanRow } from "./types";
 
 // What the buttons call. Anyone can send a request to these functions,
@@ -48,6 +49,17 @@ export async function saveRecords(details: ScanDetails, rows: ScanRow[]): Promis
   const saved = await saveRegister(teacher.classId, quiz, rows);
   revalidatePath("/teacher", "layout"); // so the class page shows the new numbers
   return saved;
+}
+
+/** Adds a student to the teacher's class. If a box is wrong, gives back what to fix. Throws if it could not save. */
+export async function addStudent(form: StudentForm): Promise<AddStudentResult> {
+  const teacher = await requireTeacher();
+  const checked = checkStudent(form);
+  if (!checked.ok) return checked;
+  if (sampleMode) return { ok: true, id: null };
+  const result = await insertStudent(teacher.classId, checked.student);
+  if (result.ok) revalidatePath("/teacher", "layout");
+  return result;
 }
 
 /** Deletes a student with all marks, attendance and messages. It cannot be undone, so ask the teacher first. */

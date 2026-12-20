@@ -223,6 +223,8 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
 
   async function saveCheck() {
     if (!canSave) return;
+    // A guess from a blurry photo must never be saved by accident.
+    if (unclearCount > 0 && !window.confirm(`${unclearCount} ${unclearCount === 1 ? "student still says" : "students still say"} "Please check". Save only if you have checked them with the paper. Save now?`)) return;
     setScan((current) => ({ ...current, busy: true, saveError: false }));
     try {
       const saved = await saveRecords(details, scan.rows);

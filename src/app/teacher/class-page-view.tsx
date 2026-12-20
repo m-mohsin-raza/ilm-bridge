@@ -30,6 +30,18 @@ function ScanLink({ className = "" }: { className?: string }) {
   );
 }
 
+function AddStudentLink({ className = "" }: { className?: string }) {
+  return (
+    <Link
+      href="/teacher/students/new"
+      className={`inline-flex h-[46px] items-center justify-center gap-2 rounded-[10px] border border-[#cdd3df] bg-white px-5 text-sm font-semibold text-[#131f35] hover:bg-[#f7f9fd] ${className}`}
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5"><path d="M10 4.5v11M4.5 10h11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+      Add student
+    </Link>
+  );
+}
+
 function schoolDateLabel(value: string | null) {
   if (!value) return null;
   const date = new Date(`${value}T00:00:00Z`);
@@ -189,6 +201,8 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
   const showAllLabel = showAllStudents ? "Show fewer students" : `Show all ${classPage.students.length} students`;
   const tableStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 10);
   const dayLabel = schoolDateLabel(classPage.lastDate);
+  // A student who was added after that day is not counted as missing.
+  const markedCount = classPage.students.filter((student) => student.days.some((day) => day.date === classPage.lastDate)).length;
 
   return (
     <main className="min-h-[calc(100svh-68px)] bg-white pb-28 md:pb-8">
@@ -196,9 +210,9 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
         <div className="hidden items-center justify-between gap-6 py-8 md:flex">
           <div>
             <h1 className="text-[32px] font-bold leading-tight text-[#0c2d6f]">{classPage.className}</h1>
-            {!isEmpty && dayLabel ? <p className="mt-2 text-sm text-[#586478]">{dayLabel.full}. {classPage.presentCount} of {classPage.students.length} students present.</p> : null}
+            {!isEmpty && dayLabel ? <p className="mt-2 text-sm text-[#586478]">{dayLabel.full}. {classPage.presentCount} of {markedCount} students present.</p> : null}
           </div>
-          <ScanLink />
+          <div className="flex shrink-0 gap-3"><AddStudentLink /><ScanLink /></div>
         </div>
 
         <div className="flex items-center justify-between gap-4 py-5 md:hidden">
@@ -207,13 +221,13 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
             <button type="submit" className="text-sm font-medium text-[#1957d2]">Log out</button>
           </form>
         </div>
-        {!isEmpty && dayLabel ? <p className="-mt-2 pb-4 text-sm text-[#586478] md:hidden">{classPage.presentCount} of {classPage.students.length} present on {dayLabel.short}</p> : null}
+        {!isEmpty && dayLabel ? <p className="-mt-2 pb-4 text-sm text-[#586478] md:hidden">{classPage.presentCount} of {markedCount} present on {dayLabel.short}</p> : null}
 
         {isEmpty ? (
           <section className="rounded-[16px] border border-[#e2e6ee] bg-white px-6 py-12 text-center md:py-16">
             <h2 className="text-xl font-semibold text-[#131f35]">No records for {classPage.className} yet</h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">Scan today&apos;s attendance or a quiz to see how the class is doing.</p>
-            <ScanLink className="mt-6" />
+            <div className="mt-6 flex flex-wrap justify-center gap-3"><AddStudentLink /><ScanLink /></div>
           </section>
         ) : (
           <>
@@ -244,6 +258,7 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
               <Button variant="link" type="button" aria-expanded={showAllStudents} onClick={() => setShowAllStudents((current) => !current)} className="mt-2 h-auto p-0 text-sm text-[#1957d2]">
                 {showAllLabel}
               </Button>
+              <AddStudentLink className="mt-4 w-full" />
             </section>
           </>
         )}

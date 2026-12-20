@@ -7,6 +7,7 @@ Built by our team for the Pak Angels Generative & Agentic AI Hackathon (Cohort 1
 Small schools struggle to keep parents informed. School software is expensive, and parents rarely install or open a separate app.
 
 ## Our solution
+- **Class list:** the teacher adds students with a short form: name, roll number, parent, WhatsApp number and language.
 - **Register photo to data:** the teacher photographs a handwritten attendance or marks register and AI reads it.
 - **AI explanation:** each parent gets a short personal update in Urdu or English that explains the marks and gives one tip.
 - **Weak-topic analysis:** AI finds the topics each child struggles with.
