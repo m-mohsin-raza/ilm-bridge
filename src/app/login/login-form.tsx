@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,8 +18,12 @@ export function LoginForm() {
     event.preventDefault();
     setError("");
     startTransition(async () => {
-      const message = await login(email, password);
-      setError(message);
+      try {
+        setError(await login(email, password));
+      } catch (error) {
+        unstable_rethrow(error); // the redirect after a correct login
+        setError("Something went wrong. Check your internet and try again.");
+      }
     });
   }
 
@@ -35,7 +40,7 @@ export function LoginForm() {
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           required
-          className="h-[50px] rounded-[10px] border-[#e2e6ee] bg-white px-3 text-base placeholder:text-[#8e9ab0]"
+          className="h-[50px] rounded-[10px] bg-white px-3 text-base placeholder:text-[#8e9ab0]"
         />
       </div>
 
@@ -50,7 +55,7 @@ export function LoginForm() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             required
-            className="h-[50px] rounded-[10px] border-[#e2e6ee] bg-white px-3 pr-16 text-base"
+            className="h-[50px] rounded-[10px] bg-white px-3 pr-16 text-base"
           />
           <Button
             type="button"
@@ -59,7 +64,7 @@ export function LoginForm() {
             aria-pressed={showPassword}
             className="absolute right-2 top-1/2 h-9 -translate-y-1/2 px-2 text-primary hover:bg-transparent"
           >
-            Show
+            {showPassword ? "Hide" : "Show"}
           </Button>
         </div>
       </div>

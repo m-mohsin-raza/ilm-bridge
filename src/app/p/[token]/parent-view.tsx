@@ -1,15 +1,18 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { AttendanceCalendar } from "@/components/attendance-calendar";
+import { AttendanceCalendar, dayMonth } from "@/components/attendance-calendar";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
+import { VoicePlayer } from "@/components/voice-player";
 import { getParentPage } from "@/lib/data";
-import type { ParentPage } from "@/lib/types";
+import { longDate } from "@/lib/messages";
+import { WEAK_BELOW } from "@/lib/calculate";
+import type { Lang, ParentPage } from "@/lib/types";
 
 type ParentSection = "home" | "marks" | "attendance";
 
 export function ParentRoute({ params, section }: { params: Promise<{ token: string }>; section: ParentSection }) {
   return (
-    <Suspense fallback={<div aria-hidden="true" className="min-h-screen bg-[#f7f9fd]" />}>
+    <Suspense fallback={<div aria-hidden="true" className="min-h-screen bg-white" />}>
       <ParentData params={params} section={section} />
     </Suspense>
   );
@@ -24,11 +27,11 @@ async function ParentData({ params, section }: { params: Promise<{ token: string
 function ParentView({ token, data, section }: { token: string; data: ParentPage | null; section: ParentSection }) {
   if (!data) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f7f9fd] px-5 py-8">
-        <section className="w-full max-w-[440px] rounded-[16px] bg-white p-6">
+      <main className="flex min-h-screen items-center justify-center bg-white px-5 py-8">
+        <section className="w-full max-w-[440px] rounded-[16px] border border-[#e2e6ee] bg-white p-6">
           <h1 className="text-lg font-bold text-[#131f35]">This link does not work</h1>
-          <p className="mt-2 text-sm text-[#6c7688]">Please ask the class teacher for a new link.</p>
-          <p dir="rtl" lang="ur" className="mt-3 text-right font-urdu leading-[2.2] text-[#6c7688]">یہ لنک کام نہیں کر رہا۔ ٹیچر سے نیا لنک مانگیں۔</p>
+          <p className="mt-2 text-sm text-[#586478]">Please ask the class teacher for a new link.</p>
+          <p dir="rtl" lang="ur" className="mt-3 text-right font-urdu leading-[2.2] text-[#586478]">یہ لنک کام نہیں کر رہا۔ ٹیچر سے نیا لنک مانگیں۔</p>
         </section>
       </main>
     );
@@ -39,155 +42,131 @@ function ParentView({ token, data, section }: { token: string; data: ParentPage 
   return <ParentAttendance data={data} token={token} />;
 }
 
-function ParentHome({ data, token }: { data: ParentPage; token: string }) {
-  const isUrdu = data.language === "ur";
-  const rightText = isUrdu ? "font-urdu leading-[2.2]" : "";
-  const detailsLabel = isUrdu ? "تفصیل دیکھیں" : "See details";
-  const metrics = isUrdu
-    ? [
-        { label: "حاضری", value: data.attendancePercent, href: `/p/${token}/attendance` },
-        { label: "اوسط نمبر", value: data.average, href: `/p/${token}/marks` },
-      ]
-    : [
-        { label: "Attendance", value: data.attendancePercent, href: `/p/${token}/attendance` },
-        { label: "Average marks", value: data.average, href: `/p/${token}/marks` },
-      ];
-
+/** The whole page is in the parent's language, right to left for Urdu. */
+function ParentMain({ language, children }: { language: Lang; children: React.ReactNode }) {
+  const isUrdu = language === "ur";
   return (
-    <main dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`min-h-screen bg-[#f7f9fd] px-5 py-7 ${isUrdu ? "font-urdu leading-[2.2]" : ""}`}>
-      <div className="mx-auto w-full max-w-[440px] space-y-4">
-        <header dir="ltr" className="text-left">
-          <h1 className="text-[28px] font-bold leading-tight text-[#131f35]">{data.studentName}</h1>
-          <p className="mt-1 text-sm text-[#6c7688]">{data.className}</p>
-        </header>
-
-        {data.message ? (
-          <>
-            <section className="rounded-[16px] bg-[#131f35] p-5 text-white">
-              <h2 dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`text-base font-bold ${isUrdu ? "text-right font-urdu leading-[2.2]" : "text-left"}`}>
-                {isUrdu ? "ٹیچر کا پیغام" : "Message from the teacher"}
-              </h2>
-              <p dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`mt-2 whitespace-pre-line text-sm ${isUrdu ? "text-right font-urdu leading-[2.2]" : "text-left leading-6"}`}>
-                {data.message.summary}
-              </p>
-            </section>
-
-            {data.message.tip ? (
-              <section className="rounded-[16px] bg-[#fff1d6] p-5 text-[#131f35]">
-                <h2 dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`text-base font-bold ${isUrdu ? "text-right font-urdu leading-[2.2]" : "text-left"}`}>
-                  {isUrdu ? "آج گھر پر یہ کریں" : "Try this at home today"}
-                </h2>
-                <p dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`mt-2 text-sm ${isUrdu ? "text-right font-urdu leading-[2.2]" : "text-left leading-6"}`}>
-                  {data.message.tip}
-                </p>
-              </section>
-            ) : null}
-          </>
-        ) : (
-          <section className="rounded-[16px] bg-white p-5">
-            <h2 className="text-base font-bold text-[#131f35]">No message from the teacher yet</h2>
-            <p className="mt-2 text-sm leading-6 text-[#6c7688]">Attendance and marks are shown below. The teacher&apos;s message will appear here.</p>
-          </section>
-        )}
-
-        <div dir={isUrdu ? "rtl" : "ltr"} className="grid grid-cols-2 gap-3">
-          {metrics.map((metric) => (
-            <Link key={metric.href} href={metric.href} dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`min-h-[130px] rounded-[14px] bg-[#e6efff] p-4 ${isUrdu ? "font-urdu leading-[2.2]" : ""}`}>
-              <span className={`block text-xs text-[#50617c] ${isUrdu ? "font-urdu" : ""}`}>{metric.label}</span>
-              <span dir="ltr" className="mt-1 block text-[28px] font-bold leading-tight text-[#131f35]">{metric.value === null ? "—" : `${metric.value}%`}</span>
-              <span className={`mt-3 block text-sm font-medium text-[#1957d2] underline underline-offset-2 ${isUrdu ? "font-urdu leading-[2.2]" : ""}`}>{detailsLabel}</span>
-            </Link>
-          ))}
-        </div>
-      </div>
+    <main dir={isUrdu ? "rtl" : "ltr"} lang={language} className={`min-h-screen bg-white px-[22px] py-7 text-[#131f35] ${isUrdu ? "font-urdu leading-[2.2]" : "leading-7"}`}>
+      <div className="mx-auto w-full max-w-[440px]">{children}</div>
     </main>
   );
 }
 
-function ParentHeader({ data, token, title }: { data: ParentPage; token: string; title: string }) {
+function ParentHome({ data, token }: { data: ParentPage; token: string }) {
   const isUrdu = data.language === "ur";
+  const metrics = [
+    { label: isUrdu ? "حاضری" : "Attendance", value: data.attendancePercent, href: `/p/${token}/attendance` },
+    { label: isUrdu ? "اوسط نمبر" : "Average marks", value: data.average, href: `/p/${token}/marks` },
+  ];
+
   return (
-    <header dir="ltr" className="mb-6 flex items-center justify-between">
-      {isUrdu ? (
-        <>
-          <h1 dir="rtl" lang="ur" className="text-lg font-bold text-[#131f35] font-urdu leading-[2.2]">{title}</h1>
-          <Link href={`/p/${token}`} aria-label="Back to parent page" className="text-2xl leading-none text-[#1957d2]">&gt;</Link>
-        </>
-      ) : (
-        <>
-          <Link href={`/p/${token}`} aria-label="Back to parent page" className="text-2xl leading-none text-[#1957d2]">&lt;</Link>
-          <h1 className="text-lg font-bold text-[#131f35]">{title}</h1>
-        </>
-      )}
+    <ParentMain language={data.language}>
+      <div className="space-y-4">
+        <header dir="ltr" lang="en" className="text-left font-sans leading-normal">
+          <h1 className="text-[28px] font-bold leading-tight">{data.studentName}</h1>
+          <p className="mt-1 text-[15px] text-[#586478]">{data.className}</p>
+        </header>
+
+        {data.message ? (
+          <>
+            <section className="rounded-[16px] bg-[#0c2d6f] p-5 text-white">
+              <h2 className="text-[18px] font-bold">{isUrdu ? "ٹیچر کا پیغام" : "Message from the teacher"}</h2>
+              <p className="mt-1 whitespace-pre-line text-[16px]">{data.message.summary}</p>
+              {data.message.voiceUrl ? <div className="mt-4"><VoicePlayer src={data.message.voiceUrl} language={data.language} onNavy /></div> : null}
+            </section>
+            {data.message.tip ? (
+              <section className="rounded-[16px] bg-[#ffeed3] p-5">
+                <h2 className="text-[18px] font-bold">{isUrdu ? "آج گھر پر یہ کریں" : "Try this at home today"}</h2>
+                <p className="mt-1 whitespace-pre-line text-[16px]">{data.message.tip}</p>
+              </section>
+            ) : null}
+          </>
+        ) : (
+          <section className="rounded-[16px] border border-[#e2e6ee] p-5">
+            <h2 className="text-[18px] font-bold">{isUrdu ? "ابھی ٹیچر کا کوئی پیغام نہیں" : "No message from the teacher yet"}</h2>
+            <p className="mt-1 text-[15px] text-[#586478]">
+              {isUrdu ? "حاضری اور نمبر نیچے دیے گئے ہیں۔ ٹیچر کا پیغام یہاں آئے گا۔" : "Attendance and marks are shown below. The teacher's message will appear here."}
+            </p>
+          </section>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          {metrics.map((metric) => (
+            <Link key={metric.href} href={metric.href} className="rounded-[14px] bg-[#e6efff] p-4">
+              <span className="block text-[15px]">{metric.label}</span>
+              <span className="block font-sans text-[28px] font-bold leading-tight text-[#0c2d6f]"><bdi dir="ltr">{metric.value === null ? "—" : `${metric.value}%`}</bdi></span>
+              <span className="mt-2 block text-[15px] font-medium text-[#1448b0]">{isUrdu ? "تفصیل دیکھیں" : "See details"}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </ParentMain>
+  );
+}
+
+function ParentHeader({ language, token, title }: { language: Lang; token: string; title: string }) {
+  return (
+    <header className="mb-4">
+      <Link href={`/p/${token}`} aria-label={language === "ur" ? "واپس جائیں" : "Back"} className="inline-flex items-center gap-3 text-[18px] font-semibold">
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5 rtl:-scale-x-100"><path d="m12.5 4.5-6 5.5 6 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        {title}
+      </Link>
     </header>
   );
 }
 
 function ParentMarks({ data, token }: { data: ParentPage; token: string }) {
   const isUrdu = data.language === "ur";
-  const weakTopic = data.topics.find((topic) => topic.percent < 50);
-  const average = data.average === null ? "—" : `${data.average}%`;
-  const heading = isUrdu
-    ? weakTopic ? `${weakTopic.topic} میں مدد چاہیے` : "کوئی کمزور موضوع نہیں"
-    : weakTopic ? "[Fractions needs help]" : "No weak topics";
+  const weakTopic = data.topics.find((topic) => topic.percent < WEAK_BELOW); // lowest first
+  const heading = data.topics.length === 0
+    ? isUrdu ? "ابھی نمبر نہیں آئے" : "No marks yet"
+    : weakTopic
+      ? isUrdu ? `${weakTopic.topic} میں مدد چاہیے` : `${weakTopic.topic} needs help`
+      : isUrdu ? "کوئی کمزور موضوع نہیں" : "No weak topics";
   return (
-    <main dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`min-h-screen bg-[#f7f9fd] px-5 py-7 ${isUrdu ? "font-urdu leading-[2.2]" : ""}`}>
-      <div className="mx-auto w-full max-w-[440px]">
-        <ParentHeader data={data} token={token} title={isUrdu ? "نمبر" : "Marks"} />
-        <div className="mb-5">
-          <h2 dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`text-[25px] font-bold leading-tight text-[#131f35] ${isUrdu ? "text-right font-urdu" : "text-left"}`}>{heading}</h2>
-          <p dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`mt-1 text-sm text-[#6c7688] ${isUrdu ? "text-right font-urdu" : "text-left"}`}>
-            {isUrdu ? `اوسط نمبر ${average}` : `Average marks ${average}`}
-          </p>
-        </div>
-        <div className="space-y-5" dir="ltr">
-          {data.topics.map((topic) => <TopicProgressBar key={`${topic.subject}-${topic.topic}`} topic={topic} />)}
-        </div>
+    <ParentMain language={data.language}>
+      <ParentHeader language={data.language} token={token} title={isUrdu ? "نمبر" : "Marks"} />
+      <h1 className={`text-[25px] font-bold ${isUrdu ? "" : "leading-tight"}`}>{heading}</h1>
+      {data.average !== null ? (
+        <p className="mt-1 text-[15px] text-[#586478]">{isUrdu ? "اوسط نمبر" : "Average marks"} <bdi dir="ltr" className="font-sans">{data.average}%</bdi></p>
+      ) : null}
+      <div dir="ltr" lang="en" className="mt-5 space-y-5 font-sans leading-normal">
+        {data.topics.map((topic) => <TopicProgressBar key={`${topic.subject}-${topic.topic}`} topic={topic} />)}
       </div>
-    </main>
+    </ParentMain>
   );
 }
 
 function ParentAttendance({ data, token }: { data: ParentPage; token: string }) {
   const isUrdu = data.language === "ur";
-  const presentDays = data.days.filter((day) => day.status === "present").length;
-  const missedDays = isUrdu
-    ? [
-        { date: "جمعہ 20 نومبر", status: null },
-        { date: "پیر 23 نومبر", status: null },
-        { date: "جمعہ 18 دسمبر", status: null },
-      ]
-    : [
-        { date: "Wednesday 25 November", status: "Absent" },
-        { date: "Tuesday 1 December", status: "Leave" },
-        { date: "Wednesday 2 December", status: "Leave" },
-        { date: "Wednesday 16 December", status: "Absent" },
-      ];
+  const { days } = data;
+  const presentDays = days.filter((day) => day.status === "present").length;
+  const missed = days.filter((day) => day.status !== "present");
+  const anyLeave = missed.some((day) => day.status === "leave");
+  const reason = (status: string) => (status === "leave" ? (isUrdu ? "چھٹی" : "Leave") : isUrdu ? "غیر حاضر" : "Absent");
   return (
-    <main dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`min-h-screen bg-[#f7f9fd] px-5 py-7 ${isUrdu ? "font-urdu leading-[2.2]" : ""}`}>
-      <div className="mx-auto w-full max-w-[440px]">
-        <ParentHeader data={data} token={token} title={isUrdu ? "حاضری" : "Attendance"} />
+    <ParentMain language={data.language}>
+      <ParentHeader language={data.language} token={token} title={isUrdu ? "حاضری" : "Attendance"} />
+      {days.length > 0 ? (
         <div className="mb-5">
-          <h2 dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`text-[25px] font-bold leading-tight text-[#131f35] ${isUrdu ? "text-right font-urdu" : "text-left"}`}>
-            {isUrdu ? `25 میں سے ${presentDays} دن حاضر` : `${presentDays} of ${data.days.length} days present`}
-          </h2>
-          {!isUrdu ? <p className="mt-1 text-sm text-[#6c7688]">16 November to 18 December</p> : null}
+          <h1 className={`text-[25px] font-bold ${isUrdu ? "" : "leading-tight"}`}>{isUrdu ? `${days.length} میں سے ${presentDays} دن حاضر` : `${presentDays} of ${days.length} days present`}</h1>
+          {!isUrdu ? <p className="mt-1 text-[15px] text-[#586478]">{dayMonth(days[0].date)} to {dayMonth(days[days.length - 1].date)}</p> : null}
         </div>
-        <AttendanceCalendar days={data.days} language={data.language} showDateRange={false} />
-        <section className="mt-6 border-t border-[#dfe4ec] pt-4">
-          <h3 dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`text-base font-bold text-[#131f35] ${isUrdu ? "font-urdu" : ""}`}>
-            {isUrdu ? "غیر حاضری کے دن" : "Days missed"}
-          </h3>
-          <ul className="mt-2 space-y-2">
-            {missedDays.map((day, index) => (
-              <li key={index} dir={isUrdu ? "rtl" : "ltr"} className="flex items-center justify-between gap-3 text-sm text-[#586478]">
-                <span lang={isUrdu ? "ur" : "en"} className={isUrdu ? "font-urdu leading-[2.2]" : ""}>{day.date}</span>
-                {day.status ? <span className="text-[#6c7688]">{day.status}</span> : null}
+      ) : null}
+      <AttendanceCalendar days={days} language={data.language} />
+      {missed.length > 0 ? (
+        <section className="mt-6 border-t border-[#e2e6ee] pt-4">
+          <h2 className="text-[18px] font-bold">{isUrdu ? "غیر حاضری کے دن" : "Days missed"}</h2>
+          <ul className="mt-2 space-y-2 text-[15px]">
+            {missed.map((day) => (
+              <li key={day.date} className="flex items-center justify-between gap-3">
+                <span>{longDate(day.date, data.language)}</span>
+                {!isUrdu || anyLeave ? <span className="text-[#586478]">{reason(day.status)}</span> : null}
               </li>
             ))}
           </ul>
         </section>
-      </div>
-    </main>
+      ) : null}
+    </ParentMain>
   );
 }

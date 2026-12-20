@@ -6,7 +6,7 @@ Goal: one smooth demo of the teacher-to-parent flow, built so one person can fin
 ## Demo flow (what must work)
 1. Teacher opens the class page and uploads a photo of the attendance or marks register.
 2. Gemini reads the photo into a table; the teacher fixes any wrong cell.
-3. Teacher clicks "Generate updates": each student gets a short Urdu or English parent message with weak topics and one tip.
+3. Teacher clicks "Write messages": each student who needs help gets a short Urdu or English parent message with weak topics and one tip.
 4. Teacher reviews, edits, approves.
 5. Approved message opens in WhatsApp (wa.me link) with the text ready; an Urdu voice note can be played or downloaded.
 6. Parent opens a private dashboard link with attendance and marks charts.
@@ -17,14 +17,16 @@ Teacher (browser)
    |  photo / edits / approve
    v
 Next.js app on Vercel
-   |-- /api/extract   -> Gemini (image -> JSON table)
-   |-- /api/generate  -> code computes numbers + weak topics -> Gemini writes the message
-   |-- /api/voice     -> msedge-tts (Urdu mp3)
-   |-- pages: /teacher, /teacher/review, /p/[token] (parent dashboard)
+   |-- pages: /login, /teacher, /teacher/scan, /teacher/messages, /teacher/students/[id]
+   |-- src/lib/data.ts     what the pages read
+   |-- src/lib/actions.ts  what the buttons do (server actions, login checked in each one)
+   |     read a photo     -> two Gemini models read it separately -> the teacher checks where they differ
+   |     write messages   -> code computes numbers + weak topics -> Gemini writes -> code checks every number
+   |     make voice note  -> msedge-tts (Urdu mp3)
    v
-Supabase (students, parents, attendance, marks, messages)
+Supabase (database, teacher login, private voice files)
 
-Parent <- wa.me link opened by teacher (WhatsApp) -> /p/[token] dashboard
+Parent <- wa.me link opened by teacher (WhatsApp) -> /p/[token] dashboard (no login, secret link)
 ```
 Rule: code calculates every number; Gemini only explains numbers it is given.
 
@@ -49,7 +51,9 @@ Built-in patterns for the demo:
 Ali and Ahmed are marked absent on the last day (18 Dec) for the absence-alert demo.
 Phone numbers are fake (923000000001 to 923000000020); replace a few with team members' own numbers for the live demo.
 
-## Build order
+## Build order (first plan)
+The names below are from before the build. The app uses server actions, not `/api` routes.
+
 | When | Task | Owner |
 |---|---|---|
 | Before Fri 8 PM | Accounts and keys: Gemini key, Supabase project, Vercel login, GitHub repo | Mohsin |

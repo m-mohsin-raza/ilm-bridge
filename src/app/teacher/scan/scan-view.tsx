@@ -1,11 +1,15 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- the photo is a local preview that next/image cannot load */
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
+import { Spinner } from "@/components/spinner";
 import { readPhoto, saveRecords } from "@/lib/actions";
 import { shrinkPhoto } from "@/lib/shrink-photo";
 import type { Attendance, ScanDetails, ScanForm, ScanRow } from "@/lib/types";
@@ -26,13 +30,12 @@ type ScanState = {
   rows: ScanRow[];
   busy: boolean;
   photoViewer: boolean;
+  byHand: boolean;
   saveError: boolean;
 };
 
-const FORCE_READ_FAILURE = false;
-const MAX_PHOTO_SIZE = 4_000_000;
+const MAX_TOTAL = 1000;
 const SUBJECTS = ["Maths", "English", "Urdu", "Science"];
-const TOPICS = ["Fractions", "Decimals", "Geometry", "Tenses", "Grammar", "Comprehension", "Plants", "Matter"];
 
 function CameraIcon() {
   return (
@@ -61,27 +64,25 @@ function formatDate(value: string, longMonth = false) {
   }).format(date);
 }
 
-function Spinner() {
-  return <span aria-hidden="true" className="size-5 animate-spin rounded-full border-2 border-[#c4d8fd] border-t-[#1957d2]" />;
-}
-
-export function ScanView({ scanForm }: { scanForm: ScanForm }) {
+export function ScanView({ scanForm, className }: { scanForm: ScanForm; className: string }) {
   const router = useRouter();
   const [scan, setScan] = useState<ScanState>({
     screen: "form",
     kind: "marks",
     subject: "Maths",
-    topic: "Fractions",
+    topic: "",
     total: "10",
-    marksDate: "2026-12-07",
-    attendanceDate: "2026-12-18",
+    marksDate: scanForm.today,
+    attendanceDate: scanForm.today,
     photo: null,
     previewUrl: null,
     rows: [],
     busy: false,
     photoViewer: false,
+    byHand: false,
     saveError: false,
   });
+  const currentRead = useRef(0); // goes up on Cancel, so a late answer is ignored
   const cameraInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
 
@@ -95,9 +96,10 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
     ? { kind: "attendance", date: scan.attendanceDate }
     : { kind: "marks", subject: scan.subject, topic: scan.topic, total: Number(scan.total), date: scan.marksDate };
 
+  const goodDate = (date: string) => date !== "" && date <= scanForm.today; // a date can also be typed
   const validForm = scan.kind === "attendance"
-    ? Boolean(scan.attendanceDate)
-    : Boolean(scan.subject && scan.topic.trim() && scan.total.trim() && Number(scan.total) > 0 && scan.marksDate);
+    ? goodDate(scan.attendanceDate)
+    : Boolean(scan.subject && scan.topic.trim()) && Number(scan.total) > 0 && Number(scan.total) <= MAX_TOTAL && goodDate(scan.marksDate);
   const canRead = validForm && Boolean(scan.photo) && !scan.busy;
 
   function setKind(kind: ScanKind) {
@@ -105,51 +107,42 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
   }
 
   function clearPhoto() {
-    if (scan.previewUrl) URL.revokeObjectURL(scan.previewUrl);
     setScan((current) => ({ ...current, screen: "form", photo: null, previewUrl: null, busy: false, saveError: false }));
     if (cameraInput.current) cameraInput.current.value = "";
     if (photoInput.current) photoInput.current.value = "";
   }
 
-  async function readSelectedPhoto(photo: File, previewUrl: string, readDetails: ScanDetails = details) {
-    setScan((current) => ({ ...current, screen: "reading", photo, previewUrl, busy: true, saveError: false }));
+  async function readSelectedPhoto(photo: File, previewUrl: string) {
+    const read = ++currentRead.current;
+    const update = (change: Partial<ScanState>) => {
+      if (read === currentRead.current) setScan((current) => ({ ...current, busy: false, ...change }));
+    };
+    setScan((current) => ({ ...current, screen: "reading", photo, previewUrl, busy: true, byHand: false, saveError: false }));
     try {
-      const result = await readPhoto(readDetails, photo);
-      if (FORCE_READ_FAILURE || (!result.ok && result.reason === "unreadable")) {
-        setScan((current) => ({ ...current, screen: "failed", busy: false, saveError: false }));
-      } else if (!result.ok) {
-        setScan((current) => ({ ...current, screen: "failed", busy: false, saveError: true }));
-      } else {
-        setScan((current) => ({ ...current, screen: "check", rows: result.rows, busy: false }));
-      }
+      const result = await readPhoto(details, photo);
+      if (result.ok) update({ screen: "check", rows: result.rows });
+      else update({ screen: "failed", saveError: result.reason === "failed" });
     } catch {
-      setScan((current) => ({ ...current, screen: "failed", busy: false, saveError: true }));
+      update({ screen: "failed", saveError: true });
     }
   }
 
-  async function handleFile(file: File | undefined, autoRead = false) {
-    if (!file) return;
-    if (!(["image/jpeg", "image/png"].includes(file.type)) || file.size > MAX_PHOTO_SIZE) {
-      setScan((current) => ({ ...current, screen: "failed", busy: false }));
-      return;
-    }
+  function cancelRead() {
+    currentRead.current += 1;
+    setScan((current) => ({ ...current, screen: "form", busy: false }));
+  }
 
+  async function handleFile(file: File | undefined, autoRead = false) {
+    if (!file || scan.busy) return;
     setScan((current) => ({ ...current, busy: true }));
     try {
-      const smallPhoto = await shrinkPhoto(file);
-      if (smallPhoto.size > MAX_PHOTO_SIZE) {
-        setScan((current) => ({ ...current, screen: "failed", busy: false }));
-        return;
-      }
-      const previewUrl = URL.createObjectURL(smallPhoto);
-      if (scan.previewUrl) URL.revokeObjectURL(scan.previewUrl);
-      if (autoRead) {
-        await readSelectedPhoto(smallPhoto, previewUrl, details);
-      } else {
-        setScan((current) => ({ ...current, screen: "form", photo: smallPhoto, previewUrl, busy: false }));
-      }
+      // Phone photos are often bigger than the upload limit, so shrink first. It throws if this is not a photo.
+      const photo = await shrinkPhoto(file);
+      const previewUrl = URL.createObjectURL(photo);
+      if (autoRead && validForm) await readSelectedPhoto(photo, previewUrl);
+      else setScan((current) => ({ ...current, screen: "form", photo, previewUrl, busy: false }));
     } catch {
-      setScan((current) => ({ ...current, screen: "failed", busy: false }));
+      setScan((current) => ({ ...current, screen: "failed", busy: false, saveError: false }));
     }
   }
 
@@ -170,10 +163,12 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
   }
 
   function typeByHand() {
+    if (!validForm) return;
     setScan((current) => ({
       ...current,
       screen: "check",
-      rows: scanForm.emptyRows.map((row) => ({ ...row, value: null, unclear: false })),
+      byHand: true,
+      rows: scanForm.emptyRows,
       busy: false,
       saveError: false,
     }));
@@ -182,6 +177,10 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
   function retakePhoto() {
     clearPhoto();
     setScan((current) => ({ ...current, rows: [], photoViewer: false }));
+  }
+
+  function leaveTable() {
+    if (filledRows === 0 || window.confirm("Go back? This table will be cleared.")) retakePhoto();
   }
 
   function updateMark(studentId: string, raw: string) {
@@ -200,19 +199,29 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
     }));
   }
 
+  const isInvalid = (row: ScanRow) => typeof row.value === "number" && !(row.value >= 0 && row.value <= Number(scan.total));
+  const filledRows = scan.rows.filter((row) => row.value !== null).length;
   const unclearCount = scan.rows.filter((row) => row.unclear).length;
-  const invalidMarks = scan.kind === "marks" && scan.rows.some((row) => typeof row.value === "number" && row.value > Number(scan.total));
+  const invalidMarks = scan.kind === "marks" && scan.rows.some(isInvalid);
   const canSave = !scan.busy && !invalidMarks && scan.rows.length > 0 && (
-    scan.kind === "marks" || scan.rows.every((row) => row.value === "present" || row.value === "absent" || row.value === "leave")
+    scan.kind === "marks" ? scan.rows.some((row) => row.value !== null) : scan.rows.every((row) => row.value === "present" || row.value === "absent" || row.value === "leave")
   );
+
+  const saveHint = invalidMarks
+    ? `Marks must be from 0 to ${scan.total}.`
+    : scan.kind === "attendance" && filledRows < scan.rows.length
+      ? `${scan.rows.length - filledRows} ${scan.rows.length - filledRows === 1 ? "student" : "students"} left. Choose P, A or L.`
+      : null;
+  useWarnBeforeLeaving(scan.screen === "check" && filledRows > 0);
 
   async function saveCheck() {
     if (!canSave) return;
     setScan((current) => ({ ...current, busy: true, saveError: false }));
     try {
-      await saveRecords(details, scan.rows);
+      const saved = await saveRecords(details, scan.rows);
       const absentCount = scan.rows.filter((row) => row.value === "absent").length;
-      router.push(scan.kind === "marks" ? "/teacher?saved=marks" : `/teacher?saved=attendance&absent=${absentCount}`);
+      toast.success(scan.kind === "marks" ? `Marks saved for ${saved} ${saved === 1 ? "student" : "students"}` : `Attendance saved. ${absentCount} absent.`);
+      router.push("/teacher");
     } catch {
       setScan((current) => ({ ...current, busy: false, saveError: true }));
     }
@@ -266,7 +275,7 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
           onChange={(event) => setScan((current) => attendance
             ? { ...current, attendanceDate: event.target.value }
             : { ...current, marksDate: event.target.value })}
-          className="h-[50px] rounded-[10px] border-[#e2e6ee] bg-white px-3"
+          className="h-[50px] rounded-[10px] bg-white px-3"
         />
       </div>
     );
@@ -302,8 +311,8 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
               <select
                 id="subject"
                 value={scan.subject}
-                onChange={(event) => setScan((current) => ({ ...current, subject: event.target.value }))}
-                className="h-[50px] w-full rounded-[10px] border border-[#e2e6ee] bg-white px-3 text-base text-[#131f35] outline-none focus-visible:border-[#1957d2] focus-visible:ring-2 focus-visible:ring-[#1957d2]/20"
+                onChange={(event) => setScan((current) => ({ ...current, subject: event.target.value, topic: "" }))}
+                className="h-[50px] w-full rounded-[10px] border border-input bg-white px-3 text-base text-[#131f35] outline-none focus-visible:border-[#1957d2] focus-visible:ring-2 focus-visible:ring-[#1957d2]/20"
               >
                 {SUBJECTS.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
               </select>
@@ -313,11 +322,13 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
               <Input
                 id="topic"
                 list="scan-topic-options"
+                placeholder="Type or choose a topic"
+                maxLength={80}
                 value={scan.topic}
                 onChange={(event) => setScan((current) => ({ ...current, topic: event.target.value }))}
-                className="h-[50px] rounded-[10px] border-[#e2e6ee] bg-white px-3"
+                className="h-[50px] rounded-[10px] bg-white px-3"
               />
-              <datalist id="scan-topic-options">{TOPICS.map((topic) => <option key={topic} value={topic} />)}</datalist>
+              <datalist id="scan-topic-options">{scanForm.topics.filter((item) => item.subject === scan.subject).map((item) => <option key={item.topic} value={item.topic} />)}</datalist>
               <p className="text-sm text-[#586478]">The topic lets the app find weak topics.</p>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -327,10 +338,11 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
                   id="total"
                   type="number"
                   min="1"
+                  max={MAX_TOTAL}
                   step="1"
                   value={scan.total}
                   onChange={(event) => setScan((current) => ({ ...current, total: event.target.value }))}
-                  className="h-[50px] rounded-[10px] border-[#e2e6ee] bg-white px-3"
+                  className="h-[50px] rounded-[10px] bg-white px-3"
                 />
               </div>
               {dateInput(false)}
@@ -351,6 +363,7 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
           accept="image/*"
           capture="environment"
           aria-label="Take photo"
+          tabIndex={-1}
           disabled={scan.busy}
           className="sr-only"
           onChange={(event) => onFileChange(event, true)}
@@ -358,7 +371,7 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
         <input
           ref={photoInput}
           type="file"
-          accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+          accept="image/jpeg,image/png,image/webp"
           aria-label="Choose a photo"
           tabIndex={-1}
           disabled={scan.busy}
@@ -401,12 +414,12 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
         <header className="hidden items-end justify-between gap-4 pb-7 md:flex">
           <div>
             <h1 className="text-[32px] font-bold leading-tight text-[#0c2d6f]">Scan a register</h1>
-            {includeClassLine ? <p className="mt-2 text-sm text-[#586478]">Class 6-A, 20 students</p> : null}
+            {includeClassLine ? <p className="mt-2 text-sm text-[#586478]">{className}, {scanForm.emptyRows.length} students</p> : null}
           </div>
         </header>
         {phone ? (
           <header className="flex items-center gap-3 pb-5 md:hidden">
-            <Link href="/teacher" aria-label="Back to Class 6-A" className="text-[#1957d2]"><BackArrow /></Link>
+            <Link href="/teacher" aria-label={`Back to ${className}`} className="text-[#1957d2]"><BackArrow /></Link>
             <h1 className="text-[26px] font-bold leading-tight text-[#0c2d6f]">Scan a register</h1>
           </header>
         ) : null}
@@ -417,9 +430,10 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
   if (scan.screen === "check") {
     const isAttendance = scan.kind === "attendance";
     const sortedPhoneRows = [...scan.rows].sort((a, b) => Number(b.unclear) - Number(a.unclear) || a.rollNo - b.rollNo);
-    const titleLine = isAttendance
-      ? `Attendance, ${formatDate(scan.attendanceDate)}. ${scan.rows.length - unclearCount} rows read clearly, ${unclearCount} ${unclearCount === 1 ? "needs" : "need"} your check.`
-      : `${scan.subject}, ${scan.topic}. ${scan.rows.length - unclearCount} marks read clearly, ${unclearCount} ${unclearCount === 1 ? "needs" : "need"} your check.`;
+    const what = isAttendance ? `Attendance, ${formatDate(scan.attendanceDate)}` : `${scan.subject}, ${scan.topic}`;
+    const titleLine = scan.byHand
+      ? `${what}. ${isAttendance ? "Choose present, absent or leave for every student." : "Leave a box empty if there is no mark."}`
+      : `${what}. ${scan.rows.length - unclearCount} ${isAttendance ? "rows" : "marks"} read clearly, ${unclearCount} ${unclearCount === 1 ? "needs" : "need"} your check.`;
     const phoneLine = isAttendance
         ? formatDate(scan.attendanceDate)
       : `${scan.subject}, ${scan.topic}, out of ${scan.total}`;
@@ -427,27 +441,28 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
 
     return (
       <main className="mx-auto min-h-[calc(100svh-68px)] max-w-[1280px] bg-white px-[22px] pb-28 pt-5 md:pb-8 md:pt-8">
-        {scan.saveError ? <div role="alert" className="mb-5 rounded-[12px] border border-[#e2e6ee] bg-white p-4 text-base font-semibold text-[#131f35]">Something went wrong</div> : null}
+        {scan.saveError ? <div role="alert" className="mb-5 rounded-[10px] bg-[#feebe9] p-4 text-[15px] text-[#b02a2d]">Something went wrong. Your table is still here. Check your internet and try again.</div> : null}
         <div className="hidden items-start justify-between gap-6 md:flex">
           <div>
-            <h1 className="text-[32px] font-bold leading-tight text-[#131f35]">Check what AI read</h1>
+            <h1 className="text-[32px] font-bold leading-tight text-[#131f35]">{scan.byHand ? (isAttendance ? "Type attendance" : "Type marks") : "Check what AI read"}</h1>
             <p className="mt-2 text-sm text-[#586478]">{titleLine}</p>
+            {saveHint ? <p role="status" className="mt-1 text-sm font-medium text-[#8d5406]">{saveHint}</p> : null}
           </div>
           <div className="flex shrink-0 gap-3">
-            <Button type="button" variant="outline" onClick={retakePhoto} className="h-[46px] rounded-[10px] px-5">Retake photo</Button>
-            <Button type="button" onClick={saveCheck} disabled={!canSave} className="h-[46px] rounded-[10px] px-5 disabled:bg-[#e2e6ee] disabled:text-[#586478] disabled:opacity-100">{saveLabel}</Button>
+            <Button type="button" variant="outline" onClick={scan.byHand ? leaveTable : retakePhoto} className="h-[46px] rounded-[10px] px-5">{scan.byHand ? "Back" : "Retake photo"}</Button>
+            <Button type="button" onClick={saveCheck} disabled={!canSave} className="h-[46px] rounded-[10px] px-5 disabled:bg-[#e2e6ee] disabled:text-[#586478] disabled:opacity-100">{scan.busy ? "Saving..." : saveLabel}</Button>
           </div>
         </div>
 
         <header className="mb-3 flex items-center gap-3 md:hidden">
-          <button type="button" aria-label="Back to scan form" onClick={() => setScan((current) => ({ ...current, screen: "form" }))} className="text-[#1957d2]"><BackArrow /></button>
-          <h1 className="min-w-0 flex-1 text-xl font-bold text-[#131f35]">{isAttendance ? "Check attendance" : "Check marks"}</h1>
-          <span className="whitespace-nowrap rounded-full bg-[#fff1d6] px-2.5 py-1 text-xs font-semibold text-[#9a5700]">{unclearCount} to check</span>
+          <button type="button" aria-label="Back to scan form" onClick={leaveTable} className="text-[#1957d2]"><BackArrow /></button>
+          <h1 className="min-w-0 flex-1 text-xl font-bold text-[#131f35]">{scan.byHand ? (isAttendance ? "Type attendance" : "Type marks") : isAttendance ? "Check attendance" : "Check marks"}</h1>
+          {unclearCount > 0 ? <span className="whitespace-nowrap rounded-full bg-[#fff1d6] px-2.5 py-1 text-xs font-semibold text-[#9a5700]">{unclearCount} to check</span> : null}
         </header>
         <p className="mb-5 text-sm text-[#586478] md:hidden">{phoneLine}</p>
 
-        <div className="grid gap-7 md:mt-8 md:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.2fr)] md:gap-8">
-          <section className="hidden md:block">
+        <div className={`grid gap-7 md:mt-8 md:gap-8 ${scan.previewUrl ? "md:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.2fr)]" : "max-w-[760px]"}`}>
+          <section className={scan.previewUrl ? "hidden md:block" : "hidden"}>
             <h2 className="mb-3 text-base font-semibold text-[#131f35]">Your photo</h2>
             {photoBox("h-[min(70vh,620px)] min-h-[360px]")}
           </section>
@@ -465,7 +480,7 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
                 </thead>
                 <tbody>
                   {scan.rows.map((row) => {
-                    const invalid = typeof row.value === "number" && row.value > Number(scan.total);
+                    const invalid = isInvalid(row);
                     return (
                       <tr key={row.studentId} className="border-b border-[#edf0f5]">
                         <td className="px-3 py-3 text-sm text-[#7b8493]">{row.rollNo}</td>
@@ -496,7 +511,7 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
 
             <div className="space-y-0 md:hidden">
               {sortedPhoneRows.map((row) => {
-                const invalid = typeof row.value === "number" && row.value > Number(scan.total);
+                const invalid = isInvalid(row);
                 return (
                   <div key={row.studentId} className="flex min-h-[68px] items-center justify-between gap-3 border-b border-[#e2e6ee] py-2.5">
                     <div className="min-w-0">
@@ -524,9 +539,10 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
           </section>
         </div>
 
-        <div className="fixed inset-x-0 bottom-0 z-20 flex gap-3 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:hidden">
-          <Button type="button" variant="outline" onClick={() => setScan((current) => ({ ...current, photoViewer: true }))} className="h-[50px] flex-1 rounded-[10px]">See photo</Button>
-          <Button type="button" onClick={saveCheck} disabled={!canSave} className="h-[50px] flex-1 rounded-[10px] disabled:bg-[#e2e6ee] disabled:text-[#586478] disabled:opacity-100">{saveLabel}</Button>
+        <div className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap gap-3 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:hidden">
+          {saveHint ? <p role="status" className="w-full text-sm font-medium text-[#8d5406]">{saveHint}</p> : null}
+          {scan.previewUrl ? <Button type="button" variant="outline" onClick={() => setScan((current) => ({ ...current, photoViewer: true }))} className="h-[50px] flex-1 rounded-[10px]">See photo</Button> : null}
+          <Button type="button" onClick={saveCheck} disabled={!canSave} className="h-[50px] flex-1 rounded-[10px] disabled:bg-[#e2e6ee] disabled:text-[#586478] disabled:opacity-100">{scan.busy ? "Saving..." : saveLabel}</Button>
         </div>
 
         {scan.photoViewer ? (
@@ -548,10 +564,14 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
       <main className="mx-auto flex min-h-[60vh] max-w-[1280px] items-center justify-center px-[22px] py-12">
         <section className="w-full max-w-[520px] rounded-[16px] border border-[#e2e6ee] bg-white p-7 text-center">
           <h1 className="text-xl font-semibold text-[#131f35]">{scan.saveError ? "Something went wrong" : "We could not read this photo"}</h1>
-          {!scan.saveError ? <p className="mt-2 text-sm text-[#586478]">Take it again in good light, with the whole page showing.</p> : null}
+          <p className="mt-2 text-base text-[#586478]">
+            {scan.saveError ? "Your photo is still here. Check your internet and try again." : "Take it again in good light, with the whole page showing."}
+          </p>
           <div className="mt-6 flex flex-col gap-3 md:flex-row md:justify-center">
-            <Button type="button" onClick={retakePhoto} className="h-[46px] rounded-[10px] px-5">Retake photo</Button>
-            <Button type="button" variant="outline" onClick={typeByHand} className="h-[46px] rounded-[10px] px-5">Type by hand</Button>
+            {scan.saveError
+              ? <Button type="button" onClick={() => { if (scan.photo && scan.previewUrl) void readSelectedPhoto(scan.photo, scan.previewUrl); }} className="h-[46px] rounded-[10px] px-5">Try again</Button>
+              : <Button type="button" onClick={retakePhoto} className="h-[46px] rounded-[10px] px-5">Retake photo</Button>}
+            <Button type="button" variant="outline" onClick={validForm ? typeByHand : retakePhoto} className="h-[46px] rounded-[10px] px-5">{validForm ? "Type by hand" : "Back"}</Button>
           </div>
         </section>
       </main>
@@ -573,11 +593,11 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
             </div>
             <div className="my-auto hidden md:block">{readingContent()}</div>
             <div className="my-auto md:hidden">{readingContent(true)}</div>
-            <Button type="button" variant="outline" onClick={() => setScan((current) => ({ ...current, screen: "form", busy: false }))} className="mt-6 hidden h-[46px] rounded-[10px] px-6 md:inline-flex">Cancel</Button>
+            <Button type="button" variant="outline" onClick={cancelRead} className="mt-6 hidden h-[46px] rounded-[10px] px-6 md:inline-flex">Cancel</Button>
           </div>
         </div>
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:hidden">
-          <Button type="button" variant="outline" onClick={() => setScan((current) => ({ ...current, screen: "form", busy: false }))} className="h-[52px] w-full rounded-[10px]">Cancel</Button>
+          <Button type="button" variant="outline" onClick={cancelRead} className="h-[52px] w-full rounded-[10px]">Cancel</Button>
         </div>
       </main>
     );
@@ -613,7 +633,7 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
               >
                 <span className="text-[#1957d2]"><CameraIcon /></span>
                 <p className="mt-4 font-semibold text-[#131f35]">Drop a photo here</p>
-                <p className="mt-1 text-sm text-[#586478]">JPG or PNG, up to 4 MB</p>
+                <p className="mt-1 text-sm text-[#586478]">JPG or PNG</p>
                 <Button type="button" variant="outline" onClick={choosePhoto} disabled={scan.busy} className="mt-5 h-[42px] rounded-[10px] px-5">Choose photo</Button>
               </div>
             )}
@@ -626,7 +646,7 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
               >
                 Read photo
               </Button>
-              <Button type="button" variant="ghost" onClick={typeByHand} className="h-[46px] px-3 text-[#131f35]">
+              <Button type="button" variant="ghost" onClick={typeByHand} disabled={!validForm || scan.busy} className="h-[46px] px-3 text-[#131f35]">
                 {scan.kind === "attendance" ? "Type attendance by hand" : "Type marks by hand"}
               </Button>
             </div>
@@ -635,14 +655,18 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:hidden">
-        <label htmlFor="scan-camera-input" className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#1957d2] text-base font-semibold text-white hover:bg-[#1448b0]">
+        <Button type="button" disabled={!validForm || scan.busy} onClick={() => cameraInput.current?.click()} className="h-[52px] w-full rounded-[10px] text-base font-semibold">
           <CameraIcon />
           Take photo
-        </label>
+        </Button>
         <p className="mt-2 text-center text-sm text-[#586478]">
-          <button type="button" onClick={choosePhoto} className="underline underline-offset-2">Choose a photo</button>
-          <span> or </span>
-          <button type="button" onClick={typeByHand} className="underline underline-offset-2">type by hand</button>
+          {validForm ? (
+            <>
+              <button type="button" disabled={scan.busy} onClick={choosePhoto} className="underline underline-offset-2">Choose a photo</button>
+              <span> or </span>
+              <button type="button" disabled={scan.busy} onClick={typeByHand} className="underline underline-offset-2">type by hand</button>
+            </>
+          ) : "Fill in every box first."}
         </p>
       </div>
     </main>

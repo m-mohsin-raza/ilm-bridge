@@ -1,10 +1,11 @@
 import { Suspense } from "react";
+import { requireTeacher } from "@/lib/auth";
 import { getScanForm } from "@/lib/data";
 import { ScanView } from "@/app/teacher/scan/scan-view";
 
 async function ScanFormData() {
-  const scanForm = await getScanForm();
-  return <ScanView scanForm={scanForm} />;
+  const [scanForm, teacher] = await Promise.all([getScanForm(), requireTeacher()]);
+  return <ScanView scanForm={scanForm} className={teacher.className} />;
 }
 
 function ScanPageLoading() {

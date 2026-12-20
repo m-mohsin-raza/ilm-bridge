@@ -1,15 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { StatusTag } from "@/components/status-tag";
+import { WriteMessagesPanel } from "@/components/write-messages-panel";
 import { logout } from "@/lib/auth-actions";
 import type { ClassPage } from "@/lib/types";
-import { toast } from "sonner";
-
-const SHOW_MESSAGES_TO_REVIEW = true;
 
 function CameraMark() {
   return (
@@ -50,13 +48,13 @@ function schoolDateLabel(value: string | null) {
 
 function WeakTopic({ student }: { student: ClassPage["students"][number] }) {
   const [weakest] = student.weakTopics;
-  if (!weakest) return <span className="text-[#8e9ab0]">None</span>;
+  if (!weakest) return <span className="text-[#586478]">None</span>;
   return <span>{weakest.topic}{student.weakTopics.length > 1 ? ` and ${student.weakTopics.length - 1} more` : ""}</span>;
 }
 
 function AttendanceBars({ days }: { days: ClassPage["students"][number]["days"] }) {
   return (
-    <div className="flex items-center gap-[3px] whitespace-nowrap" role="img" aria-label="Last 25 school days">
+    <div className="flex items-center gap-[3px] whitespace-nowrap" role="img" aria-label={`${days.filter((day) => day.status === "present").length} of ${days.length} days present`}>
       {days.map((day) => {
         const color = day.status === "present" ? "bg-[#c4d8fd]" : day.status === "absent" ? "bg-[#b02a2d]" : "bg-[#e9b45c]";
         return <span key={day.date} title={`${day.date}: ${day.status}`} className={`h-[22px] w-[4px] shrink-0 rounded-[2px] ${color}`} />;
@@ -83,15 +81,12 @@ function StudentTable({ students }: { students: ClassPage["students"] }) {
           {students.map((student) => (
             <tr
               key={student.id}
-              role="link"
-              tabIndex={0}
               onClick={() => router.push(`/teacher/students/${student.id}`)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") router.push(`/teacher/students/${student.id}`);
-              }}
-              className="cursor-pointer text-[#131f35] hover:bg-[#f7f9fd] focus-visible:outline-2 focus-visible:outline-[#1957d2]"
+              className="cursor-pointer text-[#131f35] hover:bg-[#f7f9fd]"
             >
-              <td className="whitespace-nowrap px-4 py-3 font-medium">{student.name}</td>
+              <td className="whitespace-nowrap px-4 py-3 font-medium">
+                <Link href={`/teacher/students/${student.id}`} onClick={(event) => event.stopPropagation()} className="hover:underline">{student.name}</Link>
+              </td>
               <td className="px-4 py-3"><AttendanceBars days={student.days} /></td>
               <td className="whitespace-nowrap px-4 py-3">{student.average === null ? "—" : `${student.average}%`}</td>
               <td className="whitespace-nowrap px-4 py-3"><WeakTopic student={student} /></td>
@@ -123,8 +118,9 @@ function WeakestTopics({ classPage }: { classPage: ClassPage }) {
       <h2 className="text-[19px] font-semibold text-[#131f35]">Weakest topics</h2>
       <p className="mt-1 text-sm text-[#586478]">Students below 50%</p>
       <ul className="mt-4 divide-y divide-[#e2e6ee]">
+        {classPage.weakestTopics.length === 0 ? <li className="text-sm text-[#586478]">None</li> : null}
         {classPage.weakestTopics.map((item) => (
-          <li key={item.topic} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+          <li key={`${item.subject}-${item.topic}`} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
             <div>
               <p className="text-sm font-medium text-[#131f35]">{item.topic}</p>
               <p className="mt-1 text-xs text-[#586478]">{item.students.join(", ")}</p>
@@ -138,24 +134,32 @@ function WeakestTopics({ classPage }: { classPage: ClassPage }) {
 }
 
 function MessagesPanel({ classPage, phone = false }: { classPage: ClassPage; phone?: boolean }) {
-  if (SHOW_MESSAGES_TO_REVIEW) {
-    return (
-      <Link href="/teacher/messages" className="block rounded-[14px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
-        <p className="font-semibold">{classPage.messagesToReview} messages to review</p>
-        <p className="mt-1 text-sm text-[#586478]">
-          {classPage.absentToReview} absent, {classPage.messagesToReview - classPage.absentToReview} progress{phone ? "" : ". Nothing is sent until you approve."}
-        </p>
-        {!phone ? <span className="mt-3 inline-block text-sm font-medium text-[#1957d2]">Review messages</span> : null}
-      </Link>
-    );
-  }
-
+  const router = useRouter();
+  const { messagesToReview, absentToReview, toWrite } = classPage;
   return (
-    <section className="rounded-[14px] bg-[#e6efff] p-5 text-[#131f35]">
-      <p className="font-semibold">{classPage.toWrite.length} students need help</p>
-      <p className="mt-1 text-sm text-[#586478]">AI can write a message for each parent. You check them before sending.</p>
-      <Button type="button" className="mt-4 h-[46px] rounded-[10px] px-4">Write {classPage.toWrite.length} messages</Button>
-    </section>
+    <div className="space-y-4">
+      {messagesToReview > 0 ? (
+        <Link href="/teacher/messages" className="block rounded-[16px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
+          <p className="font-semibold">{messagesToReview} {messagesToReview === 1 ? "message" : "messages"} to review</p>
+          <p className="mt-1 text-sm text-[#586478]">
+            {absentToReview} absent, {messagesToReview - absentToReview} progress{phone ? "" : ". Nothing is sent until you approve."}
+          </p>
+          {!phone ? <span className="mt-3 inline-block text-sm font-medium text-[#1448b0]">Review messages</span> : null}
+        </Link>
+      ) : null}
+      {toWrite.length > 0 ? (
+        <WriteMessagesPanel
+          studentIds={toWrite}
+          onWritten={(messages) => router.push(messages[0] ? `/teacher/messages?message=${messages[0].id}` : "/teacher/messages")}
+        />
+      ) : null}
+      {messagesToReview === 0 && toWrite.length === 0 ? (
+        <Link href="/teacher/messages" className="block rounded-[16px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
+          <p className="font-semibold">No messages to review</p>
+          <span className="mt-2 inline-block text-sm font-medium text-[#1448b0]">See messages</span>
+        </Link>
+      ) : null}
+    </div>
   );
 }
 
@@ -179,19 +183,12 @@ function PhoneStudentList({ students }: { students: ClassPage["students"] }) {
 
 export function ClassPageView({ classPage }: { classPage: ClassPage }) {
   const [showAllStudents, setShowAllStudents] = useState(false);
-  const searchParams = useSearchParams();
-  const saved = searchParams.get("saved");
-  const absentValue = Number(searchParams.get("absent") ?? "0");
-  const absentCount = Number.isFinite(absentValue) && absentValue >= 0 ? absentValue : 0;
   const isEmpty = classPage.lastDate === null || classPage.students.length === 0;
-  const phoneStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 5);
+  const needAttention = classPage.students.filter((student) => student.status !== "on_track");
+  const phoneStudents = showAllStudents ? classPage.students : needAttention;
+  const showAllLabel = showAllStudents ? "Show fewer students" : `Show all ${classPage.students.length} students`;
   const tableStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 10);
   const dayLabel = schoolDateLabel(classPage.lastDate);
-
-  useEffect(() => {
-    if (saved === "marks") toast.success("Marks saved for 20 students");
-    if (saved === "attendance") toast.success(`Attendance saved. ${absentCount} absent.`);
-  }, [saved, absentCount]);
 
   return (
     <main className="min-h-[calc(100svh-68px)] bg-white pb-28 md:pb-8">
@@ -230,7 +227,7 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
                 <div className="mt-4 flex items-center justify-between gap-4">
                   <AttendanceLegend />
                   <Button variant="link" type="button" aria-expanded={showAllStudents} onClick={() => setShowAllStudents((current) => !current)} className="h-auto p-0 text-sm text-[#1957d2]">
-                    Show all 20 students
+                    {showAllLabel}
                   </Button>
                 </div>
               </section>
@@ -241,10 +238,11 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
             </div>
 
             <section className="md:hidden">
-              <h2 className="text-[19px] font-semibold text-[#131f35]">Needs attention</h2>
+              <h2 className="text-[19px] font-semibold text-[#131f35]">{showAllStudents ? "All students" : "Needs attention"}</h2>
+              {phoneStudents.length === 0 ? <p className="mt-2 text-sm text-[#586478]">Every student is on track.</p> : null}
               <PhoneStudentList students={phoneStudents} />
               <Button variant="link" type="button" aria-expanded={showAllStudents} onClick={() => setShowAllStudents((current) => !current)} className="mt-2 h-auto p-0 text-sm text-[#1957d2]">
-                Show all 20 students
+                {showAllLabel}
               </Button>
             </section>
           </>

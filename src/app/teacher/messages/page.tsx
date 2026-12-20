@@ -1,19 +1,18 @@
 import { Suspense } from "react";
-import { getMessages } from "@/lib/data";
-import { MessagesView } from "@/app/teacher/messages/messages-view";
+import { getClassPage, getMessages } from "@/lib/data";
+import { MessagesView } from "./messages-view";
 
-async function MessageData() {
-  const [messages, absences] = await Promise.all([
-    getMessages(),
-    getMessages({ kind: "absence" }),
-  ]);
-  return <MessagesView initialMessages={messages} initialAbsentCount={absences.length} />;
+type Props = { searchParams: Promise<{ message?: string | string[] }> };
+
+async function MessageData({ searchParams }: Props) {
+  const [messages, classPage, { message }] = await Promise.all([getMessages(), getClassPage(), searchParams]);
+  return <MessagesView latest={messages} toWrite={classPage.toWrite} openId={typeof message === "string" ? message : null} />;
 }
 
-export default function MessagesPage() {
+export default function MessagesPage({ searchParams }: Props) {
   return (
     <Suspense fallback={<div aria-hidden="true" className="mx-auto max-w-[1280px] px-[22px] py-8"><div className="h-9 w-40 animate-pulse rounded bg-[#f7f9fd]" /></div>}>
-      <MessageData />
+      <MessageData searchParams={searchParams} />
     </Suspense>
   );
 }

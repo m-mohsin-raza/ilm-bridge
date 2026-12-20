@@ -33,6 +33,8 @@ To use a real database and AI:
 2. In the Supabase SQL Editor, run the files in `db/`: `schema.sql`, then `002-teacher-login.sql`, then `003-voice-notes.sql`.
 3. Run `npm run data:seed`, then `npm run teacher:create`.
 
+To check the code: `npm run test:numbers`, `npm run test:scan`, `npm run test:messages` (no keys needed), then `npm run lint` and `npm run build`.
+
 ## Team
 | Member | Role |
 |---|---|

@@ -1,13 +1,5 @@
+import { Brand } from "@/components/brand";
 import { LoginForm } from "@/app/login/login-form";
-
-function Brand() {
-  return (
-    <div className="flex items-center gap-2.5 font-semibold text-[#131f35]">
-      <span aria-hidden="true" className="size-8 rounded-[9px] bg-[#1957d2]" />
-      <span>ilm-Bridge</span>
-    </div>
-  );
-}
 
 function RegisterCard() {
   return (
