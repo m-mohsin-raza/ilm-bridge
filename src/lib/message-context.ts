@@ -16,7 +16,7 @@ async function siteUrl(): Promise<string> {
 /** Checks the login, then gives everything needed to work with the messages of the teacher's class. */
 export async function messageContext(): Promise<MessageContext> {
   const teacher = await requireTeacher();
-  const base = { teacherName: teacher.name, siteUrl: await siteUrl(), speak };
+  const base = { teacherName: teacher.name, className: teacher.className, siteUrl: await siteUrl(), speak };
   if (sampleMode) {
     const { sampleStore, sampleVoices, sampleWrite } = await import("./sample-messages");
     return { ...base, store: sampleStore, write: sampleWrite, voices: sampleVoices };

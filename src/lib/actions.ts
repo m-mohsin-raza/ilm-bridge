@@ -8,6 +8,7 @@ import { approve, editMessage, makeVoiceNote, opened, rewriteIn, skip, writeProg
 import { checkRows, scanDetails, toScanRows } from "./register";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readRegister, saveRegister } from "./scan-data";
+import { removeStudent } from "./student-data";
 import type { Lang, Message, ScanDetails, ScanResult, ScanRow } from "./types";
 
 // What the buttons call. Anyone can send a request to these functions,
@@ -47,6 +48,14 @@ export async function saveRecords(details: ScanDetails, rows: ScanRow[]): Promis
   const saved = await saveRegister(teacher.classId, quiz, rows);
   revalidatePath("/teacher", "layout"); // so the class page shows the new numbers
   return saved;
+}
+
+/** Deletes a student with all marks, attendance and messages. It cannot be undone, so ask the teacher first. */
+export async function deleteStudent(id: string): Promise<void> {
+  const teacher = await requireTeacher();
+  if (sampleMode) return;
+  await removeStudent(teacher.classId, z.guid().parse(id));
+  revalidatePath("/teacher", "layout");
 }
 
 // ---- Messages ----
@@ -104,7 +113,7 @@ export async function markOpened(id: string): Promise<void> {
   refreshTeacherPages();
 }
 
-/** Makes the Urdu voice note after approval. Gives back the message with a voiceUrl. */
+/** Makes the voice note after approval. Gives back the message with a voiceUrl. */
 export async function makeVoice(id: string): Promise<Message> {
   const context = await messageContext();
   const message = await makeVoiceNote(messageId.parse(id), context);

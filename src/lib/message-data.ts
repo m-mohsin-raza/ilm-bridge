@@ -23,7 +23,7 @@ import {
 import { todayInPakistan } from "./register";
 import { createDb } from "./supabase/server";
 import type { Attendance, Lang, Message } from "./types";
-import { voiceText, type VoiceStore } from "./voice";
+import { storedVoices, voiceText, type VoiceStore } from "./voice";
 
 // Nothing here checks the login, so only call it after requireTeacher().
 
@@ -32,10 +32,11 @@ type Text = { summary: string; tip: string };
 export type MessageContext = {
   store: MessageStore;
   teacherName: string;
+  className: string;
   siteUrl: string; // e.g. "https://ilm-bridge.vercel.app"
   write: (students: ToWrite[]) => Promise<Map<number, Text>>;
   voices: VoiceStore;
-  speak: (text: string) => Promise<Buffer>;
+  speak: (text: string, language: Lang) => Promise<Buffer>;
 };
 
 /** The student's numbers as they were on that day, so a message keeps the facts it was written from. */
@@ -51,11 +52,11 @@ function toMessage(
   row: MessageRow,
   student: StudentRecord,
   voiceUrl: string | null,
-  { teacherName, siteUrl }: MessageContext,
+  { teacherName, className, siteUrl }: MessageContext,
 ): Message {
   const numbers = resultsOn(student, row.absence_date ?? todayInPakistan(new Date(row.created_at)));
   const parentLink = `${siteUrl}/p/${student.parent_token}`;
-  const body = fullText(row, teacherName, parentLink);
+  const body = fullText(row, { teacherName, className }, parentLink);
   const approved = row.status === "approved" || row.status === "sent";
   return {
     id: row.id,
@@ -66,7 +67,7 @@ function toMessage(
     reason: row.absence_date ? `Absent on ${shortDate(row.absence_date)}` : progressReason(numbers),
     language: row.language,
     body,
-    greeting: greeting(row.kind, row.language),
+    greeting: greeting(row.kind, row.language, { teacherName, className }),
     summary: row.summary,
     tip: row.tip,
     signOff: teacherName,
@@ -239,20 +240,19 @@ export async function editMessage(
 export const approve = (id: string, context: MessageContext) => change(id, ["draft"], { status: "approved" }, context);
 
 export const skip = (id: string, context: MessageContext) =>
-  change(id, ["draft", "approved"], { status: "skipped", audio_url: null }, context);
+  change(id, ["draft", "approved", "sent"], { status: "skipped", audio_url: null }, context);
 
 /** Only an approved message can be opened in WhatsApp. */
 export const opened = (id: string, context: MessageContext) =>
   change(id, ["approved", "sent"], { status: "sent" }, context);
 
 /**
- * Makes the Urdu voice note of an approved progress message, and gives back the message with voiceUrl.
- * Absence alerts have none: the voice plays on the parent page, and alerts are not shown there.
+ * Makes the voice note of an approved message, and gives back the message with voiceUrl.
+ * The parent plays it on their page.
  */
 export async function makeVoiceNote(id: string, context: MessageContext): Promise<Message> {
-  const { store, voices, speak, teacherName } = context;
+  const { store, voices, speak } = context;
   const row = await findMessage(id, context);
-  if (row.kind !== "progress" || row.language !== "ur") throw new Error("Only Urdu progress messages have a voice note.");
   if (row.status !== "approved" && row.status !== "sent") throw new Error("Approve the message first.");
 
   // Made already: just give it back, unless its file is gone.
@@ -261,7 +261,7 @@ export async function makeVoiceNote(id: string, context: MessageContext): Promis
     return message;
   }
 
-  const path = await voices.save(id, await speak(voiceText(row, teacherName)));
+  const path = await voices.save(id, await speak(voiceText(row, context), row.language));
   try {
     // The teacher may have edited the text while the voice was being made.
     const now = await findMessage(id, context);
@@ -287,13 +287,17 @@ export async function updateAbsenceAlerts(
   const db = createDb();
   const notAbsent = saved.filter((r) => r.value !== "absent").map((r) => r.studentId);
   if (notAbsent.length > 0) {
-    const { error } = await db
+    const { data, error } = await db
       .from("messages")
       .delete()
       .eq("absence_date", date)
       .in("student_id", notAbsent)
-      .neq("status", "sent");
+      .neq("status", "sent")
+      .select("audio_url");
     if (error) throw new Error(`Could not update the absence alerts: ${error.message}`);
+    for (const { audio_url } of data ?? []) {
+      if (audio_url) await storedVoices().remove(audio_url).catch((e) => console.error(e));
+    }
   }
 
   // No alerts for old registers that are added later.

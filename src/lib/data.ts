@@ -68,10 +68,13 @@ export async function getParentPage(token: string): Promise<ParentPage | null> {
     const { sampleStore } = await import("./sample-messages");
     const student = sampleRecords().find((s) => s.parent_token === token);
     if (!student) return null;
-    const message = (await sampleStore.list()).findLast(
-      (m) => m.student_id === student.id && m.kind === "progress" && (m.status === "approved" || m.status === "sent"),
+    const { sampleVoices } = await import("./sample-messages");
+    const approved = (await sampleStore.list()).filter(
+      (m) => m.student_id === student.id && (m.status === "approved" || m.status === "sent"),
     );
-    return toParentPage(student, "Class 6-A", message ?? null, message?.audio_url);
+    const latest = (kind: Message["kind"]) => approved.findLast((m) => m.kind === kind) ?? null;
+    const links = await sampleVoices.links(approved.flatMap((m) => m.audio_url ?? []));
+    return toParentPage(student, "Class 6-A", latest("progress"), latest("absence"), links);
   }
   return readParentPage(token);
 }

@@ -13,7 +13,7 @@ create index if not exists classes_teacher_id_idx on classes (teacher_id);
 alter table messages add column if not exists summary text;
 alter table messages add column if not exists tip text;
 
--- An absence alert is a message too. The parent page shows only progress messages.
+-- An absence alert is a message too. The parent page shows it for a week.
 alter table messages add column if not exists kind text not null default 'progress'
   check (kind in ('progress', 'absence'));
 -- The day the child was absent, so saving attendance twice does not make two alerts.

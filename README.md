@@ -10,7 +10,7 @@ Small schools struggle to keep parents informed. School software is expensive, a
 - **Register photo to data:** the teacher photographs a handwritten attendance or marks register and AI reads it.
 - **AI explanation:** each parent gets a short personal update in Urdu or English that explains the marks and gives one tip.
 - **Weak-topic analysis:** AI finds the topics each child struggles with.
-- **Urdu voice notes:** for parents who read less.
+- **Voice notes in Urdu and English:** for parents who cannot read the message.
 - **Teacher approval:** the teacher reviews every message before it is sent.
 - **Parent dashboard link:** a private page with the child's attendance and marks, no app or login.
 
@@ -18,7 +18,7 @@ Small schools struggle to keep parents informed. School software is expensive, a
 - Next.js (React + TypeScript) with Tailwind CSS, deployed on Vercel
 - Supabase (database, teacher login and private voice files)
 - Google Gemini (photo reading and explanations)
-- msedge-tts (free Urdu voice notes)
+- msedge-tts (free voice notes in Urdu and English)
 - WhatsApp click-to-send links (wa.me)
 
 ## Run it locally

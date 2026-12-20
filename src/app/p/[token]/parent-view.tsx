@@ -67,6 +67,14 @@ function ParentHome({ data, token }: { data: ParentPage; token: string }) {
           <p className="mt-1 text-[15px] text-[#586478]">{data.className}</p>
         </header>
 
+        {data.absence ? (
+          <section dir={data.absence.language === "ur" ? "rtl" : "ltr"} lang={data.absence.language} className={`rounded-[16px] bg-[#feebe9] p-5 ${data.absence.language === "ur" ? "font-urdu leading-[2.2]" : "font-sans leading-7"}`}>
+            <h2 className="text-[18px] font-bold text-[#9f1d28]">{data.absence.language === "ur" ? "غیر حاضری" : "Absent from school"}</h2>
+            <p className="mt-1 text-[16px]">{data.absence.summary}</p>
+            {data.absence.voiceUrl ? <div className="mt-4"><VoicePlayer src={data.absence.voiceUrl} language={data.absence.language} /></div> : null}
+          </section>
+        ) : null}
+
         {data.message ? (
           <>
             <section className="rounded-[16px] bg-[#0c2d6f] p-5 text-white">
@@ -81,7 +89,7 @@ function ParentHome({ data, token }: { data: ParentPage; token: string }) {
               </section>
             ) : null}
           </>
-        ) : (
+        ) : data.absence ? null : (
           <section className="rounded-[16px] border border-[#e2e6ee] p-5">
             <h2 className="text-[18px] font-bold">{isUrdu ? "ابھی ٹیچر کا کوئی پیغام نہیں" : "No message from the teacher yet"}</h2>
             <p className="mt-1 text-[15px] text-[#586478]">

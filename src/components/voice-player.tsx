@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
-/** Plays an Urdu voice note. It never starts by itself. */
+/** Plays a voice note. It never starts by itself. */
 export function VoicePlayer({ src, language, onNavy = false }: { src: string; language: "ur" | "en"; onNavy?: boolean }) {
   const audio = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);

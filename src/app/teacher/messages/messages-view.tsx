@@ -72,7 +72,7 @@ function SendingTo({ message }: { message: Message }) {
       </div>
       <div className="border-t border-[#e2e6ee] pt-4">
         <h2 className="text-lg font-semibold text-[#131f35]">Parent&apos;s private link</h2>
-        <p className="mt-2 text-sm leading-6 text-[#586478]">{message.kind === "progress" ? "The message includes this link. " : "This message does not include the link. "}It opens {shortName(message.studentName)}&apos;s page without a login, so send it only to this parent.</p>
+        <p className="mt-2 text-sm leading-6 text-[#586478]">The message includes this link. It opens {shortName(message.studentName)}&apos;s page without a login, so send it only to this parent.</p>
         <a href={message.parentLink} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[15px] font-medium text-[#1448b0] hover:underline">See what the parent sees</a>
       </div>
     </section>
@@ -141,8 +141,11 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
 
   function switchLanguage(message: Message, language: Lang) {
     if (message.language === language) return;
-    const wasEdited = editedIds.includes(message.id);
-    if (wasEdited && !window.confirm("Write this message again in the other language? Your own changes will be lost.")) return;
+    const losses = [
+      editedIds.includes(message.id) ? "Your own changes will be lost." : "",
+      isApproved(message) ? "You will need to approve the new message." : "",
+    ].filter(Boolean);
+    if (losses.length > 0 && !window.confirm(`Write this message again in ${language === "ur" ? "Urdu" : "English"}? ${losses.join(" ")}`)) return;
     void run("language", async () => {
       replace(await changeLanguage(message.id, language));
       setEditedIds((ids) => ids.filter((id) => id !== message.id));
@@ -157,7 +160,8 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
     });
   }
 
-  function skip(message: Message) {
+  function remove(message: Message) {
+    if (!window.confirm(`Delete this message about ${message.studentName}? The student's marks and attendance stay.`)) return;
     const index = list.findIndex((item) => item.id === message.id);
     const next = list[index + 1] ?? list[index - 1] ?? null;
     void run("skip", async () => {
@@ -184,6 +188,14 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
     </button>
   );
 
+  function renderDelete(message: Message) {
+    return (
+      <button type="button" disabled={busy} onClick={() => remove(message)} className="w-full py-1 text-[15px] font-medium text-[#b02a2d] disabled:opacity-50 md:w-auto md:px-3">
+        Delete<span className="md:hidden"> this message</span>
+      </button>
+    );
+  }
+
   function renderLanguageSwitch(message: Message) {
     return (
       <div role="group" aria-label="Message language" className="flex w-full rounded-[10px] bg-[#edf1f8] p-1 md:w-auto">
@@ -204,10 +216,11 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
   }
 
   function renderVoice(message: Message) {
-    if (message.kind !== "progress" || message.language !== "ur" || !isApproved(message)) return null;
+    if (task === "language") return null;
+    if (!isApproved(message)) return <p className="mt-4 text-sm text-[#586478]">After you approve, you can make a voice note.</p>;
     return (
       <div className="mt-6">
-        <h3 className="mb-3 text-[17px] font-semibold text-[#131f35]">Urdu voice note</h3>
+        <h3 className="mb-3 text-[17px] font-semibold text-[#131f35]">{message.language === "ur" ? "Urdu" : "English"} voice note</h3>
         {message.voiceUrl ? (
           <>
             <VoicePlayer key={message.voiceUrl} src={message.voiceUrl} language="en" />
@@ -239,7 +252,12 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
               <p className={`text-sm text-[#586478] ${edit ? "hidden md:block" : ""}`}>Parent of {message.studentName}</p>
             </div>
           </div>
-          {approved ? <ApprovedTag message={message} /> : edit ? null : renderLanguageSwitch(message)}
+          {edit ? (approved ? <ApprovedTag message={message} /> : null) : (
+            <div className="flex w-full flex-wrap items-center gap-3 md:w-auto">
+              {approved ? <ApprovedTag message={message} /> : null}
+              {renderLanguageSwitch(message)}
+            </div>
+          )}
         </header>
 
         {failed ? <p role="alert" className="mb-4 rounded-[10px] bg-[#feebe9] px-4 py-3 text-[15px] text-[#b02a2d]">Something went wrong. Your text is still here. Check your internet and try again.</p> : null}
@@ -247,7 +265,7 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
         {edit ? (
           <form onSubmit={(event) => { event.preventDefault(); saveEdit(message, edit); }}>
             <div className="space-y-4">
-              <p {...textDirection(message.language)} className={`text-[#586478] ${textStyle(message.language)}`}>{message.greeting}</p>
+              <p {...textDirection(message.language)} className={`whitespace-pre-line text-[#586478] ${textStyle(message.language)}`}>{message.greeting}</p>
               <div className="space-y-2">
                 <Label htmlFor="edit-summary" className="text-[15px] text-[#131f35]">About {shortName(message.studentName)}</Label>
                 <Textarea id="edit-summary" required maxLength={1500} value={edit.summary} onChange={(event) => setEdit({ ...edit, summary: event.target.value })} {...textDirection(message.language)} className={`min-h-[126px] rounded-[10px] bg-white px-4 py-3 text-base md:text-base ${textStyle(message.language)}`} />
@@ -281,6 +299,7 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
                 <div className={bar}>
                   {message.waLink ? <a href={message.waLink} target="_blank" rel="noreferrer" onClick={() => openedInWhatsApp(message)} className={`inline-flex items-center justify-center gap-2 bg-[#1957d2] font-medium text-white hover:bg-[#1448b0] ${barButton}`}><PlaneIcon />Open WhatsApp</a> : null}
                   <Button type="button" variant="outline" disabled={busy} onClick={() => setEdit({ summary: message.summary, tip: message.tip ?? "" })} className={barButton}><PencilIcon /><span>Edit<span className="hidden md:inline"> again</span></span></Button>
+                  {renderDelete(message)}
                 </div>
                 <p className="mt-3 text-sm text-[#586478]">{message.waLink ? "WhatsApp opens with this message ready. You tap send there." : "This parent has no WhatsApp number saved. Ask your school office to add it."}</p>
               </>
@@ -289,7 +308,7 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
                 <div className={bar}>
                   <Button type="button" disabled={busy} onClick={() => void run("approve", async () => replace(await approveMessage(message.id)))} className={barButton}><SmallCheck />{task === "approve" ? "Approving..." : <span>Approve<span className="hidden md:inline"> message</span></span>}</Button>
                   <Button type="button" variant="outline" disabled={busy} onClick={() => setEdit({ summary: message.summary, tip: message.tip ?? "" })} className={barButton}><PencilIcon />Edit</Button>
-                  <button type="button" disabled={busy} onClick={() => skip(message)} className="w-full py-1 text-[15px] font-medium text-[#586478] disabled:opacity-50 md:w-auto md:px-3">Skip<span className="md:hidden"> this message</span></button>
+                  {renderDelete(message)}
                 </div>
                 <p className="mt-3 hidden text-sm text-[#586478] md:block">After you approve, you can open WhatsApp and send it.</p>
               </>

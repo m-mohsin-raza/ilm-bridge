@@ -73,16 +73,20 @@ Scan register, Attendance, date 18 December, `2-attendance-register.jpg`.
 - [ ] English writes it again in English. Urdu brings back an Urdu one.
 - [ ] Edit, change a word, save. The change shows.
 - [ ] Approve. "Open WhatsApp" appears only now.
-- [ ] Make voice note, then play it.
+- [ ] Make voice note, then play it. Try one in Urdu, one in English and one absence message.
 - [ ] Open WhatsApp shows the same text. Close it without sending.
 - [ ] Edit again. The message must be approved again.
-- [ ] Skip removes a message from the list.
+- [ ] Delete asks first, then removes the message from the list. It works after approval too.
+- [ ] After approval, Urdu and English still work. The new text must be approved again.
+
+- [ ] Only with a copy of the data: a student page, Delete student, asks first and then removes the student.
 
 ## 7. Parent page
 
 Approve Ali's message again, then press "See what the parent sees".
 
 - [ ] The message and home activity are there. If you edited after making the voice note, make it again first.
+- [ ] If his absence message is approved, the absence is at the top with its voice note.
 - [ ] Attendance and marks open.
 - [ ] Change one letter in the link. It says "This link does not work".
 

@@ -110,11 +110,11 @@ summary: "سارہ کے اردو اور سائنس میں نمبر بہت اچھ
 tip: "آج گھر پر 10، 5 اور 2 روپے کے سکے رکھیں۔ سارہ سے پوچھیں کہ ساڑھے سات روپے کیسے بنیں گے، پھر کاپی پر 7.5 لکھوائیں۔"`;
 
 const IN_ENGLISH = `Language: simple English, for every message.
-- We do not know if the child is a boy or a girl. Use the child's name or "they", never he, she, his or her.
+- We do not know if the child is a boy or a girl. Never write he, she, his, her, they, them or their. Use the child's name again, or build the sentence without it: "Sara missed 6 of 20 school days", "Ask Sara to write it down".
 
 Good example, for other facts:
 summary: "Sara has very good marks in Urdu and Science. Only Decimals needs a little help, with 4 out of 10 in both quizzes."
-tip: "Put some 10, 5 and 2 rupee coins on the table today. Ask Sara how to make seven and a half rupees, then ask them to write it as 7.5."`;
+tip: "Put some 10, 5 and 2 rupee coins on the table today. Ask Sara how to make seven and a half rupees, then have Sara write it as 7.5."`;
 
 /** All students in one request must have the same language, or the AI mixes them up. */
 export function writingPrompt(students: ToWrite[]): string {
@@ -174,7 +174,7 @@ export function problemWith(student: ToWrite, text: { summary: string; tip: stri
   const urduLetters = both.match(/[\u0600-\u06ff]/g)?.length ?? 0;
   const latinLetters = both.match(/[a-z]/gi)?.length ?? 0;
   if (student.language === "ur" ? urduLetters < latinLetters : urduLetters > 0) return "wrong language";
-  if (student.language === "en" && /\b(he|she|his|her|hers|him)\b/i.test(both)) return "shows a gender";
+  if (student.language === "en" && /\b(he|she|his|her|hers|him|they|them|their)\b/i.test(both)) return "uses he, she or they";
   if (student.language === "ur" && /(کر|دکھا|پڑھ|سیکھ|لے|دے) رہ[ای] ہے|(?<!نمبر[^۔]*)میں (بہت )?اچھ[ےی] ہیں/.test(both)) return "shows a gender";
   return null;
 }
@@ -189,18 +189,25 @@ export function absenceText(name: string, date: string, language: Lang): string 
 
 // ---- The full WhatsApp text ----
 
-export function greeting(kind: Message["kind"], language: Lang): string {
-  if (language === "en") return kind === "progress" ? "Assalam-o-Alaikum, dear parents," : "Assalam-o-Alaikum,";
-  return kind === "progress" ? "السلام علیکم محترم والدین،" : "السلام علیکم،";
+export type Sender = { teacherName: string; className: string };
+
+/** Says hello and who is writing. The Urdu does not show if the teacher is a man or a woman. */
+export function greeting(kind: Message["kind"], language: Lang, { teacherName, className }: Sender): string {
+  if (language === "en") {
+    const hello = kind === "progress" ? "Assalam-o-Alaikum, dear parents," : "Assalam-o-Alaikum,";
+    return `${hello}\n\nI hope you are doing well. This is ${teacherName}, the teacher of ${className}.`;
+  }
+  const hello = kind === "progress" ? "السلام علیکم محترم والدین،" : "السلام علیکم،";
+  return `${hello}\n\nامید ہے آپ خیریت سے ہوں گے۔ یہ پیغام ${className.replace(/^Class\b/, "کلاس")} سے ${teacherName} کی طرف سے ہے۔`;
 }
 
 export function fullText(
   m: Pick<MessageRow, "kind" | "language" | "summary" | "tip">,
-  teacherName: string,
+  sender: Sender,
   parentLink: string,
 ): string {
-  const link = `${m.language === "ur" ? "مکمل ریکارڈ یہاں دیکھیں:" : "See the full record here:"}\n${parentLink}`;
-  const parts = [greeting(m.kind, m.language), m.summary, m.tip, teacherName, m.kind === "progress" ? link : null];
+  const link = `${m.language === "ur" ? "نمبر اور حاضری یہاں دیکھیں:" : "See marks and attendance here:"}\n${parentLink}`;
+  const parts = [greeting(m.kind, m.language, sender), m.summary, m.tip, sender.teacherName, link];
   const paragraphs = parts.filter(Boolean);
   // An invisible mark keeps Urdu right to left, even when a line starts with an English name.
   return paragraphs.map((p) => (m.language === "ur" ? `\u200f${p}` : p)).join("\n\n");
