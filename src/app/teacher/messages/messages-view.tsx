@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { VoicePlayer } from "@/components/ui/voice-player";
 import { ErrorCard } from "@/components/error-card";
 import { WriteMessagesAction, WritingMessagesCard } from "@/components/write-messages-action";
 import { approveMessage, changeLanguage, markOpened, saveMessageEdit, skipMessage } from "@/lib/actions";
@@ -31,6 +32,7 @@ type MessageState = {
 const FORCE_WRITING_STATE = false;
 const FORCE_EMPTY_MESSAGES_STATE = false;
 const LANGUAGE_CONFIRMATION = "[Change language and replace your edited message?]";
+const SAMPLE_VOICE_URL = "/made-up/ali-hassan-urdu-voice.mp3";
 
 const englishCopy: Record<string, { greeting: string; summary: string; tip: string | null; signOff: string }> = {
   "progress-1": {
@@ -99,7 +101,16 @@ export function MessagesView({ initialMessages, initialAbsentCount, studentIdsTo
     }
   }, [initialAbsentCount, initialMessages]);
 
-  const selected = forceEmpty ? null : page.messages.find((message) => message.id === page.selectedId) ?? null;
+  const selectedMessage = forceEmpty ? null : page.messages.find((message) => message.id === page.selectedId) ?? null;
+  const voiceMode = searchParams.get("voice");
+  const selected = selectedMessage ? {
+    ...selectedMessage,
+    voiceUrl: voiceMode === "none"
+      ? null
+      : voiceMode === "sample" && selectedMessage.studentName === "Ali Hassan" && selectedMessage.language === "ur"
+        ? SAMPLE_VOICE_URL
+        : selectedMessage.voiceUrl,
+  } : null;
   const filtered = forceEmpty ? [] : page.messages.filter((message) => message.kind === page.kind);
   const progressDraftCount = forceEmpty ? 0 : page.messages.filter((message) => message.kind === "progress" && message.status === "draft").length;
   const absenceDraftCount = forceEmpty ? 0 : page.messages.filter((message) => message.kind === "absence" && message.status === "draft").length;
@@ -392,6 +403,13 @@ export function MessagesView({ initialMessages, initialAbsentCount, studentIdsTo
             {renderedMessageBox(isApproved)}
             {isApproved ? (
               <>
+                {selected.kind === "progress" && selected.language === "ur" && selected.voiceUrl ? (
+                  <div className="mt-4 space-y-2">
+                    <p className="text-sm font-bold text-[#131f35]">Urdu voice note</p>
+                    <VoicePlayer voiceUrl={selected.voiceUrl} />
+                    <p className="text-xs text-[#768092]">The parent can play this on their page.</p>
+                  </div>
+                ) : null}
                 <p className="mt-4 text-sm text-[#768092]">WhatsApp opens with this message ready. You tap send there.</p>
               </>
             ) : (

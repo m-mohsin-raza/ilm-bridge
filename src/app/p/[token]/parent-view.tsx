@@ -3,12 +3,14 @@ import Link from "next/link";
 import { AttendanceCalendar } from "@/components/attendance-calendar";
 import { ErrorTestSwitch } from "@/components/error-card";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
+import { VoicePlayer } from "@/components/ui/voice-player";
 import { getParentPage } from "@/lib/data";
 import type { ParentPage } from "@/lib/types";
 
 type ParentSection = "home" | "marks" | "attendance";
+const SAMPLE_VOICE_URL = "/made-up/ali-hassan-urdu-voice.mp3";
 
-export function ParentRoute({ params, searchParams, section }: { params: Promise<{ token: string }>; searchParams: Promise<{ state?: string | string[] }>; section: ParentSection }) {
+export function ParentRoute({ params, searchParams, section }: { params: Promise<{ token: string }>; searchParams: Promise<{ state?: string | string[]; voice?: string | string[] }>; section: ParentSection }) {
   return (
     <Suspense fallback={<div aria-hidden="true" className="min-h-screen bg-[#f7f9fd]" />}>
       <ErrorTestSwitch><ParentData params={params} searchParams={searchParams} section={section} /></ErrorTestSwitch>
@@ -16,10 +18,17 @@ export function ParentRoute({ params, searchParams, section }: { params: Promise
   );
 }
 
-async function ParentData({ params, searchParams, section }: { params: Promise<{ token: string }>; searchParams: Promise<{ state?: string | string[] }>; section: ParentSection }) {
+async function ParentData({ params, searchParams, section }: { params: Promise<{ token: string }>; searchParams: Promise<{ state?: string | string[]; voice?: string | string[] }>; section: ParentSection }) {
   const [{ token }, query] = await Promise.all([params, searchParams]);
   const data = await getParentPage(token);
-  return <ParentView token={token} data={query.state === "no-message" && data ? { ...data, message: null } : data} section={section} />;
+  const stateData = query.state === "no-message" && data ? { ...data, message: null } : data;
+  const voiceUrl = query.voice === "none"
+    ? null
+    : query.voice === "sample" && stateData?.studentName === "Ali Hassan" && stateData.language === "ur"
+      ? SAMPLE_VOICE_URL
+      : stateData?.message?.voiceUrl;
+  const parentData = stateData?.message ? { ...stateData, message: { ...stateData.message, voiceUrl: voiceUrl ?? null } } : stateData;
+  return <ParentView token={token} data={parentData} section={section} />;
 }
 
 function ParentView({ token, data, section }: { token: string; data: ParentPage | null; section: ParentSection }) {
@@ -71,6 +80,7 @@ function ParentHome({ data, token }: { data: ParentPage; token: string }) {
               <p dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={`mt-2 whitespace-pre-line text-sm ${isUrdu ? "text-right font-urdu leading-[2.2]" : "text-left leading-6"}`}>
                 {data.message.summary}
               </p>
+              {isUrdu && data.message.voiceUrl ? <div className="mt-4"><VoicePlayer voiceUrl={data.message.voiceUrl} tone="light" /></div> : null}
             </section>
 
             {data.message.tip ? (
