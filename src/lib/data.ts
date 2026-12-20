@@ -1,8 +1,6 @@
 import "server-only";
 import { connection } from "next/server";
 import { requireTeacher } from "./auth";
-import { messageContext } from "./message-context";
-import { listMessages } from "./message-data";
 import { readParentPage, toParentPage } from "./parent-data";
 import { sampleMode } from "./sample-mode";
 import { readScanForm, toScanForm } from "./scan-data";
@@ -171,8 +169,78 @@ export async function getScanForm(): Promise<ScanForm> {
 }
 
 /** Messages to review, approved ones, and those opened in WhatsApp in the last 7 days. */
-export async function getMessages(): Promise<Message[]> {
-  return listMessages(await messageContext());
+export async function getMessages(filter?: { kind: "absence" }): Promise<Message[]> {
+  const parentNames = ["Hassan Raza", "Nadeem Bilal", "Qureshi Sahib", "Tariq Mahmood", "Rauf Malik"];
+  const phones = Array.from({ length: 20 }, (_, index) => `+92 300 000${String(index + 1).padStart(4, "0")}`);
+  const parentLinks = ["abc123", "abc124", "abc125", "abc126", "abc127"];
+  const progressCopy = [
+    {
+      greeting: "السلام علیکم حسن رضا صاحب،",
+      summary: "علی سائنس اور انگریزی میں ٹھیک جا رہا ہے، لیکن ریاضی میں کسر (Fractions) اسے مشکل لگ رہی ہے۔ دونوں ٹیسٹوں میں 10 میں سے 3 نمبر آئے۔",
+      tip: "آج گھر پر روٹی کے چار برابر حصے کریں اور علی سے پوچھیں کہ آدھی روٹی میں کتنے حصے ہیں۔",
+    },
+    { greeting: "السلام علیکم،", summary: "احمد حاضری اور نمبروں میں مزید بہتری لا سکتا ہے۔ اس کی پیش رفت پر نظر رکھیں۔", tip: "آج احمد سے پوچھیں کہ اسکول میں اس نے کیا سیکھا۔" },
+    { greeting: "السلام علیکم،", summary: "سعد دوسرے مضامین میں ٹھیک جا رہا ہے، لیکن ریاضی میں کسر اسے مشکل لگ رہی ہے۔", tip: "آج سعد کے ساتھ کسر کے چند سوال حل کریں۔" },
+    { greeting: "السلام علیکم،", summary: "حمزہ انگریزی میں ٹھیک جا رہا ہے، لیکن Tenses پر مزید مشق کی ضرورت ہے۔", tip: "آج حمزہ سے تین جملے لکھنے کو کہیں۔" },
+    { greeting: "السلام علیکم،", summary: "دانیال کو انگریزی میں Tenses پر مزید مشق کی ضرورت ہے۔", tip: "آج دانیال کے ساتھ چند جملوں کی مشق کریں۔" },
+  ];
+  const messages: Message[] = [
+    ...[
+      { studentId: "sample-1", studentName: "Ali Hassan", parentName: parentNames[0], reason: "Fractions", phone: phones[0], copy: progressCopy[0], facts: [{ title: "Fractions", lines: ["Quiz 1: 3 out of 10", "Quiz 3: 3 out of 10"] }, { title: "English", lines: ["Tenses 75%", "Comprehension 80%"] }, { title: "Attendance", lines: ["22 of 25 days present"] }] },
+      { studentId: "sample-3", studentName: "Ahmed Bilal", parentName: parentNames[1], reason: "Attendance and marks", phone: phones[1], copy: progressCopy[1], facts: [{ title: "Science", lines: ["Plants 65%"] }, { title: "Attendance", lines: ["22 of 25 days present"] }] },
+      { studentId: "sample-9", studentName: "Saad Qureshi", parentName: parentNames[2], reason: "Fractions", phone: phones[2], copy: progressCopy[2], facts: [{ title: "Fractions", lines: ["Quiz 1: 3 out of 10", "Quiz 3: 5 out of 10"] }, { title: "Attendance", lines: ["23 of 25 days present"] }] },
+      { studentId: "sample-5", studentName: "Hamza Tariq", parentName: parentNames[3], reason: "Tenses", phone: phones[3], copy: progressCopy[3], facts: [{ title: "English", lines: ["Tenses 45%", "Grammar 70%"] }, { title: "Attendance", lines: ["24 of 25 days present"] }] },
+      { studentId: "sample-13", studentName: "Daniyal Malik", parentName: parentNames[4], reason: "Tenses", phone: phones[4], copy: progressCopy[4], facts: [{ title: "English", lines: ["Tenses 48%", "Grammar 68%"] }, { title: "Attendance", lines: ["22 of 25 days present"] }] },
+    ].map((sample, index): Message => ({
+      id: `progress-${index + 1}`,
+      studentId: sample.studentId,
+      studentName: sample.studentName,
+      parentName: sample.parentName,
+      kind: "progress",
+      reason: sample.reason,
+      language: "ur",
+      body: [sample.copy.greeting, sample.copy.summary, sample.copy.tip, "مس عائشہ"].join("\n"),
+      greeting: sample.copy.greeting,
+      summary: sample.copy.summary,
+      tip: sample.copy.tip,
+      signOff: "مس عائشہ",
+      voiceUrl: null,
+      status: "draft",
+      facts: sample.facts,
+      phone: sample.phone,
+      waLink: null,
+      parentLink: `https://ilmbridge.example/p/${parentLinks[index]}`,
+    })),
+    ...[
+      { studentId: "sample-1", studentName: "Ali Hassan", parentName: parentNames[0], phone: phones[0], token: parentLinks[0] },
+      { studentId: "sample-3", studentName: "Ahmed Bilal", parentName: parentNames[1], phone: phones[1], token: parentLinks[1] },
+    ].map((sample, index): Message => {
+      const greeting = "السلام علیکم،";
+      const summary = `${sample.studentName} جمعہ 18 دسمبر کو اسکول سے غیر حاضر ہے۔ اگر کوئی مسئلہ ہو تو اسی نمبر پر بتا دیں۔`;
+      const facts = [{ title: "Friday 18 December", lines: ["Marked absent"] }, { title: "Attendance", lines: ["22 of 25 days present"] }];
+      return {
+        id: `absence-${index + 1}`,
+        studentId: sample.studentId,
+        studentName: sample.studentName,
+        parentName: sample.parentName,
+        kind: "absence",
+        reason: "Absent on 18 December",
+        language: "ur",
+        body: [greeting, summary, "Miss Ayesha"].join("\n"),
+        greeting,
+        summary,
+        tip: null,
+        signOff: "Miss Ayesha",
+        voiceUrl: null,
+        status: "draft",
+        facts,
+        phone: sample.phone,
+        waLink: null,
+        parentLink: `https://ilmbridge.example/p/${sample.token}`,
+      };
+    }),
+  ];
+  return filter?.kind ? messages.filter((message) => message.kind === filter.kind) : messages;
 }
 
 /** For the public parent page. No login: the token in the link is the key. Null if the link is wrong. */

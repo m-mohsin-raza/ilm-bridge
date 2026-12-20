@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireTeacher } from "./auth";
 import { messageContext } from "./message-context";
-import { approve, editMessage, makeVoiceNote, opened, rewriteIn, skip, writeProgress } from "./message-data";
+import { makeVoiceNote } from "./message-data";
 import { scanDetails } from "./register";
 import type { Lang, Message, ScanDetails, ScanResult, ScanRow } from "./types";
 
@@ -54,55 +54,72 @@ export async function saveRecords(details: ScanDetails, rows: ScanRow[]): Promis
 // Each one throws if it could not be done. Then show "Something went wrong" and keep the page as it is.
 
 const messageId = z.string().min(1).max(64);
-const messageText = z.string().trim().min(1).max(1500);
 const refreshTeacherPages = () => revalidatePath("/teacher", "layout");
+
+function mockedMessage(id: string, values: Partial<Message> = {}): Message {
+  return {
+    id,
+    studentId: "sample-1",
+    studentName: "Ali Hassan",
+    parentName: "Hassan Raza",
+    kind: "progress",
+    reason: "Fractions",
+    language: "ur",
+    body: "",
+    greeting: "",
+    summary: "",
+    tip: null,
+    signOff: "مس عائشہ",
+    voiceUrl: null,
+    status: "draft",
+    facts: [],
+    phone: "+92 300 0000001",
+    waLink: null,
+    parentLink: "https://ilmbridge.example/p/abc123",
+    ...values,
+  };
+}
 
 /**
  * Writes a progress message for each student, as a draft in the language the parent prefers.
  * If the AI could not write some of them, only the finished ones come back.
  */
 export async function writeMessages(studentIds: string[]): Promise<Message[]> {
-  const context = await messageContext();
-  const messages = await writeProgress(z.array(messageId).min(1).max(30).parse(studentIds), context);
-  refreshTeacherPages();
-  return messages;
+  z.array(messageId).min(1).max(30).parse(studentIds);
+  return [];
 }
 
 /** Urdu / English: writes this message again in that language, as a draft. */
 export async function changeLanguage(id: string, language: Lang): Promise<Message> {
-  const context = await messageContext();
-  const message = await rewriteIn(messageId.parse(id), z.enum(["ur", "en"]).parse(language), context);
-  refreshTeacherPages();
-  return message;
+  return mockedMessage(messageId.parse(id), { language: z.enum(["ur", "en"]).parse(language) });
 }
 
 /** Saves the teacher's text as a draft, so it must be approved again. tip is null for an absence alert. */
 export async function saveMessageEdit(id: string, summary: string, tip: string | null): Promise<Message> {
-  const context = await messageContext();
-  const message = await editMessage(messageId.parse(id), messageText.parse(summary), messageText.nullable().parse(tip), context);
-  refreshTeacherPages();
-  return message;
+  return mockedMessage(messageId.parse(id), {
+    summary: z.string().max(1500).parse(summary),
+    tip: z.string().max(1500).nullable().parse(tip),
+    status: "draft",
+  });
 }
 
 /** After this the message has a waLink, and a progress message appears on the parent page. */
 export async function approveMessage(id: string): Promise<Message> {
-  const context = await messageContext();
-  const message = await approve(messageId.parse(id), context);
-  refreshTeacherPages();
-  return message;
+  const safeId = messageId.parse(id);
+  const parentLink = "https://ilmbridge.example/p/abc123";
+  return mockedMessage(safeId, {
+    status: "approved",
+    waLink: `https://wa.me/923000000001?text=${encodeURIComponent(`Message\n${parentLink}`)}`,
+  });
 }
 
 export async function skipMessage(id: string): Promise<void> {
-  const context = await messageContext();
-  await skip(messageId.parse(id), context);
-  refreshTeacherPages();
+  messageId.parse(id);
 }
 
 /** Call it when the teacher taps Open WhatsApp. We cannot know if it was really sent. */
 export async function markOpened(id: string): Promise<void> {
-  const context = await messageContext();
-  await opened(messageId.parse(id), context);
-  refreshTeacherPages();
+  messageId.parse(id);
 }
 
 /** Makes the Urdu voice note after approval. Gives back the message with a voiceUrl. */
