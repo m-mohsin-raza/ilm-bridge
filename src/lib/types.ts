@@ -69,12 +69,18 @@ export type Message = {
   parentLink: string;
 };
 
+/** One earlier message or missed day on the parent page. */
+export type ParentUpdate =
+  | { kind: "absent" | "leave"; date: string }
+  | { kind: "message"; date: string; summary: string; language: Lang };
+
 export type ParentPage = {
   studentName: string; className: string; language: Lang;
   // Latest approved absence alert, for a week after the absence. It may be in another language than the page.
-  absence: { summary: string; language: Lang; voiceUrl: string | null } | null;
+  absence: { summary: string; language: Lang; voiceUrl: string | null; approvedAt: string | null } | null;
   // Latest approved progress message.
-  message: { summary: string; tip: string | null; voiceUrl: string | null } | null;
+  message: { summary: string; tip: string | null; voiceUrl: string | null; approvedAt: string | null } | null;
   attendancePercent: number | null; average: number | null;
   topics: Topic[]; days: Day[];
+  updates: ParentUpdate[]; // newest first
 };

@@ -6,7 +6,7 @@ import { DAYS_READ, results } from "../src/lib/class-data";
 import {
   approve, editMessage, listMessages, makeVoiceNote, opened, rewriteIn, skip, writeProgress, type MessageContext,
 } from "../src/lib/message-data";
-import { absenceText, problemWith, progressFacts, progressReason, showPhone, whatsappLink, type ToWrite } from "../src/lib/messages";
+import { absenceText, momentInPakistan, problemWith, progressFacts, progressReason, showPhone, whatsappLink, type ToWrite } from "../src/lib/messages";
 import { toParentPage } from "../src/lib/parent-data";
 import { sampleRecords } from "../src/lib/sample-class";
 import { sampleStore, sampleWrite } from "../src/lib/sample-messages";
@@ -202,7 +202,7 @@ async function main() {
     const alert = (date: string) => ({ language: "ur" as const, summary: "Absent", tip: null, audio_url: "voice", absence_date: date });
     const page = (status: "absent" | "present", ago: number) =>
       toParentPage({ ...students[3], attendance: [{ date: day(ago), status }] }, "Class 6-A", null, alert(day(ago)), new Map([["voice", "https://files.test/voice"]]));
-    assert.deepEqual(page("absent", 2).absence, { summary: "Absent", language: "ur", voiceUrl: "https://files.test/voice" });
+    assert.deepEqual(page("absent", 2).absence, { summary: "Absent", language: "ur", voiceUrl: "https://files.test/voice", approvedAt: null });
     assert.equal(page("present", 2).absence, null);
     assert.equal(page("absent", 9).absence, null);
   });
@@ -211,11 +211,20 @@ async function main() {
     const row = { language: "en" as const, summary: "Text", tip: "Tip", audio_url: null, absence_date: null, id: "secret", status: "approved" };
     const page = toParentPage(students[3], "Class 6-A", row);
     assert.deepEqual([page.studentName, page.attendancePercent, page.average, page.days.length], ["Ayesha Siddiqui", 84, 68, 25]);
-    assert.deepEqual(page.message, { summary: "Text", tip: "Tip", voiceUrl: null });
+    assert.deepEqual(page.message, { summary: "Text", tip: "Tip", voiceUrl: null, approvedAt: null });
     assert.deepEqual(Object.keys(page).sort(), [
-      "absence", "attendancePercent", "average", "className", "days", "language", "message", "studentName", "topics",
+      "absence", "attendancePercent", "average", "className", "days", "language", "message", "studentName", "topics", "updates",
     ]);
     assert.equal(toParentPage(students[0], "Class 6-A", null).message, null);
+  });
+
+  await check("parent page: recent updates are newest first, with older messages on the right day in Pakistan", () => {
+    const older = { language: "en" as const, summary: "Old text", tip: null, audio_url: null, absence_date: null, approved_at: "2099-01-01T20:30:00Z" };
+    const { updates } = toParentPage(students[0], "Class 6-A", null, null, new Map(), [older]);
+    assert.deepEqual(updates[0], { kind: "message", date: "2099-01-02", summary: "Old text", language: "en" });
+    assert.equal(updates.length, 3);
+    assert.deepEqual(updates.map((u) => u.date), updates.map((u) => u.date).sort().reverse());
+    assert.deepEqual(momentInPakistan("2026-12-20T17:14:23Z", "en"), { day: "Sunday 20 December", time: "10:14 PM" });
   });
 
   await check("an older message keeps the attendance it was written from", async () => {

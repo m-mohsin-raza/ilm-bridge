@@ -2,6 +2,7 @@
 // and the fixed absence alert. No network here, so it is easy to test: npm run test:messages
 import { z } from "zod";
 import { LOW_ATTENDANCE_BELOW, shortName, topicKey, type studentResults } from "./calculate";
+import { todayInPakistan } from "./register";
 import type { Lang, Message } from "./types";
 
 type Results = ReturnType<typeof studentResults>;
@@ -34,6 +35,15 @@ export function longDate(date: string, language: Lang): string {
   const d = new Date(`${date}T00:00:00Z`);
   if (language === "ur") return `${DAYS_UR[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS_UR[d.getUTCMonth()]}`;
   return `${d.toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })} ${shortDate(date)}`;
+}
+
+/** A saved moment as "Sunday 20 December, 10:14 PM", in Pakistan time. The time is apart, because it is always left to right. */
+export function momentInPakistan(iso: string, language: Lang): { day: string; time: string } {
+  const moment = new Date(iso);
+  return {
+    day: longDate(todayInPakistan(moment), language),
+    time: moment.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Karachi" }).replace(/\s/g, " "),
+  };
 }
 
 // ---- Facts: shown to the teacher, and the only things the AI is told ----
