@@ -8,7 +8,7 @@ export function TopicProgressBar({ topic }: { topic: Topic }) {
     : "[&_[data-slot=progress-indicator]]:bg-[#1957d2]";
 
   return (
-    <div className="space-y-2.5">
+    <div dir="ltr" className="space-y-2.5">
       <div className="flex items-baseline justify-between gap-4">
         <p className="min-w-0 truncate text-[15px] font-semibold text-[#131f35]">
           {topic.topic}, <span className="font-normal text-[#586478]">{topic.subject}</span>

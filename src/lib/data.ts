@@ -1,7 +1,5 @@
 import "server-only";
-import { connection } from "next/server";
 import { requireTeacher } from "./auth";
-import { readParentPage, toParentPage } from "./parent-data";
 import { sampleMode } from "./sample-mode";
 import { readScanForm, toScanForm } from "./scan-data";
 import type { ClassPage, Message, ParentPage, ScanForm, StudentPage } from "./types";
@@ -245,16 +243,78 @@ export async function getMessages(filter?: { kind: "absence" }): Promise<Message
 
 /** For the public parent page. No login: the token in the link is the key. Null if the link is wrong. */
 export async function getParentPage(token: string): Promise<ParentPage | null> {
-  await connection(); // always fresh, never saved at build time
-  if (sampleMode) {
-    const { sampleRecords } = await import("./sample-class");
-    const { sampleStore } = await import("./sample-messages");
-    const student = sampleRecords().find((s) => s.parent_token === token);
-    if (!student) return null;
-    const message = (await sampleStore.list()).findLast(
-      (m) => m.student_id === student.id && m.kind === "progress" && (m.status === "approved" || m.status === "sent"),
-    );
-    return toParentPage(student, "Class 6-A", message ?? null, message?.audio_url);
-  }
-  return readParentPage(token);
+  const dates = [
+    "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20",
+    "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27",
+    "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04",
+    "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11",
+    "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18",
+  ];
+  const days = (absent: string[], leave: string[] = []) => dates.map((date) => ({
+    date,
+    status: absent.includes(date) ? "absent" as const : leave.includes(date) ? "leave" as const : "present" as const,
+  }));
+  const aliTopics: ParentPage["topics"] = [
+    { subject: "Maths", topic: "Fractions", percent: 30 },
+    { subject: "Science", topic: "Plants", percent: 60 },
+    { subject: "Maths", topic: "Decimals", percent: 60 },
+    { subject: "Science", topic: "Matter", percent: 70 },
+    { subject: "Urdu", topic: "Comprehension", percent: 70 },
+    { subject: "English", topic: "Tenses", percent: 75 },
+    { subject: "Urdu", topic: "Grammar", percent: 80 },
+    { subject: "English", topic: "Comprehension", percent: 80 },
+    { subject: "Maths", topic: "Geometry", percent: 80 },
+  ];
+  const ayeshaTopics: ParentPage["topics"] = [
+    { subject: "Science", topic: "Plants", percent: 60 },
+    { subject: "English", topic: "Comprehension", percent: 60 },
+    { subject: "Urdu", topic: "Comprehension", percent: 60 },
+    { subject: "Maths", topic: "Fractions", percent: 65 },
+    { subject: "English", topic: "Tenses", percent: 70 },
+    { subject: "Science", topic: "Matter", percent: 70 },
+    { subject: "Maths", topic: "Geometry", percent: 70 },
+    { subject: "Maths", topic: "Decimals", percent: 80 },
+    { subject: "Urdu", topic: "Grammar", percent: 80 },
+  ];
+  const pages: Record<string, ParentPage> = {
+    "sample-1": {
+      studentName: "Ali Hassan",
+      className: "Class 6-A",
+      language: "ur",
+      message: {
+        summary: "علی سائنس اور انگریزی میں ٹھیک جا رہا ہے، لیکن ریاضی میں کسر (Fractions) اسے مشکل لگ رہی ہے۔ دونوں ٹیسٹوں میں 10 میں سے 3 نمبر آئے۔",
+        tip: "آج گھر پر روٹی کے چار برابر حصے کریں اور علی سے پوچھیں کہ آدھی روٹی میں کتنے حصے ہیں۔",
+        voiceUrl: null,
+      },
+      attendancePercent: 88,
+      average: 65,
+      topics: aliTopics,
+      days: days(["2026-11-20", "2026-11-23", "2026-12-18"]),
+    },
+    "sample-4": {
+      studentName: "Ayesha Siddiqui",
+      className: "Class 6-A",
+      language: "en",
+      message: {
+        summary: "Ayesha has no weak topic at the moment, and the average is 68%. The lowest marks are 60%, in Plants and Comprehension, so a little practice there will help.",
+        tip: "Ask Ayesha to teach you one thing from today's lesson in her own words.",
+        voiceUrl: null,
+      },
+      attendancePercent: 84,
+      average: 68,
+      topics: ayeshaTopics,
+      days: days(["2026-11-25", "2026-12-16"], ["2026-12-01", "2026-12-02"]),
+    },
+    "sample-no-message": {
+      studentName: "Fatima Noor",
+      className: "Class 6-A",
+      language: "en",
+      message: null,
+      attendancePercent: 84,
+      average: 68,
+      topics: ayeshaTopics,
+      days: days(["2026-11-25", "2026-12-16"], ["2026-12-01", "2026-12-02"]),
+    },
+  };
+  return pages[token] ?? null;
 }
