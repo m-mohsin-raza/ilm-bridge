@@ -1,0 +1,441 @@
+"use client";
+
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { readPhoto } from "@/lib/actions";
+import { shrinkPhoto } from "@/lib/shrink-photo";
+import type { ScanDetails, ScanForm } from "@/lib/types";
+
+type ScanKind = "attendance" | "marks";
+type ScanScreen = "form" | "reading" | "failed" | "check";
+
+type ScanState = {
+  screen: ScanScreen;
+  kind: ScanKind;
+  subject: string;
+  topic: string;
+  total: string;
+  marksDate: string;
+  attendanceDate: string;
+  photo: File | null;
+  previewUrl: string | null;
+  busy: boolean;
+};
+
+const FORCE_READ_FAILURE = false;
+const MAX_PHOTO_SIZE = 4_000_000;
+const SUBJECTS = ["Maths", "English", "Urdu", "Science"];
+const TOPICS = ["Fractions", "Decimals", "Geometry", "Tenses", "Grammar", "Comprehension", "Plants", "Matter"];
+
+function CameraIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5">
+      <path d="M3 6.5h3l1.2-2h5.6l1.2 2h3v9H3v-9Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <circle cx="10" cy="11" r="2.8" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+function BackArrow() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5">
+      <path d="m12.5 4.5-6 5.5 6 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function formatDate(value: string, longMonth = false) {
+  const date = new Date(`${value}T00:00:00Z`);
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: longMonth ? "long" : "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+function Spinner() {
+  return <span aria-hidden="true" className="size-5 animate-spin rounded-full border-2 border-[#c4d8fd] border-t-[#1957d2]" />;
+}
+
+export function ScanView({ scanForm }: { scanForm: ScanForm }) {
+  const [scan, setScan] = useState<ScanState>({
+    screen: "form",
+    kind: "marks",
+    subject: "Maths",
+    topic: "Fractions",
+    total: "10",
+    marksDate: "2026-12-07",
+    attendanceDate: "2026-12-18",
+    photo: null,
+    previewUrl: null,
+    busy: false,
+  });
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scan.previewUrl) URL.revokeObjectURL(scan.previewUrl);
+    };
+  }, [scan.previewUrl]);
+
+  const details: ScanDetails = scan.kind === "attendance"
+    ? { kind: "attendance", date: scan.attendanceDate }
+    : { kind: "marks", subject: scan.subject, topic: scan.topic, total: Number(scan.total), date: scan.marksDate };
+
+  const validForm = scan.kind === "attendance"
+    ? Boolean(scan.attendanceDate)
+    : Boolean(scan.subject && scan.topic.trim() && scan.total.trim() && Number(scan.total) > 0 && scan.marksDate);
+  const canRead = validForm && Boolean(scan.photo) && !scan.busy;
+
+  function setKind(kind: ScanKind) {
+    setScan((current) => ({ ...current, kind }));
+  }
+
+  function clearPhoto() {
+    if (scan.previewUrl) URL.revokeObjectURL(scan.previewUrl);
+    setScan((current) => ({ ...current, screen: "form", photo: null, previewUrl: null, busy: false }));
+    if (cameraInput.current) cameraInput.current.value = "";
+    if (photoInput.current) photoInput.current.value = "";
+  }
+
+  async function readSelectedPhoto(photo: File, previewUrl: string, readDetails: ScanDetails = details) {
+    setScan((current) => ({ ...current, screen: "reading", photo, previewUrl, busy: true }));
+    try {
+      const result = await readPhoto(readDetails, photo);
+      if (!result.ok || FORCE_READ_FAILURE) {
+        setScan((current) => ({ ...current, screen: "failed", busy: false }));
+      } else {
+        setScan((current) => ({ ...current, screen: "check", busy: false }));
+      }
+    } catch {
+      setScan((current) => ({ ...current, screen: "failed", busy: false }));
+    }
+  }
+
+  async function handleFile(file: File | undefined, autoRead = false) {
+    if (!file) return;
+    if (!(["image/jpeg", "image/png"].includes(file.type)) || file.size > MAX_PHOTO_SIZE) {
+      setScan((current) => ({ ...current, screen: "failed", busy: false }));
+      return;
+    }
+
+    setScan((current) => ({ ...current, busy: true }));
+    try {
+      const smallPhoto = await shrinkPhoto(file);
+      if (smallPhoto.size > MAX_PHOTO_SIZE) {
+        setScan((current) => ({ ...current, screen: "failed", busy: false }));
+        return;
+      }
+      const previewUrl = URL.createObjectURL(smallPhoto);
+      if (scan.previewUrl) URL.revokeObjectURL(scan.previewUrl);
+      if (autoRead) {
+        await readSelectedPhoto(smallPhoto, previewUrl, details);
+      } else {
+        setScan((current) => ({ ...current, screen: "form", photo: smallPhoto, previewUrl, busy: false }));
+      }
+    } catch {
+      setScan((current) => ({ ...current, screen: "failed", busy: false }));
+    }
+  }
+
+  function onFileChange(event: ChangeEvent<HTMLInputElement>, autoRead: boolean) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    void handleFile(file, autoRead);
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    void handleFile(event.dataTransfer.files[0]);
+  }
+
+  function startRead() {
+    if (!canRead || !scan.photo || !scan.previewUrl) return;
+    void readSelectedPhoto(scan.photo, scan.previewUrl);
+  }
+
+  function typeByHand() {
+    setScan((current) => ({ ...current, screen: "check", busy: false }));
+  }
+
+  function retakePhoto() {
+    clearPhoto();
+  }
+
+  function formFields() {
+    const dateInput = (attendance: boolean) => (
+      <div className="min-w-0 space-y-2">
+        <Label htmlFor={attendance ? "attendance-date" : "quiz-date"} className="text-sm text-[#131f35]">
+          {attendance ? "Attendance date" : "Quiz date"}
+        </Label>
+        <Input
+          id={attendance ? "attendance-date" : "quiz-date"}
+          type="date"
+          lang="en-GB"
+          value={attendance ? scan.attendanceDate : scan.marksDate}
+          max={scanForm.today}
+          onChange={(event) => setScan((current) => attendance
+            ? { ...current, attendanceDate: event.target.value }
+            : { ...current, marksDate: event.target.value })}
+          className="h-[50px] rounded-[10px] border-[#e2e6ee] bg-white px-3"
+        />
+      </div>
+    );
+
+    return (
+      <>
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-[#131f35]">What is in the photo?</legend>
+          <div className="flex w-full rounded-[10px] bg-[#f1f3f6] p-1">
+            {(["attendance", "marks"] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={scan.kind === kind}
+                onClick={() => setKind(kind)}
+                className={`h-10 flex-1 rounded-[8px] text-sm font-medium capitalize transition-colors ${scan.kind === kind ? "bg-white text-[#131f35] shadow-sm" : "text-[#586478] hover:text-[#131f35]"}`}
+              >
+                {kind === "attendance" ? "Attendance" : "Marks"}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        {scan.kind === "attendance" ? (
+          <div className="space-y-2">
+            {dateInput(true)}
+            <p className="text-sm text-[#586478]">One photo should show one day of attendance.</p>
+          </div>
+        ) : (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor="subject" className="text-sm text-[#131f35]">Subject</Label>
+              <select
+                id="subject"
+                value={scan.subject}
+                onChange={(event) => setScan((current) => ({ ...current, subject: event.target.value }))}
+                className="h-[50px] w-full rounded-[10px] border border-[#e2e6ee] bg-white px-3 text-base text-[#131f35] outline-none focus-visible:border-[#1957d2] focus-visible:ring-2 focus-visible:ring-[#1957d2]/20"
+              >
+                {SUBJECTS.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="topic" className="text-sm text-[#131f35]">Topic</Label>
+              <Input
+                id="topic"
+                list="scan-topic-options"
+                value={scan.topic}
+                onChange={(event) => setScan((current) => ({ ...current, topic: event.target.value }))}
+                className="h-[50px] rounded-[10px] border-[#e2e6ee] bg-white px-3"
+              />
+              <datalist id="scan-topic-options">{TOPICS.map((topic) => <option key={topic} value={topic} />)}</datalist>
+              <p className="text-sm text-[#586478]">The topic lets the app find weak topics.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="total" className="text-sm text-[#131f35]">Total marks</Label>
+                <Input
+                  id="total"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={scan.total}
+                  onChange={(event) => setScan((current) => ({ ...current, total: event.target.value }))}
+                  className="h-[50px] rounded-[10px] border-[#e2e6ee] bg-white px-3"
+                />
+              </div>
+              {dateInput(false)}
+            </div>
+          </>
+        )}
+      </>
+    );
+  }
+
+  function fileInputs() {
+    return (
+      <>
+        <input
+          ref={cameraInput}
+          id="scan-camera-input"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          aria-label="Take photo"
+          disabled={scan.busy}
+          className="sr-only"
+          onChange={(event) => onFileChange(event, true)}
+        />
+        <input
+          ref={photoInput}
+          type="file"
+          accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+          aria-label="Choose a photo"
+          tabIndex={-1}
+          disabled={scan.busy}
+          className="sr-only"
+          onChange={(event) => onFileChange(event, window.matchMedia("(max-width: 767px)").matches)}
+        />
+      </>
+    );
+  }
+
+  function choosePhoto() {
+    photoInput.current?.click();
+  }
+
+  function readingSummary() {
+    return scan.kind === "attendance"
+      ? `Attendance, ${formatDate(scan.attendanceDate)}`
+      : `${scan.subject}, ${scan.topic}, ${formatDate(scan.marksDate)}, out of ${scan.total}`;
+  }
+
+  function readingContent(phone = false) {
+    return (
+      <div className="flex flex-col items-center text-center">
+        <Spinner />
+        <h2 className="mt-4 text-lg font-semibold text-[#131f35]">Reading your photo</h2>
+        <p className="mt-2 max-w-sm text-sm leading-6 text-[#586478]">
+          {phone
+            ? "This can take up to a minute. Nothing is saved yet."
+            : scan.kind === "attendance"
+              ? "This can take up to a minute. Next, you check every row. Nothing is saved yet."
+              : "This can take up to a minute. Next, you check every mark. Nothing is saved yet."}
+        </p>
+      </div>
+    );
+  }
+
+  function header(phone = false, includeClassLine = true) {
+    return (
+      <>
+        <header className="hidden items-end justify-between gap-4 pb-7 md:flex">
+          <div>
+            <h1 className="text-[32px] font-bold leading-tight text-[#0c2d6f]">Scan a register</h1>
+            {includeClassLine ? <p className="mt-2 text-sm text-[#586478]">Class 6-A, 20 students</p> : null}
+          </div>
+        </header>
+        {phone ? (
+          <header className="flex items-center gap-3 pb-5 md:hidden">
+            <Link href="/teacher" aria-label="Back to Class 6-A" className="text-[#1957d2]"><BackArrow /></Link>
+            <h1 className="text-[26px] font-bold leading-tight text-[#0c2d6f]">Scan a register</h1>
+          </header>
+        ) : null}
+      </>
+    );
+  }
+
+  if (scan.screen === "check") {
+    return <main className="mx-auto min-h-[60vh] max-w-[1280px] px-[22px] py-12"><p className="text-base text-[#131f35]">Check screen comes in the next task</p></main>;
+  }
+
+  if (scan.screen === "failed") {
+    return (
+      <main className="mx-auto flex min-h-[60vh] max-w-[1280px] items-center justify-center px-[22px] py-12">
+        <section className="w-full max-w-[520px] rounded-[16px] border border-[#e2e6ee] bg-white p-7 text-center">
+          <h1 className="text-xl font-semibold text-[#131f35]">We could not read this photo</h1>
+          <p className="mt-2 text-sm text-[#586478]">Take it again in good light, with the whole page showing.</p>
+          <div className="mt-6 flex flex-col gap-3 md:flex-row md:justify-center">
+            <Button type="button" onClick={retakePhoto} className="h-[46px] rounded-[10px] px-5">Retake photo</Button>
+            <Button type="button" variant="outline" onClick={typeByHand} className="h-[46px] rounded-[10px] px-5">Type by hand</Button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  if (scan.screen === "reading") {
+    return (
+      <main className="mx-auto max-w-[1280px] px-[22px] py-6">
+        {header(true, false)}
+        <p className="hidden pb-5 text-sm text-[#586478] md:block">{readingSummary()}</p>
+        <div className="grid items-center gap-8 md:grid-cols-2">
+          <div className="hidden h-[440px] items-center justify-center overflow-hidden rounded-[16px] bg-[#f1f3f6] md:flex">
+            {scan.previewUrl ? <img src={scan.previewUrl} alt="" className="h-full w-full object-contain" /> : null}
+          </div>
+          <div className="flex min-h-[calc(100svh-190px)] flex-col items-center md:justify-center md:min-h-0">
+            <div className="mb-6 h-[250px] w-full overflow-hidden rounded-[16px] bg-[#f1f3f6] md:hidden">
+              {scan.previewUrl ? <img src={scan.previewUrl} alt="" className="h-full w-full object-cover" /> : null}
+            </div>
+            <div className="my-auto hidden md:block">{readingContent()}</div>
+            <div className="my-auto md:hidden">{readingContent(true)}</div>
+            <Button type="button" variant="outline" onClick={() => setScan((current) => ({ ...current, screen: "form", busy: false }))} className="mt-6 hidden h-[46px] rounded-[10px] px-6 md:inline-flex">Cancel</Button>
+          </div>
+        </div>
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:hidden">
+          <Button type="button" variant="outline" onClick={() => setScan((current) => ({ ...current, screen: "form", busy: false }))} className="h-[52px] w-full rounded-[10px]">Cancel</Button>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-[calc(100svh-68px)] bg-white pb-32 md:pb-8">
+      {fileInputs()}
+      <div className="mx-auto max-w-[1280px] px-[22px] pt-6 md:pt-8">
+        {header(true)}
+        <div className="grid gap-8 md:grid-cols-2 md:gap-10">
+          <section className="space-y-5">
+            {formFields()}
+          </section>
+
+          <section className="hidden space-y-3 md:block">
+            <Label className="text-sm text-[#131f35]">Photo of the {scan.kind === "attendance" ? "attendance register" : "marks sheet"}</Label>
+            {scan.photo && scan.previewUrl ? (
+              <>
+                <div className="flex h-[300px] items-center justify-center overflow-hidden rounded-[14px] bg-[#f1f3f6]">
+                  <img src={scan.previewUrl} alt="" className="h-full w-full object-contain" />
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-[#586478]">1 photo added</span>
+                  <button type="button" onClick={choosePhoto} disabled={scan.busy} className="font-medium text-[#1957d2] hover:underline disabled:opacity-50">Change photo</button>
+                </div>
+              </>
+            ) : (
+              <div
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={onDrop}
+                className="flex min-h-[300px] flex-col items-center justify-center rounded-[14px] border-2 border-dashed border-[#c4d8fd] bg-white px-5 text-center"
+              >
+                <span className="text-[#1957d2]"><CameraIcon /></span>
+                <p className="mt-4 font-semibold text-[#131f35]">Drop a photo here</p>
+                <p className="mt-1 text-sm text-[#586478]">JPG or PNG, up to 4 MB</p>
+                <Button type="button" variant="outline" onClick={choosePhoto} disabled={scan.busy} className="mt-5 h-[42px] rounded-[10px] px-5">Choose photo</Button>
+              </div>
+            )}
+            <div className="flex items-center gap-3 pt-1">
+              <Button
+                type="button"
+                disabled={!canRead}
+                onClick={startRead}
+                className="h-[46px] rounded-[10px] px-5 disabled:bg-[#e2e6ee] disabled:text-[#586478] disabled:opacity-100"
+              >
+                Read photo
+              </Button>
+              <Button type="button" variant="ghost" onClick={typeByHand} className="h-[46px] px-3 text-[#131f35]">
+                {scan.kind === "attendance" ? "Type attendance by hand" : "Type marks by hand"}
+              </Button>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:hidden">
+        <label htmlFor="scan-camera-input" className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#1957d2] text-base font-semibold text-white hover:bg-[#1448b0]">
+          <CameraIcon />
+          Take photo
+        </label>
+        <p className="mt-2 text-center text-sm text-[#586478]">
+          <button type="button" onClick={choosePhoto} className="underline underline-offset-2">Choose a photo</button>
+          <span> or </span>
+          <button type="button" onClick={typeByHand} className="underline underline-offset-2">type by hand</button>
+        </p>
+      </div>
+    </main>
+  );
+}
