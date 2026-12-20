@@ -1,7 +1,7 @@
 import "server-only";
 import { askGemini, BACKUP_MODELS, FAST_MODELS } from "./gemini";
 import { updateAbsenceAlerts } from "./message-data";
-import { checkRows, combineReadings, readingPrompt, readingSchema, todayInPakistan, type ClassStudent } from "./register";
+import { checkRows, closestPair, combineReadings, readingPrompt, readingSchema, shouldReadAgain, todayInPakistan, type ClassStudent, type Reading } from "./register";
 import { createDb } from "./supabase/server";
 import type { ScanDetails, ScanForm, ScanRow } from "./types";
 
@@ -51,7 +51,16 @@ export async function readRegister(
   );
   const readings = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   if (readings.length === 0) throw new Error("Gemini did not answer.");
-  return combineReadings(details, students, readings);
+  if (readings.length < 2 || !shouldReadAgain(details, students, readings[0], readings[1])) {
+    return combineReadings(details, students, readings);
+  }
+
+  const again = await Promise.allSettled(FAST_MODELS.map((model) => askGemini(readingSchema, contents, [model])));
+  const [byFirst, bySecond] = readings.map((reading, i): Reading[] => {
+    const second = again[i];
+    return second.status === "fulfilled" ? [reading, second.value] : [reading];
+  });
+  return combineReadings(details, students, closestPair(details, students, byFirst, bySecond));
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

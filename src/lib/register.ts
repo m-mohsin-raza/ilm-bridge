@@ -111,6 +111,33 @@ export function toScanRows(details: ScanDetails, students: ClassStudent[], readi
   return found > 0 ? rows : null;
 }
 
+/** Which rows two readings differ on, and their share of the rows that were read. */
+function compareRows(first: ScanRow[], second: ScanRow[]) {
+  const differs = first.map((row, i) => row.value !== second[i].value);
+  const read = first.filter((row, i) => row.value !== null || second[i].value !== null).length;
+  return { differs, share: differs.filter(Boolean).length / Math.max(read, 1) };
+}
+
+/** From 0 (the same) to 1. It is 1 if only one of them could read the photo. */
+function difference(details: ScanDetails, students: ClassStudent[], a: Reading, b: Reading): number {
+  const [first, second] = [a, b].map((reading) => toScanRows(details, students, reading));
+  if (!first || !second) return first === second ? 0 : 1;
+  return compareRows(first, second).share;
+}
+
+/** Sometimes a model slips one row down, and then half of the page differs. Reading again usually settles it. */
+export const shouldReadAgain = (details: ScanDetails, students: ClassStudent[], a: Reading, b: Reading) =>
+  difference(details, students, a, b) > CHECK_ALL_ABOVE;
+
+/**
+ * The two readings that agree most, always one from each model:
+ * on a blurry photo, one model can make the same wrong guess twice.
+ */
+export function closestPair(details: ScanDetails, students: ClassStudent[], byFirst: Reading[], bySecond: Reading[]): Reading[] {
+  const pairs = byFirst.flatMap((a) => bySecond.map((b) => ({ pair: [a, b], by: difference(details, students, a, b) })));
+  return pairs.reduce((best, next) => (next.by < best.by ? next : best)).pair;
+}
+
 /**
  * Two AI models read every photo separately, because one model alone can invent marks on a blurry photo and sound sure.
  * Where they differ, the value stays empty and the teacher fills it in. The more they differ, the less we trust the rest of the page.
@@ -122,9 +149,7 @@ export function combineReadings(details: ScanDetails, students: ClassStudent[], 
   if (readings.length === 1) return first.map((row) => ({ ...row, unclear: true }));
   if (!second) return null;
 
-  const differs = first.map((row, i) => row.value !== second[i].value);
-  const read = first.filter((row, i) => row.value !== null || second[i].value !== null).length;
-  const share = differs.filter(Boolean).length / Math.max(read, 1);
+  const { differs, share } = compareRows(first, second);
   if (share > UNREADABLE_ABOVE) return null;
   const checkAll = share > CHECK_ALL_ABOVE;
   return first.map((row, i) => ({

@@ -2,7 +2,7 @@
 // Needs no keys, internet or database. Run: npm run test:scan
 
 import assert from "node:assert/strict";
-import { checkRows, combineReadings, scanDetails, todayInPakistan, toScanRows, type Reading } from "../src/lib/register";
+import { checkRows, closestPair, combineReadings, shouldReadAgain, scanDetails, todayInPakistan, toScanRows, type Reading } from "../src/lib/register";
 import type { ScanDetails } from "../src/lib/types";
 
 let count = 0;
@@ -61,6 +61,15 @@ check("two readings: same is accepted, a difference is left empty for checking",
   const few = [read([1, "5"], [2, "6"]), read([1, "5"], [2, "8"])]; // differ on half of the rows read
   assert.deepEqual(compare(...few), ["5?", "null?", "null?"]);
   assert.deepEqual(compare(read([1, "5"], [2, "6"], [3, "7"]), read([1, "5"], [2, "6", false], [3, "7"])), ["5", "6?", "7"]);
+});
+check("one model slips a row: the photo is read again, and the right pair is used", () => {
+  const good = read([1, "5"], [2, "6"], [3, "7"]);
+  const slipped = read([1, "6"], [2, "7"], [3, "7"]);
+  assert.equal(shouldReadAgain(marks, students, good, good), false);
+  assert.equal(shouldReadAgain(marks, students, slipped, good), true);
+  assert.deepEqual(compare(...closestPair(marks, students, [slipped, good], [good])), ["5", "6", "7"]);
+  // The same wrong guess twice by one model is not agreement.
+  assert.equal(compare(...closestPair(marks, students, [slipped, slipped], [good])), null);
 });
 check("two readings: too many differences, or one sees no register, means unreadable", () => {
   assert.equal(compare(read([1, "5"], [2, "6"], [3, "7"]), read([1, "4"], [2, "6"], [3, "1"])), null);
