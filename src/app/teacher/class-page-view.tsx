@@ -181,6 +181,8 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
   const [showAllStudents, setShowAllStudents] = useState(false);
   const searchParams = useSearchParams();
   const saved = searchParams.get("saved");
+  const absentValue = Number(searchParams.get("absent") ?? "0");
+  const absentCount = Number.isFinite(absentValue) && absentValue >= 0 ? absentValue : 0;
   const isEmpty = classPage.lastDate === null || classPage.students.length === 0;
   const phoneStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 5);
   const tableStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 10);
@@ -188,8 +190,8 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
 
   useEffect(() => {
     if (saved === "marks") toast.success("Marks saved for 20 students");
-    if (saved === "attendance") toast.success("Attendance saved. 2 absent.");
-  }, [saved]);
+    if (saved === "attendance") toast.success(`Attendance saved. ${absentCount} absent.`);
+  }, [saved, absentCount]);
 
   return (
     <main className="min-h-[calc(100svh-68px)] bg-white pb-28 md:pb-8">

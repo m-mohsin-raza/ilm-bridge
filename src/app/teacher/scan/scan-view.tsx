@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { readPhoto } from "@/lib/actions";
+import { readPhoto, saveRecords } from "@/lib/actions";
 import { shrinkPhoto } from "@/lib/shrink-photo";
-import type { ScanDetails, ScanForm } from "@/lib/types";
+import type { Attendance, ScanDetails, ScanForm, ScanRow } from "@/lib/types";
 
 type ScanKind = "attendance" | "marks";
 type ScanScreen = "form" | "reading" | "failed" | "check";
@@ -22,7 +23,10 @@ type ScanState = {
   attendanceDate: string;
   photo: File | null;
   previewUrl: string | null;
+  rows: ScanRow[];
   busy: boolean;
+  photoViewer: boolean;
+  saveError: boolean;
 };
 
 const FORCE_READ_FAILURE = false;
@@ -62,6 +66,7 @@ function Spinner() {
 }
 
 export function ScanView({ scanForm }: { scanForm: ScanForm }) {
+  const router = useRouter();
   const [scan, setScan] = useState<ScanState>({
     screen: "form",
     kind: "marks",
@@ -72,7 +77,10 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
     attendanceDate: "2026-12-18",
     photo: null,
     previewUrl: null,
+    rows: [],
     busy: false,
+    photoViewer: false,
+    saveError: false,
   });
   const cameraInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -98,22 +106,24 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
 
   function clearPhoto() {
     if (scan.previewUrl) URL.revokeObjectURL(scan.previewUrl);
-    setScan((current) => ({ ...current, screen: "form", photo: null, previewUrl: null, busy: false }));
+    setScan((current) => ({ ...current, screen: "form", photo: null, previewUrl: null, busy: false, saveError: false }));
     if (cameraInput.current) cameraInput.current.value = "";
     if (photoInput.current) photoInput.current.value = "";
   }
 
   async function readSelectedPhoto(photo: File, previewUrl: string, readDetails: ScanDetails = details) {
-    setScan((current) => ({ ...current, screen: "reading", photo, previewUrl, busy: true }));
+    setScan((current) => ({ ...current, screen: "reading", photo, previewUrl, busy: true, saveError: false }));
     try {
       const result = await readPhoto(readDetails, photo);
-      if (!result.ok || FORCE_READ_FAILURE) {
-        setScan((current) => ({ ...current, screen: "failed", busy: false }));
+      if (FORCE_READ_FAILURE || (!result.ok && result.reason === "unreadable")) {
+        setScan((current) => ({ ...current, screen: "failed", busy: false, saveError: false }));
+      } else if (!result.ok) {
+        setScan((current) => ({ ...current, screen: "failed", busy: false, saveError: true }));
       } else {
-        setScan((current) => ({ ...current, screen: "check", busy: false }));
+        setScan((current) => ({ ...current, screen: "check", rows: result.rows, busy: false }));
       }
     } catch {
-      setScan((current) => ({ ...current, screen: "failed", busy: false }));
+      setScan((current) => ({ ...current, screen: "failed", busy: false, saveError: true }));
     }
   }
 
@@ -160,11 +170,85 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
   }
 
   function typeByHand() {
-    setScan((current) => ({ ...current, screen: "check", busy: false }));
+    setScan((current) => ({
+      ...current,
+      screen: "check",
+      rows: scanForm.emptyRows.map((row) => ({ ...row, value: null, unclear: false })),
+      busy: false,
+      saveError: false,
+    }));
   }
 
   function retakePhoto() {
     clearPhoto();
+    setScan((current) => ({ ...current, rows: [], photoViewer: false }));
+  }
+
+  function updateMark(studentId: string, raw: string) {
+    setScan((current) => ({
+      ...current,
+      rows: current.rows.map((row) => row.studentId === studentId
+        ? { ...row, value: raw === "" ? null : Number(raw) }
+        : row),
+    }));
+  }
+
+  function updateAttendance(studentId: string, value: Attendance) {
+    setScan((current) => ({
+      ...current,
+      rows: current.rows.map((row) => row.studentId === studentId ? { ...row, value } : row),
+    }));
+  }
+
+  const unclearCount = scan.rows.filter((row) => row.unclear).length;
+  const invalidMarks = scan.kind === "marks" && scan.rows.some((row) => typeof row.value === "number" && row.value > Number(scan.total));
+  const canSave = !scan.busy && !invalidMarks && scan.rows.length > 0 && (
+    scan.kind === "marks" || scan.rows.every((row) => row.value === "present" || row.value === "absent" || row.value === "leave")
+  );
+
+  async function saveCheck() {
+    if (!canSave) return;
+    setScan((current) => ({ ...current, busy: true, saveError: false }));
+    try {
+      await saveRecords(details, scan.rows);
+      const absentCount = scan.rows.filter((row) => row.value === "absent").length;
+      router.push(scan.kind === "marks" ? "/teacher?saved=marks" : `/teacher?saved=attendance&absent=${absentCount}`);
+    } catch {
+      setScan((current) => ({ ...current, busy: false, saveError: true }));
+    }
+  }
+
+  function photoBox(className: string) {
+    return (
+      <div className={`flex items-center justify-center overflow-hidden rounded-[14px] bg-[#f1f3f6] ${className}`}>
+        {scan.previewUrl
+          ? <img src={scan.previewUrl} alt="" className="h-full w-full object-contain" />
+          : <span className="text-sm text-[#586478]">No photo</span>}
+      </div>
+    );
+  }
+
+  function attendanceButtons(row: ScanRow, compact = false) {
+    const options: { label: string; value: Attendance; selected: string }[] = [
+      { label: "P", value: "present", selected: "border-[#1957d2] bg-[#1957d2] text-white" },
+      { label: "A", value: "absent", selected: "border-[#9f1d28] bg-[#9f1d28] text-white" },
+      { label: "L", value: "leave", selected: "border-[#c97808] bg-[#c97808] text-white" },
+    ];
+    return (
+      <div className="flex items-center gap-1.5">
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-label={`${row.name}: ${option.label}`}
+            aria-pressed={row.value === option.value}
+            onClick={() => updateAttendance(row.studentId, option.value)}
+            className={`size-9 rounded-[7px] border text-sm font-semibold ${row.value === option.value ? option.selected : "border-[#cdd3df] bg-white text-[#586478]"}`}
+          >{option.label}</button>
+        ))}
+        {row.unclear ? <span className={`ml-1 whitespace-nowrap rounded-full bg-[#fff1d6] px-2 py-1 text-xs font-medium text-[#9a5700] ${compact ? "hidden" : ""}`}>Please check</span> : null}
+      </div>
+    );
   }
 
   function formFields() {
@@ -331,15 +415,140 @@ export function ScanView({ scanForm }: { scanForm: ScanForm }) {
   }
 
   if (scan.screen === "check") {
-    return <main className="mx-auto min-h-[60vh] max-w-[1280px] px-[22px] py-12"><p className="text-base text-[#131f35]">Check screen comes in the next task</p></main>;
+    const isAttendance = scan.kind === "attendance";
+    const sortedPhoneRows = [...scan.rows].sort((a, b) => Number(b.unclear) - Number(a.unclear) || a.rollNo - b.rollNo);
+    const titleLine = isAttendance
+      ? `Attendance, ${formatDate(scan.attendanceDate)}. ${scan.rows.length - unclearCount} rows read clearly, ${unclearCount} ${unclearCount === 1 ? "needs" : "need"} your check.`
+      : `${scan.subject}, ${scan.topic}. ${scan.rows.length - unclearCount} marks read clearly, ${unclearCount} ${unclearCount === 1 ? "needs" : "need"} your check.`;
+    const phoneLine = isAttendance
+        ? formatDate(scan.attendanceDate)
+      : `${scan.subject}, ${scan.topic}, out of ${scan.total}`;
+    const saveLabel = isAttendance ? "Save attendance" : "Save marks";
+
+    return (
+      <main className="mx-auto min-h-[calc(100svh-68px)] max-w-[1280px] bg-white px-[22px] pb-28 pt-5 md:pb-8 md:pt-8">
+        {scan.saveError ? <div role="alert" className="mb-5 rounded-[12px] border border-[#e2e6ee] bg-white p-4 text-base font-semibold text-[#131f35]">Something went wrong</div> : null}
+        <div className="hidden items-start justify-between gap-6 md:flex">
+          <div>
+            <h1 className="text-[32px] font-bold leading-tight text-[#131f35]">Check what AI read</h1>
+            <p className="mt-2 text-sm text-[#586478]">{titleLine}</p>
+          </div>
+          <div className="flex shrink-0 gap-3">
+            <Button type="button" variant="outline" onClick={retakePhoto} className="h-[46px] rounded-[10px] px-5">Retake photo</Button>
+            <Button type="button" onClick={saveCheck} disabled={!canSave} className="h-[46px] rounded-[10px] px-5 disabled:bg-[#e2e6ee] disabled:text-[#586478] disabled:opacity-100">{saveLabel}</Button>
+          </div>
+        </div>
+
+        <header className="mb-3 flex items-center gap-3 md:hidden">
+          <button type="button" aria-label="Back to scan form" onClick={() => setScan((current) => ({ ...current, screen: "form" }))} className="text-[#1957d2]"><BackArrow /></button>
+          <h1 className="min-w-0 flex-1 text-xl font-bold text-[#131f35]">{isAttendance ? "Check attendance" : "Check marks"}</h1>
+          <span className="whitespace-nowrap rounded-full bg-[#fff1d6] px-2.5 py-1 text-xs font-semibold text-[#9a5700]">{unclearCount} to check</span>
+        </header>
+        <p className="mb-5 text-sm text-[#586478] md:hidden">{phoneLine}</p>
+
+        <div className="grid gap-7 md:mt-8 md:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.2fr)] md:gap-8">
+          <section className="hidden md:block">
+            <h2 className="mb-3 text-base font-semibold text-[#131f35]">Your photo</h2>
+            {photoBox("h-[min(70vh,620px)] min-h-[360px]")}
+          </section>
+
+          <section className="min-w-0">
+            <h2 className="mb-3 hidden text-base font-semibold text-[#131f35] md:block">{isAttendance ? "Attendance table" : "Marks table"}</h2>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[#e2e6ee] text-xs font-medium text-[#586478]">
+                    <th className="w-[68px] px-3 py-3">Roll</th>
+                    <th className="px-3 py-3">Student</th>
+                    <th className="px-3 py-3">{isAttendance ? "Present, absent or leave" : `Marks out of ${scan.total}`}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {scan.rows.map((row) => {
+                    const invalid = typeof row.value === "number" && row.value > Number(scan.total);
+                    return (
+                      <tr key={row.studentId} className="border-b border-[#edf0f5]">
+                        <td className="px-3 py-3 text-sm text-[#7b8493]">{row.rollNo}</td>
+                        <td className="px-3 py-3 text-sm font-medium text-[#131f35]">{row.name}</td>
+                        <td className="px-3 py-2">
+                          {isAttendance ? attendanceButtons(row) : (
+                            <div className="flex items-center gap-2">
+                              <Input
+                                aria-label={`${row.name} marks`}
+                                type="number"
+                                min="0"
+                                max={scan.total}
+                                step="1"
+                                value={row.value === null ? "" : String(row.value)}
+                                onChange={(event) => updateMark(row.studentId, event.target.value)}
+                                className={`h-9 w-[76px] rounded-[8px] bg-white px-2 text-center ${invalid ? "border-[#c62d3b] ring-1 ring-[#c62d3b]" : row.unclear ? "border-[#d58a17] ring-1 ring-[#d58a17]" : "border-[#cdd3df]"}`}
+                              />
+                              {row.unclear ? <span className="whitespace-nowrap rounded-full bg-[#fff1d6] px-2 py-1 text-xs font-medium text-[#9a5700]">Please check</span> : null}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="space-y-0 md:hidden">
+              {sortedPhoneRows.map((row) => {
+                const invalid = typeof row.value === "number" && row.value > Number(scan.total);
+                return (
+                  <div key={row.studentId} className="flex min-h-[68px] items-center justify-between gap-3 border-b border-[#e2e6ee] py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#131f35]">{row.name}</p>
+                      {row.unclear
+                        ? <p className="mt-1 text-xs font-medium text-[#9a5700]">Please check</p>
+                        : <p className="mt-1 text-xs text-[#7b8493]">Roll {row.rollNo}</p>}
+                    </div>
+                    {isAttendance ? attendanceButtons(row, true) : (
+                      <Input
+                        aria-label={`${row.name} marks`}
+                        type="number"
+                        min="0"
+                        max={scan.total}
+                        step="1"
+                        value={row.value === null ? "" : String(row.value)}
+                        onChange={(event) => updateMark(row.studentId, event.target.value)}
+                        className={`h-10 w-[70px] shrink-0 rounded-[8px] bg-white px-2 text-center ${invalid ? "border-[#c62d3b] ring-1 ring-[#c62d3b]" : row.unclear ? "border-[#d58a17] ring-1 ring-[#d58a17]" : "border-[#cdd3df]"}`}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+
+        <div className="fixed inset-x-0 bottom-0 z-20 flex gap-3 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:hidden">
+          <Button type="button" variant="outline" onClick={() => setScan((current) => ({ ...current, photoViewer: true }))} className="h-[50px] flex-1 rounded-[10px]">See photo</Button>
+          <Button type="button" onClick={saveCheck} disabled={!canSave} className="h-[50px] flex-1 rounded-[10px] disabled:bg-[#e2e6ee] disabled:text-[#586478] disabled:opacity-100">{saveLabel}</Button>
+        </div>
+
+        {scan.photoViewer ? (
+          <div className="fixed inset-0 z-50 flex flex-col bg-white p-4" role="dialog" aria-modal="true" aria-label="Your photo">
+            <div className="mb-3 flex justify-end">
+              <Button type="button" variant="outline" aria-label="Close photo" onClick={() => setScan((current) => ({ ...current, photoViewer: false }))} className="h-10 w-10 rounded-[10px] p-0">
+                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+              </Button>
+            </div>
+            {photoBox("min-h-0 flex-1")}
+          </div>
+        ) : null}
+      </main>
+    );
   }
 
   if (scan.screen === "failed") {
     return (
       <main className="mx-auto flex min-h-[60vh] max-w-[1280px] items-center justify-center px-[22px] py-12">
         <section className="w-full max-w-[520px] rounded-[16px] border border-[#e2e6ee] bg-white p-7 text-center">
-          <h1 className="text-xl font-semibold text-[#131f35]">We could not read this photo</h1>
-          <p className="mt-2 text-sm text-[#586478]">Take it again in good light, with the whole page showing.</p>
+          <h1 className="text-xl font-semibold text-[#131f35]">{scan.saveError ? "Something went wrong" : "We could not read this photo"}</h1>
+          {!scan.saveError ? <p className="mt-2 text-sm text-[#586478]">Take it again in good light, with the whole page showing.</p> : null}
           <div className="mt-6 flex flex-col gap-3 md:flex-row md:justify-center">
             <Button type="button" onClick={retakePhoto} className="h-[46px] rounded-[10px] px-5">Retake photo</Button>
             <Button type="button" variant="outline" onClick={typeByHand} className="h-[46px] rounded-[10px] px-5">Type by hand</Button>
