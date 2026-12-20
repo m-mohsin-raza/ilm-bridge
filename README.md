@@ -39,12 +39,12 @@ To check the code: `npm run test:numbers`, `npm run test:scan`, `npm run test:me
 ## Team
 | Member | Role |
 |---|---|
-| Muhammad Mohsin Raza | Team lead, AI and architecture |
-| Salman | Frontend / UI |
-| Eram Batool | Database |
-| Mudasir Ahmed | Backend and deployment |
-| Maria Bibi | PRD and slides |
-| Aqsa | Sample data, testing, video |
+| Muhammad Mohsin Raza | Team lead and main developer: system design, AI, database, backend, testing and deployment |
+| Salman | Frontend developer: teacher and parent screens |
+| Eram Batool | Sample data |
+| Mudasir Ahmed | Backend support |
+| Maria Bibi | Documentation: first PRD and slides |
+| Aqsa | Testing and video |
 
 ## Privacy
 We use made-up sample data only. No real student names or marks are stored in this repo.
