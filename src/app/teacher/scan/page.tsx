@@ -1,8 +1,10 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { getScanForm } from "@/lib/data";
 import { ScanView } from "@/app/teacher/scan/scan-view";
 
 async function ScanFormData() {
+  await connection();
   const scanForm = await getScanForm();
   return <ScanView scanForm={scanForm} />;
 }
