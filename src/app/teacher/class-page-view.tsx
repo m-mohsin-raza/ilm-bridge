@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { WriteMessagesAction, WritingMessagesCard } from "@/components/write-messages-action";
 import { StatusTag } from "@/components/status-tag";
 import { logout } from "@/lib/auth-actions";
 import type { ClassPage } from "@/lib/types";
@@ -137,8 +138,10 @@ function WeakestTopics({ classPage }: { classPage: ClassPage }) {
   );
 }
 
-function MessagesPanel({ classPage, phone = false }: { classPage: ClassPage; phone?: boolean }) {
-  if (SHOW_MESSAGES_TO_REVIEW) {
+function MessagesPanel({ classPage, phone = false, forceWriting = false, forceNoReview = false }: { classPage: ClassPage; phone?: boolean; forceWriting?: boolean; forceNoReview?: boolean }) {
+  const router = useRouter();
+  if (forceWriting) return <WritingMessagesCard total={classPage.toWrite.length} />;
+  if (SHOW_MESSAGES_TO_REVIEW && !forceNoReview) {
     return (
       <Link href="/teacher/messages" className="block rounded-[14px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
         <p className="font-semibold">{classPage.messagesToReview} messages to review</p>
@@ -154,7 +157,12 @@ function MessagesPanel({ classPage, phone = false }: { classPage: ClassPage; pho
     <section className="rounded-[14px] bg-[#e6efff] p-5 text-[#131f35]">
       <p className="font-semibold">{classPage.toWrite.length} students need help</p>
       <p className="mt-1 text-sm text-[#586478]">AI can write a message for each parent. You check them before sending.</p>
-      <Button type="button" className="mt-4 h-[46px] rounded-[10px] px-4">Write {classPage.toWrite.length} messages</Button>
+      <WriteMessagesAction
+        studentIds={classPage.toWrite}
+        label={`Write ${classPage.toWrite.length} messages`}
+        onComplete={() => router.push("/teacher/messages")}
+        className="mt-4 h-[46px] rounded-[10px] px-4"
+      />
     </section>
   );
 }
@@ -181,9 +189,12 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
   const [showAllStudents, setShowAllStudents] = useState(false);
   const searchParams = useSearchParams();
   const saved = searchParams.get("saved");
+  const testState = searchParams.get("state");
   const absentValue = Number(searchParams.get("absent") ?? "0");
   const absentCount = Number.isFinite(absentValue) && absentValue >= 0 ? absentValue : 0;
-  const isEmpty = classPage.lastDate === null || classPage.students.length === 0;
+  const isEmpty = testState === "empty" || classPage.lastDate === null || classPage.students.length === 0;
+  const forceWriting = testState === "writing";
+  const forceNoReview = testState === "messages-empty";
   const phoneStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 5);
   const tableStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 10);
   const dayLabel = schoolDateLabel(classPage.lastDate);
@@ -221,7 +232,7 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
         ) : (
           <>
             <section className="mb-5 md:hidden">
-              <MessagesPanel classPage={classPage} phone />
+              <MessagesPanel classPage={classPage} phone forceWriting={forceWriting} forceNoReview={forceNoReview} />
             </section>
 
             <div className="hidden gap-6 md:grid md:grid-cols-[minmax(0,1fr)_320px]">
@@ -236,7 +247,7 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
               </section>
               <aside className="space-y-5">
                 <WeakestTopics classPage={classPage} />
-                <MessagesPanel classPage={classPage} />
+                <MessagesPanel classPage={classPage} forceWriting={forceWriting} forceNoReview={forceNoReview} />
               </aside>
             </div>
 

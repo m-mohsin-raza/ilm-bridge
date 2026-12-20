@@ -1,24 +1,25 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { AttendanceCalendar } from "@/components/attendance-calendar";
+import { ErrorTestSwitch } from "@/components/error-card";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
 import { getParentPage } from "@/lib/data";
 import type { ParentPage } from "@/lib/types";
 
 type ParentSection = "home" | "marks" | "attendance";
 
-export function ParentRoute({ params, section }: { params: Promise<{ token: string }>; section: ParentSection }) {
+export function ParentRoute({ params, searchParams, section }: { params: Promise<{ token: string }>; searchParams: Promise<{ state?: string | string[] }>; section: ParentSection }) {
   return (
     <Suspense fallback={<div aria-hidden="true" className="min-h-screen bg-[#f7f9fd]" />}>
-      <ParentData params={params} section={section} />
+      <ErrorTestSwitch><ParentData params={params} searchParams={searchParams} section={section} /></ErrorTestSwitch>
     </Suspense>
   );
 }
 
-async function ParentData({ params, section }: { params: Promise<{ token: string }>; section: ParentSection }) {
-  const { token } = await params;
+async function ParentData({ params, searchParams, section }: { params: Promise<{ token: string }>; searchParams: Promise<{ state?: string | string[] }>; section: ParentSection }) {
+  const [{ token }, query] = await Promise.all([params, searchParams]);
   const data = await getParentPage(token);
-  return <ParentView token={token} data={data} section={section} />;
+  return <ParentView token={token} data={query.state === "no-message" && data ? { ...data, message: null } : data} section={section} />;
 }
 
 function ParentView({ token, data, section }: { token: string; data: ParentPage | null; section: ParentSection }) {

@@ -1,7 +1,9 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ErrorTestSwitch } from "@/components/error-card";
 import { logout } from "@/lib/auth-actions";
 
 const tabs = [
@@ -11,10 +13,18 @@ const tabs = [
 ];
 
 export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
+  return (
+    <div className="min-h-svh bg-white">
+      <Suspense fallback={null}><TeacherHeader /></Suspense>
+      <ErrorTestSwitch>{children}</ErrorTestSwitch>
+    </div>
+  );
+}
+
+function TeacherHeader() {
   const pathname = usePathname();
 
   return (
-    <div className="min-h-svh bg-white">
       <header className="hidden border-b border-[#e2e6ee] bg-white md:block">
         <div className="mx-auto flex min-h-[68px] max-w-[1280px] items-center justify-between gap-5 px-[22px]">
           <div className="flex min-w-0 items-center gap-8">
@@ -47,7 +57,5 @@ export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
           </div>
         </div>
       </header>
-      {children}
-    </div>
   );
 }

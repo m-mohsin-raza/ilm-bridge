@@ -1,13 +1,14 @@
 import { Suspense } from "react";
-import { getMessages } from "@/lib/data";
+import { getClassPage, getMessages } from "@/lib/data";
 import { MessagesView } from "@/app/teacher/messages/messages-view";
 
 async function MessageData() {
-  const [messages, absences] = await Promise.all([
+  const [messages, absences, classPage] = await Promise.all([
     getMessages(),
     getMessages({ kind: "absence" }),
+    getClassPage(),
   ]);
-  return <MessagesView initialMessages={messages} initialAbsentCount={absences.length} />;
+  return <MessagesView initialMessages={messages} initialAbsentCount={absences.length} studentIdsToWrite={classPage.toWrite} />;
 }
 
 export default function MessagesPage() {

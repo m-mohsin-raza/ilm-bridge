@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { approveMessage, changeLanguage, markOpened, saveMessageEdit, skipMessage, writeMessages } from "@/lib/actions";
+import { ErrorCard } from "@/components/error-card";
+import { WriteMessagesAction, WritingMessagesCard } from "@/components/write-messages-action";
+import { approveMessage, changeLanguage, markOpened, saveMessageEdit, skipMessage } from "@/lib/actions";
 import type { Lang, Message } from "@/lib/types";
 
 type MessageKind = "absence" | "progress";
@@ -26,6 +29,7 @@ type MessageState = {
 };
 
 const FORCE_WRITING_STATE = false;
+const FORCE_EMPTY_MESSAGES_STATE = false;
 const LANGUAGE_CONFIRMATION = "[Change language and replace your edited message?]";
 
 const englishCopy: Record<string, { greeting: string; summary: string; tip: string | null; signOff: string }> = {
@@ -65,11 +69,13 @@ function PlaneIcon() {
   return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-4"><path d="m3 9 13-6-4.5 14-2.7-5.8L3 9Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><path d="M8.8 11.2 16 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
 }
 
-function Spinner() {
-  return <span aria-hidden="true" className="size-5 animate-spin rounded-full border-2 border-[#c4d8fd] border-t-[#1957d2]" />;
-}
-
-export function MessagesView({ initialMessages, initialAbsentCount }: { initialMessages: Message[]; initialAbsentCount: number }) {
+export function MessagesView({ initialMessages, initialAbsentCount, studentIdsToWrite }: { initialMessages: Message[]; initialAbsentCount: number; studentIdsToWrite: string[] }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const queryState = searchParams.get("state");
+  const forceWriting = FORCE_WRITING_STATE || queryState === "writing";
+  const forceEmpty = FORCE_EMPTY_MESSAGES_STATE || queryState === "empty";
+  const lastAction = useRef<(() => Promise<void>) | null>(null);
   const initialProgress = initialMessages.find((message) => message.kind === "progress");
   const [page, setPage] = useState<MessageState>({
     screen: FORCE_WRITING_STATE ? "writing" : "list",
@@ -93,18 +99,22 @@ export function MessagesView({ initialMessages, initialAbsentCount }: { initialM
     }
   }, [initialAbsentCount, initialMessages]);
 
-  useEffect(() => {
-    if (FORCE_WRITING_STATE) {
-      void writeMessages(initialMessages.filter((message) => message.kind === "progress").map((message) => message.studentId));
-    }
-  }, [initialMessages]);
-
-  const selected = page.messages.find((message) => message.id === page.selectedId) ?? null;
-  const filtered = page.messages.filter((message) => message.kind === page.kind);
-  const progressDraftCount = page.messages.filter((message) => message.kind === "progress" && message.status === "draft").length;
-  const absenceDraftCount = page.messages.filter((message) => message.kind === "absence" && message.status === "draft").length;
+  const selected = forceEmpty ? null : page.messages.find((message) => message.id === page.selectedId) ?? null;
+  const filtered = forceEmpty ? [] : page.messages.filter((message) => message.kind === page.kind);
+  const progressDraftCount = forceEmpty ? 0 : page.messages.filter((message) => message.kind === "progress" && message.status === "draft").length;
+  const absenceDraftCount = forceEmpty ? 0 : page.messages.filter((message) => message.kind === "absence" && message.status === "draft").length;
   const desktopScreen = page.screen === "list" ? (selected?.status === "approved" ? "approved" : "review") : page.screen;
   const isUrdu = page.language === "ur";
+
+  function retryLastAction() {
+    if (lastAction.current) void lastAction.current();
+    else router.refresh();
+  }
+
+  function finishWriting() {
+    router.replace("/teacher/messages");
+    router.refresh();
+  }
 
   function chooseKind(kind: MessageKind) {
     const next = page.messages.find((message) => message.kind === kind) ?? null;
@@ -126,6 +136,7 @@ export function MessagesView({ initialMessages, initialAbsentCount }: { initialM
 
   async function saveEdit() {
     if (!selected || page.busy) return;
+    lastAction.current = () => saveEdit();
     setPage((current) => ({ ...current, busy: true, error: false }));
     try {
       await saveMessageEdit(selected.id, page.editSummary, selected.kind === "absence" ? null : page.editTip);
@@ -148,6 +159,7 @@ export function MessagesView({ initialMessages, initialAbsentCount }: { initialM
     if (!selected || selected.language === language || page.busy) return;
     const hasEdited = page.editedIds.includes(selected.id) || (page.screen === "edit" && (page.editSummary !== selected.summary || page.editTip !== (selected.tip ?? "")));
     if (hasEdited && !window.confirm(LANGUAGE_CONFIRMATION)) return;
+    lastAction.current = () => changeMessageLanguage(language);
     setPage((current) => ({ ...current, busy: true, error: false }));
     try {
       await changeLanguage(selected.id, language);
@@ -177,6 +189,7 @@ export function MessagesView({ initialMessages, initialAbsentCount }: { initialM
 
   async function approveSelected() {
     if (!selected || page.busy) return;
+    lastAction.current = () => approveSelected();
     setPage((current) => ({ ...current, busy: true, error: false }));
     try {
       const result = await approveMessage(selected.id);
@@ -194,6 +207,7 @@ export function MessagesView({ initialMessages, initialAbsentCount }: { initialM
 
   async function skipSelected() {
     if (!selected || page.busy) return;
+    lastAction.current = () => skipSelected();
     setPage((current) => ({ ...current, busy: true, error: false }));
     try {
       const currentIndex = filtered.findIndex((message) => message.id === selected.id);
@@ -213,6 +227,7 @@ export function MessagesView({ initialMessages, initialAbsentCount }: { initialM
 
   async function openWhatsApp() {
     if (!selected) return;
+    lastAction.current = () => openWhatsApp();
     setPage((current) => ({ ...current, openedIds: current.openedIds.includes(selected.id) ? current.openedIds : [...current.openedIds, selected.id] }));
     try {
       await markOpened(selected.id);
@@ -321,7 +336,7 @@ export function MessagesView({ initialMessages, initialAbsentCount }: { initialM
   }
 
   function errorLine() {
-    return page.error ? <p role="alert" className="mb-3 text-sm font-medium text-[#b42332]">Something went wrong</p> : null;
+    return page.error ? <div className="mb-5"><ErrorCard onRetry={retryLastAction} retrying={page.busy} /></div> : null;
   }
 
   function renderReviewScreen(screen: "review" | "edit" | "approved", phone = false) {
@@ -453,8 +468,29 @@ export function MessagesView({ initialMessages, initialAbsentCount }: { initialM
     );
   }
 
-  if (page.screen === "writing") {
-    return <main className="mx-auto flex min-h-[60vh] max-w-[1280px] items-center justify-center px-[22px] py-12"><section className="w-full max-w-[480px] rounded-[14px] border border-[#e2e6ee] bg-white p-8 text-center"><span className="mx-auto flex w-fit"><Spinner /></span><h1 className="mt-4 text-xl font-bold text-[#131f35]">Writing messages</h1><p className="mt-2 text-sm text-[#768092]">You can start checking the first ones.</p></section></main>;
+  if (forceWriting || page.screen === "writing") {
+    return <main className="mx-auto flex min-h-[60vh] max-w-[1280px] items-center justify-center px-[22px] py-12"><WritingMessagesCard total={studentIdsToWrite.length} /></main>;
+  }
+
+  if (forceEmpty || page.messages.length === 0) {
+    return (
+      <main className="min-h-[calc(100svh-68px)] bg-white px-5 py-5 md:px-8 md:py-8">
+        <div className="mx-auto max-w-[1280px]">
+          <div className="mb-5 flex items-center gap-3 md:hidden"><Link href="/teacher" aria-label="Back to Class" className="text-[#1957d2]">{"<"}</Link><h1 className="text-[25px] font-bold text-[#131f35]">Messages</h1></div>
+          <h1 className="mb-5 hidden text-[26px] font-bold text-[#131f35] md:block">Messages</h1>
+          <section className="mx-auto w-full max-w-[520px] rounded-[16px] border border-[#e2e6ee] bg-white p-6 text-center shadow-sm sm:p-8">
+            <h2 className="text-xl font-semibold text-[#131f35]">{studentIdsToWrite.length} students need help</h2>
+            <p className="mt-2 text-sm text-[#586478]">AI can write a message for each parent. You check them before sending.</p>
+            <WriteMessagesAction
+              studentIds={studentIdsToWrite}
+              label={`Write ${studentIdsToWrite.length} messages`}
+              onComplete={finishWriting}
+              className="mt-6 h-[46px] w-full rounded-[10px] px-5 sm:w-auto"
+            />
+          </section>
+        </div>
+      </main>
+    );
   }
 
   return (

@@ -1,5 +1,5 @@
 import { ParentRoute } from "@/app/p/[token]/parent-view";
 
-export default function ParentPage({ params }: { params: Promise<{ token: string }> }) {
-  return <ParentRoute params={params} section="home" />;
+export default function ParentPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ state?: string | string[] }> }) {
+  return <ParentRoute params={params} searchParams={searchParams} section="home" />;
 }

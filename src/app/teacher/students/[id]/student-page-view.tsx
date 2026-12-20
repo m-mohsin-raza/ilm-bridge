@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { ErrorCard } from "@/components/error-card";
 import { AttendanceCalendar } from "@/components/attendance-calendar";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
 import type { StudentPage } from "@/lib/types";
@@ -14,16 +15,6 @@ function BackArrow() {
     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5">
       <path d="m12.5 4.5-6 5.5 6 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
-  );
-}
-
-function ErrorCard({ onRetry, retrying = false }: { onRetry: () => void; retrying?: boolean }) {
-  return (
-    <section className="mx-auto max-w-[520px] rounded-[16px] border border-[#e2e6ee] bg-white p-8 text-center shadow-sm">
-      <h1 className="text-xl font-semibold text-[#131f35]">Something went wrong</h1>
-      <p className="mt-2 text-sm text-[#586478]">Your work on this page is still here. Check your internet and try again.</p>
-      <Button type="button" onClick={onRetry} disabled={retrying} className="mt-6 h-[46px] rounded-[10px] px-5">Try again</Button>
-    </section>
   );
 }
 
