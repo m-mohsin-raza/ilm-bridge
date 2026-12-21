@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/spinner";
 import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
-import { VoicePlayer } from "@/components/voice-player";
+import { VoicePlayer } from "@/components/ui/voice-player";
 import { WriteMessagesPanel } from "@/components/write-messages-panel";
 import { approveMessage, changeLanguage, makeVoice, markOpened, saveMessageEdit, skipMessage } from "@/lib/actions";
 import { shortName } from "@/lib/calculate";
@@ -216,27 +216,15 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
   }
 
   function renderVoice(message: Message) {
-    if (task === "language") return null;
-    if (!isApproved(message)) return <p className="mt-4 text-sm text-[#586478]">After you approve, you can make a voice note.</p>;
+    if (task === "language" || !isApproved(message) || message.language !== "ur" || !message.voiceUrl) return null;
     return (
-      <div className="mt-6">
-        <h3 className="mb-3 text-[17px] font-semibold text-[#131f35]">{message.language === "ur" ? "Urdu" : "English"} voice note</h3>
-        {message.voiceUrl ? (
-          <>
-            <VoicePlayer key={message.voiceUrl} src={message.voiceUrl} language="en" />
-            <p className="mt-3 text-sm text-[#586478]">The parent can play this on their page.</p>
-          </>
-        ) : task === "voice" ? (
-          <p role="status" className="flex items-center gap-3 text-[15px] text-[#586478]"><Spinner />Making the voice note</p>
-        ) : (
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void run("voice", async () => replace(await makeVoice(message.id)))} className="h-[46px] rounded-[10px] px-5">
-            Make voice note
-          </Button>
-        )}
+      <div className="mt-4">
+        <h3 className="mb-2 text-sm font-semibold text-[#131f35]">Urdu voice note</h3>
+        <VoicePlayer key={message.voiceUrl} voiceUrl={message.voiceUrl} />
+        <p className="mt-2 text-sm text-[#586478]">The parent can play this on their page.</p>
       </div>
     );
   }
-
   const bar = "fixed inset-x-0 bottom-0 z-20 flex flex-row-reverse flex-wrap items-center gap-3 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:static md:mt-6 md:flex-row md:border-0 md:p-0";
   const barButton = "h-[52px] flex-1 whitespace-nowrap rounded-[10px] px-3 text-[15px] md:px-5 md:h-[46px] md:flex-none";
 

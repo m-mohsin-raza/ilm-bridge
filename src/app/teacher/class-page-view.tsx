@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ClassPicker } from "@/app/teacher/class-picker";
 import { Button } from "@/components/ui/button";
+import { WritingMessagesCard } from "@/components/write-messages-action";
 import { StatusTag } from "@/components/status-tag";
 import { WriteMessagesPanel } from "@/components/write-messages-panel";
 import { logout } from "@/lib/auth-actions";
 import type { ClassPage } from "@/lib/types";
+
+const SHOW_MESSAGES_TO_REVIEW = true;
 
 function CameraMark() {
   return (
@@ -146,33 +149,28 @@ function WeakestTopics({ classPage }: { classPage: ClassPage }) {
   );
 }
 
-function MessagesPanel({ classPage, phone = false }: { classPage: ClassPage; phone?: boolean }) {
+function MessagesPanel({ classPage, phone = false, forceWriting = false, forceNoReview = false }: { classPage: ClassPage; phone?: boolean; forceWriting?: boolean; forceNoReview?: boolean }) {
   const router = useRouter();
-  const { messagesToReview, absentToReview, toWrite } = classPage;
+  if (forceWriting) return <WritingMessagesCard total={classPage.toWrite.length} />;
+  if (SHOW_MESSAGES_TO_REVIEW && !forceNoReview && classPage.messagesToReview > 0) {
+    return (
+      <Link href="/teacher/messages" className="block rounded-[14px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
+        <p className="font-semibold">{classPage.messagesToReview} messages to review</p>
+        <p className="mt-1 text-sm text-[#586478]">
+          {classPage.absentToReview} absent, {classPage.messagesToReview - classPage.absentToReview} progress{phone ? "" : ". Nothing is sent until you approve."}
+        </p>
+        {!phone ? <span className="mt-3 inline-block text-sm font-medium text-[#1957d2]">Review messages</span> : null}
+      </Link>
+    );
+  }
+  if (classPage.toWrite.length > 0) {
+    return <WriteMessagesPanel studentIds={classPage.toWrite} onWritten={(messages) => router.push(messages[0] ? `/teacher/messages?message=${messages[0].id}` : "/teacher/messages")} />;
+  }
   return (
-    <div className="space-y-4">
-      {messagesToReview > 0 ? (
-        <Link href="/teacher/messages" className="block rounded-[16px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
-          <p className="font-semibold">{messagesToReview} {messagesToReview === 1 ? "message" : "messages"} to review</p>
-          <p className="mt-1 text-sm text-[#586478]">
-            {absentToReview} absent, {messagesToReview - absentToReview} progress{phone ? "" : ". Nothing is sent until you approve."}
-          </p>
-          {!phone ? <span className="mt-3 inline-block text-sm font-medium text-[#1448b0]">Review messages</span> : null}
-        </Link>
-      ) : null}
-      {toWrite.length > 0 ? (
-        <WriteMessagesPanel
-          studentIds={toWrite}
-          onWritten={(messages) => router.push(messages[0] ? `/teacher/messages?message=${messages[0].id}` : "/teacher/messages")}
-        />
-      ) : null}
-      {messagesToReview === 0 && toWrite.length === 0 ? (
-        <Link href="/teacher/messages" className="block rounded-[16px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
-          <p className="font-semibold">No messages to review</p>
-          <span className="mt-2 inline-block text-sm font-medium text-[#1448b0]">See messages</span>
-        </Link>
-      ) : null}
-    </div>
+    <Link href="/teacher/messages" className="block rounded-[14px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
+      <p className="font-semibold">No messages to review</p>
+      <span className="mt-2 inline-block text-sm font-medium text-[#1957d2]">See messages</span>
+    </Link>
   );
 }
 
@@ -198,10 +196,14 @@ type Props = { classPage: ClassPage; classId: string; classes: { id: string; nam
 
 export function ClassPageView({ classPage, classId, classes }: Props) {
   const [showAllStudents, setShowAllStudents] = useState(false);
-  const isEmpty = classPage.students.length === 0;
-  const needAttention = classPage.students.filter((student) => student.status !== "on_track");
-  const phoneStudents = showAllStudents ? classPage.students : needAttention;
-  const showAllLabel = showAllStudents ? "Show fewer students" : classPage.students.length === 1 ? "Show the class list" : `Show all ${classPage.students.length} students`;
+  const searchParams = useSearchParams();
+  const testState = searchParams.get("state");
+  const noStudents = classPage.students.length === 0;
+  const isEmpty = testState === "empty" || classPage.lastDate === null || noStudents;
+  const forceWriting = testState === "writing";
+  const forceNoReview = testState === "messages-empty";
+  const phoneStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 5);
+  const showAllLabel = "Show all 20 students";
   const tableStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 10);
   const dayLabel = schoolDateLabel(classPage.lastDate);
   // A student who was added after that day is not counted as missing.
@@ -228,15 +230,23 @@ export function ClassPageView({ classPage, classId, classes }: Props) {
         {!isEmpty && dayLabel ? <p className="-mt-2 pb-4 text-sm text-[#586478] md:hidden">{classPage.presentCount} of {markedCount} present on {dayLabel.short}</p> : null}
 
         {isEmpty ? (
-          <section className="rounded-[16px] border border-[#e2e6ee] bg-white px-6 py-12 text-center md:py-16">
-            <h2 className="text-xl font-semibold text-[#131f35]">No students in {classPage.className} yet</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">Add the students first. Then you can scan attendance and quizzes.</p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3"><AddStudentLink /><ScanLink /></div>
-          </section>
+          noStudents ? (
+            <section className="rounded-[16px] border border-[#e2e6ee] bg-white px-6 py-12 text-center md:py-16">
+              <h2 className="text-xl font-semibold text-[#131f35]">No students in {classPage.className} yet</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">Add the students first. Then you can scan attendance and quizzes.</p>
+              <div className="mt-6 flex flex-wrap justify-center gap-3"><AddStudentLink /><ScanLink /></div>
+            </section>
+          ) : (
+            <section className="rounded-[16px] border border-[#e2e6ee] bg-white px-6 py-12 text-center md:py-16">
+              <h2 className="text-xl font-semibold text-[#131f35]">No records for {classPage.className} yet</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">Scan today&apos;s attendance or a quiz to see how the class is doing.</p>
+              <ScanLink className="mt-6" />
+            </section>
+          )
         ) : (
           <>
             <section className="mb-5 md:hidden">
-              <MessagesPanel classPage={classPage} phone />
+              <MessagesPanel classPage={classPage} phone forceWriting={forceWriting} forceNoReview={forceNoReview} />
             </section>
 
             <div className="hidden gap-6 grid-cols-[minmax(0,1fr)] md:grid xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -251,7 +261,7 @@ export function ClassPageView({ classPage, classId, classes }: Props) {
               </section>
               <aside className="space-y-5">
                 <WeakestTopics classPage={classPage} />
-                <MessagesPanel classPage={classPage} />
+                <MessagesPanel classPage={classPage} forceWriting={forceWriting} forceNoReview={forceNoReview} />
               </aside>
             </div>
 

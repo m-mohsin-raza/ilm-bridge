@@ -1,27 +1,36 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { AttendanceCalendar, dayMonth } from "@/components/attendance-calendar";
+import { ErrorTestSwitch } from "@/components/error-card";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
-import { VoicePlayer } from "@/components/voice-player";
+import { VoicePlayer } from "@/components/ui/voice-player";
 import { getParentPage } from "@/lib/data";
 import { longDate, momentInPakistan } from "@/lib/messages";
 import { WEAK_BELOW } from "@/lib/calculate";
 import type { Lang, ParentPage, ParentUpdate } from "@/lib/types";
 
 type ParentSection = "home" | "marks" | "attendance";
+const SAMPLE_VOICE_URL = "/made-up/ali-hassan-urdu-voice.mp3";
 
-export function ParentRoute({ params, section }: { params: Promise<{ token: string }>; section: ParentSection }) {
+export function ParentRoute({ params, searchParams, section }: { params: Promise<{ token: string }>; searchParams: Promise<{ state?: string | string[]; voice?: string | string[] }>; section: ParentSection }) {
   return (
-    <Suspense fallback={<div aria-hidden="true" className="min-h-screen bg-white" />}>
-      <ParentData params={params} section={section} />
+    <Suspense fallback={<div aria-hidden="true" className="min-h-screen bg-[#f7f9fd]" />}>
+      <ErrorTestSwitch><ParentData params={params} searchParams={searchParams} section={section} /></ErrorTestSwitch>
     </Suspense>
   );
 }
 
-async function ParentData({ params, section }: { params: Promise<{ token: string }>; section: ParentSection }) {
-  const { token } = await params;
+async function ParentData({ params, searchParams, section }: { params: Promise<{ token: string }>; searchParams: Promise<{ state?: string | string[]; voice?: string | string[] }>; section: ParentSection }) {
+  const [{ token }, query] = await Promise.all([params, searchParams]);
   const data = await getParentPage(token);
-  return <ParentView token={token} data={data} section={section} />;
+  const stateData = query.state === "no-message" && data ? { ...data, message: null } : data;
+  const voiceUrl = query.voice === "none"
+    ? null
+    : query.voice === "sample" && stateData?.studentName === "Ali Hassan" && stateData.language === "ur"
+      ? SAMPLE_VOICE_URL
+      : stateData?.message?.voiceUrl;
+  const parentData = stateData?.message ? { ...stateData, message: { ...stateData.message, voiceUrl: voiceUrl ?? null } } : stateData;
+  return <ParentView token={token} data={parentData} section={section} />;
 }
 
 function ParentView({ token, data, section }: { token: string; data: ParentPage | null; section: ParentSection }) {
@@ -46,8 +55,8 @@ function ParentView({ token, data, section }: { token: string; data: ParentPage 
 function ParentMain({ language, wide = false, children }: { language: Lang; wide?: boolean; children: React.ReactNode }) {
   const isUrdu = language === "ur";
   return (
-    <main dir={isUrdu ? "rtl" : "ltr"} lang={language} className={`min-h-screen bg-white px-[22px] py-7 text-[#131f35] ${isUrdu ? "font-urdu leading-[2.2]" : "leading-7"}`}>
-      <div className={`mx-auto w-full max-w-[440px] ${wide ? "md:max-w-[1080px]" : ""}`}>{children}</div>
+    <main dir={isUrdu ? "rtl" : "ltr"} lang={language} className={`min-h-screen bg-[#f7f9fd] px-5 py-7 text-[#131f35] ${isUrdu ? "font-urdu leading-[2.2]" : ""}`}>
+      <div className="mx-auto w-full max-w-[440px] space-y-4">{children}</div>
     </main>
   );
 }
@@ -99,69 +108,34 @@ function ParentHome({ data, token }: { data: ParentPage; token: string }) {
     { label: isUrdu ? "حاضری" : "Attendance", value: data.attendancePercent, href: `/p/${token}/attendance` },
     { label: isUrdu ? "اوسط نمبر" : "Average marks", value: data.average, href: `/p/${token}/marks` },
   ];
-  const twoColumns = absence !== null || updates.length > 0;
-
   return (
-    <ParentMain language={language} wide>
-      <div dir="ltr" className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <header lang="en" className="font-sans leading-normal">
-          <h1 className="text-[28px] font-bold leading-tight">{data.studentName}</h1>
-          <p className="mt-1 text-[15px] text-[#586478]">{data.className}</p>
-        </header>
-        <div dir={isUrdu ? "rtl" : "ltr"} className="grid grid-cols-2 gap-3 md:w-[440px]">
-          {metrics.map((metric) => (
-            <Link key={metric.href} href={metric.href} className="flex items-center justify-between gap-2 rounded-[14px] bg-[#e6efff] px-4 py-3">
-              <span>
-                <span className="block text-[15px]">{metric.label}</span>
-                <span className="block text-[14px] font-medium text-[#1448b0]">{isUrdu ? "تفصیل دیکھیں" : "See details"}</span>
-              </span>
-              <bdi dir="ltr" className="font-sans text-[26px] font-bold leading-tight text-[#0c2d6f]">{metric.value === null ? "—" : `${metric.value}%`}</bdi>
-            </Link>
-          ))}
-        </div>
+    <ParentMain language={language}>
+      <header className="font-sans leading-normal">
+        <h1 className="text-[28px] font-bold leading-tight">{data.studentName}</h1>
+        <p className="mt-1 text-[15px] text-[#586478]">{data.className}</p>
+      </header>
+      <div dir={isUrdu ? "rtl" : "ltr"} className="grid grid-cols-2 gap-3">
+        {metrics.map((metric) => <Link key={metric.href} href={metric.href} className="rounded-[14px] bg-[#e6efff] px-4 py-3"><span className="block text-[15px]">{metric.label}</span><bdi dir="ltr" className="font-sans text-[26px] font-bold leading-tight text-[#0c2d6f]">{metric.value === null ? "—" : `${metric.value}%`}</bdi></Link>)}
       </div>
-
-      <div className={`mt-4 grid items-start gap-4 ${twoColumns ? "md:grid-cols-2" : ""}`}>
-        {twoColumns ? (
-          <div className={COLUMN}>
-            {absence ? (
-              <section dir={absence.language === "ur" ? "rtl" : "ltr"} lang={absence.language} className={`rounded-[16px] bg-[#feebe9] p-5 ${absence.language === "ur" ? "font-urdu leading-[2.2]" : "font-sans leading-7"}`}>
-                <h2 className="text-[18px] font-bold text-[#9f1d28]">{absence.language === "ur" ? "غیر حاضری" : "Absent from school"}</h2>
-                <MessageTime at={absence.approvedAt} language={absence.language} className="text-[#7a4a4c]" />
-                <p className="mt-1 text-[16px]">{absence.summary}</p>
-                {absence.voiceUrl ? <div className="mt-3"><VoicePlayer src={absence.voiceUrl} language={absence.language} /></div> : null}
-              </section>
-            ) : null}
-            {updates.length > 0 ? <ParentUpdates updates={updates} language={language} /> : null}
-          </div>
-        ) : null}
-
-        <div className={COLUMN}>
-          {message ? (
-            <section className="rounded-[16px] bg-[#0c2d6f] p-5 text-white">
-              <h2 className="text-[18px] font-bold">{isUrdu ? "ٹیچر کا پیغام" : "Message from the teacher"}</h2>
-              <MessageTime at={message.approvedAt} language={language} className="text-[#cadcfc]" />
-              <p className="mt-1 whitespace-pre-line text-[16px]">{message.summary}</p>
-              {message.voiceUrl ? <div className="mt-3"><VoicePlayer src={message.voiceUrl} language={language} onNavy /></div> : null}
-            </section>
-          ) : (
-            <section className="rounded-[16px] border border-[#e2e6ee] p-5">
-              <h2 className="text-[18px] font-bold">{isUrdu ? "ابھی ٹیچر کا کوئی پیغام نہیں" : "No message from the teacher yet"}</h2>
-              <p className="mt-1 text-[15px] text-[#586478]">{isUrdu ? "ٹیچر کا پیغام یہاں آئے گا۔" : "The teacher's message will appear here."}</p>
-            </section>
-          )}
-          {message?.tip ? (
-            <section className="rounded-[16px] bg-[#ffeed3] p-5">
-              <h2 className="text-[18px] font-bold">{isUrdu ? "آج گھر پر یہ کریں" : "Try this at home today"}</h2>
-              <p className="mt-1 whitespace-pre-line text-[16px]">{message.tip}</p>
-            </section>
-          ) : null}
-        </div>
-      </div>
+      {absence ? <section className="rounded-[16px] bg-[#feebe9] p-5"><h2 className="text-[18px] font-bold text-[#9f1d28]">{absence.language === "ur" ? "غیر حاضری" : "Absent from school"}</h2><MessageTime at={absence.approvedAt} language={absence.language} className="text-[#7a4a4c]" /><p className="mt-1 text-[16px]">{absence.summary}</p></section> : null}
+      {updates.length > 0 ? <ParentUpdates updates={updates} language={language} /> : null}
+      {message ? (
+        <section className="rounded-[16px] bg-[#0c2d6f] p-5 text-white">
+          <h2 className="text-[18px] font-bold">{isUrdu ? "ٹیچر کا پیغام" : "Message from the teacher"}</h2>
+          <MessageTime at={message.approvedAt} language={language} className="text-[#cadcfc]" />
+          <p className="mt-1 whitespace-pre-line text-[16px]">{message.summary}</p>
+          {isUrdu && message.voiceUrl ? <div className="mt-3"><VoicePlayer voiceUrl={message.voiceUrl} tone="light" /></div> : null}
+        </section>
+      ) : (
+        <section className="rounded-[16px] border border-[#e2e6ee] p-5">
+          <h2 className="text-[18px] font-bold">No message from the teacher yet</h2>
+          <p className="mt-1 text-[15px] text-[#586478]">Attendance and marks are shown below. The teacher&apos;s message will appear here.</p>
+        </section>
+      )}
+      {message?.tip ? <section className="rounded-[16px] bg-[#ffeed3] p-5"><h2 className="text-[18px] font-bold">Try this at home today</h2><p className="mt-1 whitespace-pre-line text-[16px]">{message.tip}</p></section> : null}
     </ParentMain>
   );
 }
-
 function ParentHeader({ language, token, title }: { language: Lang; token: string; title: string }) {
   return (
     <header className="mb-4">

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { Brand } from "@/components/brand";
+import { ErrorTestSwitch } from "@/components/error-card";
 import { requireTeacher } from "@/lib/auth";
 import { logout } from "@/lib/auth-actions";
 import { TeacherNav, TeacherTabs } from "./teacher-nav";
@@ -10,8 +11,8 @@ async function TeacherName() {
   try {
     return (await requireTeacher()).name;
   } catch (error) {
-    unstable_rethrow(error); // the redirect to /login
-    return null; // the page below shows the error
+    unstable_rethrow(error);
+    return null;
   }
 }
 
@@ -24,15 +25,15 @@ export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
             <Link href="/teacher"><Brand /></Link>
             <Suspense fallback={<TeacherTabs pathname="" />}><TeacherNav /></Suspense>
           </div>
-          <div className="flex shrink-0 items-center gap-4 text-[15px]">
-            <span className="text-[#586478]"><Suspense><TeacherName /></Suspense></span>
+          <div className="flex shrink-0 items-center gap-4 text-sm">
+            <span className="hidden text-[#586478] sm:inline"><Suspense><TeacherName /></Suspense></span>
             <form action={logout}>
               <button type="submit" className="font-medium text-[#1957d2] hover:underline">Log out</button>
             </form>
           </div>
         </div>
       </header>
-      {children}
+      <ErrorTestSwitch>{children}</ErrorTestSwitch>
     </div>
   );
 }

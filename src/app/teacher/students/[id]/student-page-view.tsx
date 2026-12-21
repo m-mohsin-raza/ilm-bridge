@@ -4,8 +4,8 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { AttendanceCalendar } from "@/components/attendance-calendar";
 import { ErrorCard } from "@/components/error-card";
+import { AttendanceCalendar } from "@/components/attendance-calendar";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
 import { deleteStudent, writeMessages } from "@/lib/actions";
 import { shortName, WEAK_BELOW } from "@/lib/calculate";
@@ -18,6 +18,13 @@ function BackArrow() {
       <path d="m12.5 4.5-6 5.5 6 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
+}
+
+function numberWord(value: number) {
+  if (value === 1) return "One";
+  if (value === 2) return "Two";
+  if (value === 3) return "Three";
+  return `${value}`;
 }
 
 function DeleteStudent({ student }: { student: StudentPage }) {
@@ -66,6 +73,11 @@ export function StudentPageView({ student, className, scanForm }: Props) {
   const otherSubjectTopics = lowestTopic
     ? student.topics.filter((topic) => topic.subject === lowestTopic.subject && topic.topic !== lowestTopic.topic)
     : [];
+  const firstQuiz = weakTopicQuizzes[0];
+  const sameQuizScores = weakTopicQuizzes.every((quiz) => quiz.obtained === firstQuiz?.obtained && quiz.total === firstQuiz?.total);
+  const phoneQuizSummary = firstQuiz
+    ? `${numberWord(weakTopicQuizzes.length)} ${weakTopicQuizzes.length === 1 ? "quiz" : "quizzes"}, ${firstQuiz.obtained} out of ${firstQuiz.total}${sameQuizScores && weakTopicQuizzes.length > 1 ? " each" : ""}`
+    : "";
   const quizScores = weakTopicQuizzes.map((quiz) => `${quiz.obtained} out of ${quiz.total}`).join(" and ");
   const writeLabel = isPending ? "Writing message..." : "Write to parent";
   const presentDays = student.days.filter((day) => day.status === "present").length;
@@ -114,7 +126,7 @@ export function StudentPageView({ student, className, scanForm }: Props) {
               <p className="mt-1 hidden text-sm leading-6 text-[#586478] md:block">
                 {lowestTopic.topic} quizzes: {quizScores}.{otherSubjectTopics.length > 0 ? ` Other ${lowestTopic.subject} topics are ${otherSubjectTopics.map((topic) => `${topic.percent}%`).join(" and ")}.` : ""}
               </p>
-              <p className="mt-1 text-sm leading-6 text-[#586478] md:hidden">{quizScores}</p>
+              <p className="mt-1 text-sm leading-6 text-[#586478] md:hidden">{phoneQuizSummary}</p>
             </div>
             <span className="shrink-0 text-[34px] font-bold leading-none text-[#d98a1f] md:text-[48px]">{lowestTopic.percent}%</span>
           </section>

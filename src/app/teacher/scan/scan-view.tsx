@@ -3,7 +3,8 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ErrorCard } from "@/components/error-card";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,8 +67,9 @@ function formatDate(value: string, longMonth = false) {
 
 export function ScanView({ scanForm, className }: { scanForm: ScanForm; className: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [scan, setScan] = useState<ScanState>({
-    screen: "form",
+    screen: searchParams.get("state") === "unreadable" ? "failed" : "form",
     kind: "marks",
     subject: "Maths",
     topic: "",
@@ -122,8 +124,13 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
     setScan((current) => ({ ...current, screen: "reading", photo, previewUrl, busy: true, byHand: false, saveError: false }));
     try {
       const result = await readPhoto(details, photo);
-      if (result.ok) update({ screen: "check", rows: result.rows });
-      else update({ screen: "failed", saveError: result.reason === "failed" });
+      if (searchParams.get("state") === "unreadable" || (!result.ok && result.reason === "unreadable")) {
+        update({ screen: "failed", saveError: false });
+      } else if (!result.ok) {
+        update({ screen: "failed", saveError: true });
+      } else {
+        update({ screen: "check", rows: result.rows });
+      }
     } catch {
       update({ screen: "failed", saveError: true });
     }
@@ -180,6 +187,14 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
   function retakePhoto() {
     clearPhoto();
     setScan((current) => ({ ...current, rows: [], photoViewer: false }));
+  }
+
+  function retryLastScanAction() {
+    if (scan.screen === "check") {
+      void saveCheck();
+    } else if (scan.photo && scan.previewUrl) {
+      void readSelectedPhoto(scan.photo, scan.previewUrl);
+    }
   }
 
   function leaveTable() {
@@ -451,7 +466,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
 
     return (
       <main className="mx-auto min-h-[calc(100svh-68px)] max-w-[1280px] bg-white px-[22px] pb-28 pt-5 md:pb-8 md:pt-8">
-        {scan.saveError ? <div role="alert" className="mb-5 rounded-[10px] bg-[#feebe9] p-4 text-[15px] text-[#b02a2d]">Something went wrong. Your table is still here. Check your internet and try again.</div> : null}
+        {scan.saveError ? <div className="mb-5"><ErrorCard onRetry={retryLastScanAction} retrying={scan.busy} /></div> : null}
         <div className="hidden items-start justify-between gap-6 md:flex">
           <div>
             <h1 className="text-[32px] font-bold leading-tight text-[#131f35]">{scan.byHand ? (isAttendance ? "Type attendance" : "Type marks") : "Check what AI read"}</h1>
@@ -572,18 +587,15 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
   if (scan.screen === "failed") {
     return (
       <main className="mx-auto flex min-h-[60vh] max-w-[1280px] items-center justify-center px-[22px] py-12">
-        <section className="w-full max-w-[520px] rounded-[16px] border border-[#e2e6ee] bg-white p-7 text-center">
-          <h1 className="text-xl font-semibold text-[#131f35]">{scan.saveError ? "Something went wrong" : "We could not read this photo"}</h1>
-          <p className="mt-2 text-base text-[#586478]">
-            {scan.saveError ? "Your photo is still here. Check your internet and try again." : "Take it again in good light, with the whole page showing."}
-          </p>
-          <div className="mt-6 flex flex-col gap-3 md:flex-row md:justify-center">
-            {scan.saveError
-              ? <Button type="button" onClick={() => { if (scan.photo && scan.previewUrl) void readSelectedPhoto(scan.photo, scan.previewUrl); }} className="h-[46px] rounded-[10px] px-5">Try again</Button>
-              : <Button type="button" onClick={retakePhoto} className="h-[46px] rounded-[10px] px-5">Retake photo</Button>}
-            <Button type="button" variant="outline" onClick={validForm ? typeByHand : retakePhoto} className="h-[46px] rounded-[10px] px-5">{validForm ? "Type by hand" : "Back"}</Button>
-          </div>
-        </section>
+        <ErrorCard
+          title={scan.saveError ? "Something went wrong" : "We could not read this photo"}
+          description={scan.saveError ? undefined : "Take it again in good light, with the whole page showing."}
+          retryLabel={scan.saveError ? "Try again" : "Retake photo"}
+          onRetry={scan.saveError ? retryLastScanAction : retakePhoto}
+          retrying={scan.busy}
+          onSecondaryAction={scan.saveError ? undefined : typeByHand}
+          secondaryLabel={scan.saveError ? undefined : "Type by hand"}
+        />
       </main>
     );
   }
