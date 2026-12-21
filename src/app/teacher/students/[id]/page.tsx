@@ -1,20 +1,14 @@
 import { Suspense } from "react";
-import { notFound, redirect } from "next/navigation";
-import { getStudent } from "@/lib/data";
-import { writeMessages } from "@/lib/actions";
+import { notFound } from "next/navigation";
+import { requireTeacher } from "@/lib/auth";
+import { getScanForm, getStudent } from "@/lib/data";
 import { StudentPageView } from "./student-page-view";
-
-async function writeOneMessage(studentId: string) {
-  "use server";
-  await writeMessages([studentId]);
-  redirect("/teacher/messages");
-}
 
 async function StudentPageData({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const student = await getStudent(id);
+  const [student, teacher, { today, topics }] = await Promise.all([getStudent(id), requireTeacher(), getScanForm()]);
   if (!student) notFound();
-  return <StudentPageView student={student} writeOneMessage={writeOneMessage} />;
+  return <StudentPageView student={student} className={teacher.className} scanForm={{ today, topics }} />;
 }
 
 function StudentPageLoading() {

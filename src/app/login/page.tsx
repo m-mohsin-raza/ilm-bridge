@@ -1,13 +1,5 @@
+import { Brand } from "@/components/brand";
 import { LoginForm } from "@/app/login/login-form";
-
-function Brand() {
-  return (
-    <div className="flex items-center gap-2.5 font-semibold text-[#131f35]">
-      <span aria-hidden="true" className="size-8 rounded-[9px] bg-[#1957d2]" />
-      <span>ilm-Bridge</span>
-    </div>
-  );
-}
 
 function RegisterCard() {
   return (
@@ -43,8 +35,8 @@ export default function LoginPage() {
           <p className="mt-2 text-base text-[#586478]">Log in to see your class.</p>
           <LoginForm />
           <p className="mt-6 text-sm leading-6 text-[#586478]">
-            <span className="block">No account, or forgot your password?</span>
-            <span className="block">Ask your school office.</span>
+            <span className="block">Your school gives you your login.</span>
+            <span className="block">To get one, or to reset your password, contact the school office.</span>
           </p>
         </div>
       </section>

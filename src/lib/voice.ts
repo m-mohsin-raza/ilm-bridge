@@ -1,13 +1,15 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
-import { greeting, type MessageRow } from "./messages";
+import { greeting, type MessageRow, type Sender } from "./messages";
 import { createDb } from "./supabase/server";
+import type { Lang } from "./types";
 
-// Urdu voice notes. The voice is free and needs no key.
+// Voice notes in Urdu and English. The voices are free and need no key.
 // The files are private: "audio_url" in the database is only the file's path, and pages get a link that expires.
 
-const VOICE = "ur-PK-UzmaNeural";
+// There is no Pakistani English voice, so English uses the closest accent. It also says names well.
+const VOICES: Record<Lang, string> = { ur: "ur-PK-UzmaNeural", en: "en-IN-NeerjaNeural" };
 const BUCKET = "voice-notes";
 const LINK_SECONDS = 24 * 60 * 60;
 
@@ -20,21 +22,21 @@ export interface VoiceStore {
   remove(path: string): Promise<void>;
 }
 
-/** What the voice says: the approved text, without the web link. */
-export function voiceText(m: Pick<MessageRow, "kind" | "language" | "summary" | "tip">, teacherName: string): string {
-  return [greeting(m.kind, m.language), m.summary, m.tip, teacherName]
-    .filter(Boolean)
-    .join("\n\n")
-    .replace(/\s*\([A-Za-z][A-Za-z\s&,'-]*\)/g, "") // "کسر (Fractions)" would be said twice
+/** What the voice says: the approved text, without the web link and the name at the end, which the greeting already says. */
+export function voiceText(m: Pick<MessageRow, "kind" | "language" | "summary" | "tip">, sender: Sender): string {
+  const text = [greeting(m.kind, m.language, sender), m.summary, m.tip].filter(Boolean).join("\n\n");
+  // In Urdu, "کسر (Fractions)" would be said twice.
+  const spoken = m.language === "ur" ? text.replace(/\s*\([A-Za-z][A-Za-z\s&,'-]*\)/g, "") : text;
+  return spoken
     .replace(/&/g, "&amp;") // the voice service reads this as XML
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 }
 
-async function speakOnce(text: string): Promise<Buffer> {
+async function speakOnce(text: string, language: Lang): Promise<Buffer> {
   const tts = new MsEdgeTTS({ connectionTimeoutMs: 10_000, synthesisTimeoutMs: 25_000 });
   try {
-    await tts.setMetadata(VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    await tts.setMetadata(VOICES[language], OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
     const parts: Buffer[] = [];
     for await (const part of tts.toStream(text).audioStream) parts.push(part as Buffer);
     const audio = Buffer.concat(parts);
@@ -46,12 +48,12 @@ async function speakOnce(text: string): Promise<Buffer> {
 }
 
 /** Text to mp3. Tries twice, because the free service sometimes drops a connection. */
-export async function speak(text: string): Promise<Buffer> {
+export async function speak(text: string, language: Lang): Promise<Buffer> {
   try {
-    return await speakOnce(text);
+    return await speakOnce(text, language);
   } catch (error) {
     console.error("Voice note, first try:", error);
-    return speakOnce(text);
+    return speakOnce(text, language);
   }
 }
 

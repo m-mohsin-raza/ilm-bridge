@@ -1,8 +1,9 @@
 // Checks the rules for register photos: what is accepted, and what the teacher must check.
 // Needs no keys, internet or database. Run: npm run test:scan
 
+import { checkStudent, mobileNumber } from "../src/lib/new-student";
 import assert from "node:assert/strict";
-import { checkRows, combineReadings, scanDetails, todayInPakistan, toScanRows, type Reading } from "../src/lib/register";
+import { checkRows, closestPair, combineReadings, shouldReadAgain, scanDetails, todayInPakistan, toScanRows, type Reading } from "../src/lib/register";
 import type { ScanDetails } from "../src/lib/types";
 
 let count = 0;
@@ -56,11 +57,20 @@ check("not a register, or nothing read: no rows at all", () => {
 const compare = (...readings: Reading[]) =>
   combineReadings(marks, students, readings)?.map((r) => `${r.value}${r.unclear ? "?" : ""}`) ?? null;
 
-check("two readings: same is accepted, a difference must be checked", () => {
-  assert.deepEqual(compare(read([1, "5"], [2, "6"], [3, "7"]), read([1, "5"], [2, "6.0"], [3, "1"])), ["5", "6", "7?"]);
+check("two readings: same is accepted, a difference is left empty for checking", () => {
+  assert.deepEqual(compare(read([1, "5"], [2, "6"], [3, "7"]), read([1, "5"], [2, "6.0"], [3, "1"])), ["5", "6", "null?"]);
   const few = [read([1, "5"], [2, "6"]), read([1, "5"], [2, "8"])]; // differ on half of the rows read
-  assert.deepEqual(compare(...few), ["5?", "6?", "null?"]);
+  assert.deepEqual(compare(...few), ["5?", "null?", "null?"]);
   assert.deepEqual(compare(read([1, "5"], [2, "6"], [3, "7"]), read([1, "5"], [2, "6", false], [3, "7"])), ["5", "6?", "7"]);
+});
+check("one model slips a row: the photo is read again, and the right pair is used", () => {
+  const good = read([1, "5"], [2, "6"], [3, "7"]);
+  const slipped = read([1, "6"], [2, "7"], [3, "7"]);
+  assert.equal(shouldReadAgain(marks, students, good, good), false);
+  assert.equal(shouldReadAgain(marks, students, slipped, good), true);
+  assert.deepEqual(compare(...closestPair(marks, students, [slipped, good], [good])), ["5", "6", "7"]);
+  // The same wrong guess twice by one model is not agreement.
+  assert.equal(compare(...closestPair(marks, students, [slipped, slipped], [good])), null);
 });
 check("two readings: too many differences, or one sees no register, means unreadable", () => {
   assert.equal(compare(read([1, "5"], [2, "6"], [3, "7"]), read([1, "4"], [2, "6"], [3, "1"])), null);
@@ -96,6 +106,17 @@ check("details: bad dates, subjects and totals are refused", () => {
     assert.ok(!scanDetails.safeParse({ ...marks, ...wrong }).success, JSON.stringify(wrong));
   }
   assert.equal(todayInPakistan(new Date("2026-12-19T20:00:00Z")), "2026-12-20");
+});
+
+check("adding a student: names, roll number and mobile number are checked", () => {
+  const good = { classId: "c-1", grade: "6", section: "A", name: "  Sara   Khan ", rollNo: "21", parentName: "Imran Khan", parentPhone: "0300 1234567", language: "ur" };
+  assert.deepEqual(checkStudent(good), { ok: true, student: { classId: "c-1", grade: "6", section: "A", name: "Sara Khan", rollNo: 21, parentName: "Imran Khan", parentPhone: "923001234567", language: "ur" } });
+  for (const phone of ["+92 300 1234567", "0092-300-1234567", "3001234567", "+92 0300 1234567"]) assert.equal(mobileNumber(phone), "923001234567", phone);
+  for (const phone of ["", "0300 123456", "042 35761234", "0300 12345678", "abc"]) assert.equal(mobileNumber(phone), null, phone);
+  assert.ok(checkStudent({ ...good, name: "\u0633\u0627\u0631\u06c1 \u062e\u0627\u0646" }).ok);
+  const bad = checkStudent({ ...good, name: "", rollNo: "0", parentName: "A1", parentPhone: "12", language: "ur" });
+  assert.ok(!bad.ok && Object.keys(bad.errors).length === 4);
+  assert.ok(!checkStudent(null).ok);
 });
 
 console.log(`\nAll ${count} checks passed.`);

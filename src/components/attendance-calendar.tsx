@@ -1,61 +1,72 @@
-import type { Day } from "@/lib/types";
-import type { Lang } from "@/lib/types";
+import type { Day, Lang } from "@/lib/types";
 
-const englishWeekdays = ["Mon", "Tue", "Wed", "Thu", "Fri"];
-const urduWeekdays = ["پیر", "منگل", "بدھ", "جمعرات", "جمعہ"];
+const WEEKDAYS = {
+  en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+  ur: ["پیر", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ", "اتوار"],
+};
+const STATUS = {
+  en: { present: "Present", absent: "Absent", leave: "Leave" },
+  ur: { present: "حاضر", absent: "غیر حاضر", leave: "چھٹی" },
+};
+const DAY_COLOUR = {
+  present: "bg-[#e6efff] text-[#1448b0]",
+  absent: "bg-[#b02a2d] text-white",
+  leave: "bg-[#e9b45c] text-[#131f35]",
+};
+const DAY_MS = 86_400_000;
 
-function formatDayMonth(value: string) {
-  const date = new Date(`${value}T00:00:00Z`);
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(date);
+const parse = (date: string) => new Date(`${date}T00:00:00Z`);
+/** 0 is Monday. */
+const weekday = (date: string) => (parse(date).getUTCDay() + 6) % 7;
+
+export function dayMonth(date: string) {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(parse(date));
 }
 
-export function AttendanceCalendar({ days, language = "en", showDateRange }: { days: Day[]; language?: Lang; showDateRange?: boolean }) {
-  const isUrdu = language === "ur";
-  const weekdays = isUrdu ? urduWeekdays : englishWeekdays;
-  const showRange = showDateRange ?? !isUrdu;
-  const weeks = Array.from({ length: Math.ceil(days.length / 5) }, (_, index) => days.slice(index * 5, index * 5 + 5));
-  const hasLeave = days.some((day) => day.status === "leave");
-  const firstDay = days[0]?.date;
-  const lastDay = days.at(-1)?.date;
+/** Each day under its own weekday, also after a holiday. Saturday and Sunday show only if the school was open. */
+export function AttendanceCalendar({ days, language = "en", showDateRange = false }: { days: Day[]; language?: Lang; showDateRange?: boolean }) {
+  if (days.length === 0) return <p className="text-sm text-[#586478]">{language === "ur" ? "ابھی حاضری نہیں لگی۔" : "No attendance yet."}</p>;
+
+  const columns = Math.max(5, ...days.map((day) => weekday(day.date) + 1));
+  const weeks = new Map<number, (Day | undefined)[]>();
+  for (const day of days) {
+    const monday = parse(day.date).getTime() - weekday(day.date) * DAY_MS;
+    const week = weeks.get(monday) ?? Array<Day | undefined>(columns).fill(undefined);
+    week[weekday(day.date)] = day;
+    weeks.set(monday, week);
+  }
+  const grid = { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` };
 
   return (
-    <div dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"} className={isUrdu ? "font-urdu leading-[2.2]" : ""}>
-      <div className="grid grid-cols-5 gap-2 text-center text-xs text-[#586478]">
-        {weekdays.map((weekday) => <span key={weekday}>{weekday}</span>)}
+    <div dir={language === "ur" ? "rtl" : "ltr"} lang={language} className={language === "ur" ? "font-urdu leading-[2.2]" : ""}>
+      <div aria-hidden="true" style={grid} className="grid gap-2 text-center text-xs text-[#586478]">
+        {WEEKDAYS[language].slice(0, columns).map((name) => <span key={name}>{name}</span>)}
       </div>
       <div className="mt-2 space-y-2">
-        {weeks.map((week, weekIndex) => (
-          <div key={weekIndex} className="grid grid-cols-5 gap-2">
-            {week.map((day) => {
-              const dayNumber = new Date(`${day.date}T00:00:00Z`).getUTCDate();
-              const translatedStatus = isUrdu
-                ? day.status === "present" ? "حاضر" : day.status === "absent" ? "غیر حاضر" : "چھٹی"
-                : day.status;
-              const dayColor = day.status === "present"
-                ? "bg-[#e6efff] text-[#1448b0]"
-                : day.status === "absent"
-                  ? "bg-[#b02a2d] text-white"
-                  : "bg-[#e9b45c] text-[#131f35]";
-              return (
-                <span
-                  key={day.date}
-                  aria-label={`${formatDayMonth(day.date)}: ${translatedStatus}`}
-                  className={`flex aspect-square items-center justify-center rounded-[10px] text-sm font-medium ${dayColor}`}
-                >
-                  {dayNumber}
-                </span>
-              );
-            })}
-            {week.length < 5 ? Array.from({ length: 5 - week.length }, (_, index) => <span key={`blank-${index}`} />) : null}
+        {[...weeks].map(([monday, week]) => (
+          <div key={monday} style={grid} className="grid gap-2">
+            {week.map((day, index) => day ? (
+              <span
+                key={day.date}
+                role="img"
+                aria-label={`${dayMonth(day.date)}: ${STATUS[language][day.status]}`}
+                className={`flex aspect-square max-h-[62px] w-full items-center justify-center rounded-[10px] font-sans text-sm font-medium ${DAY_COLOUR[day.status]}`}
+              >
+                {parse(day.date).getUTCDate()}
+              </span>
+            ) : <span key={index} />)}
           </div>
         ))}
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#586478]">
-        <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="size-2.5 rounded-[2px] bg-[#c4d8fd]" />{isUrdu ? "حاضر" : "Present"}</span>
-        <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="size-2.5 rounded-[2px] bg-[#b02a2d]" />{isUrdu ? "غیر حاضر" : "Absent"}</span>
-        {hasLeave ? <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="size-2.5 rounded-[2px] bg-[#e9b45c]" />{isUrdu ? "چھٹی" : "Leave"}</span> : null}
+        {([["present", "bg-[#c4d8fd]"], ["absent", "bg-[#b02a2d]"], ["leave", "bg-[#e9b45c]"]] as const).map(([status, colour]) => (
+          <span key={status} className="inline-flex items-center gap-1.5">
+            <i aria-hidden="true" className={`size-2.5 rounded-[2px] ${colour}`} />
+            {STATUS[language][status]}
+          </span>
+        ))}
       </div>
-      {showRange && firstDay && lastDay ? <p className="mt-3 text-xs text-[#586478]" dir="ltr">{formatDayMonth(firstDay)} to {formatDayMonth(lastDay)}</p> : null}
+      {showDateRange ? <p className="mt-3 text-xs text-[#586478]" dir="ltr">{dayMonth(days[0].date)} to {dayMonth(days[days.length - 1].date)}</p> : null}
     </div>
   );
 }

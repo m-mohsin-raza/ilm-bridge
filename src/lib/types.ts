@@ -57,11 +57,11 @@ export type Message = {
   reason: string;                 // "Fractions" or "Absent on 18 December"
   language: Lang;
   body: string;                   // full WhatsApp text, exactly as it will be sent
-  greeting: string;               // first line of body, cannot be edited
+  greeting: string;               // start of body: hello and who is writing, cannot be edited
   summary: string;                // editable part of body
   tip: string | null;             // second editable part; null for an absence alert
   signOff: string;                // teacher's name, cannot be edited
-  voiceUrl: string | null;        // Urdu voice note, null until makeVoice(). The link works for one day
+  voiceUrl: string | null;        // voice note, null until makeVoice(). The link works for one day
   status: "draft" | "approved" | "skipped" | "sent"; // "sent" = opened in WhatsApp
   facts: { title: string; lines: string[] }[];
   phone: string;                  // "+92 300 0000001"
@@ -69,10 +69,18 @@ export type Message = {
   parentLink: string;
 };
 
+/** One earlier message or missed day on the parent page. */
+export type ParentUpdate =
+  | { kind: "absent" | "leave"; date: string }
+  | { kind: "message"; date: string; summary: string; language: Lang };
+
 export type ParentPage = {
   studentName: string; className: string; language: Lang;
-  // Latest approved progress message. Absence alerts are not shown here.
-  message: { summary: string; tip: string | null; voiceUrl: string | null } | null;
+  // Latest approved absence alert, for a week after the absence. It may be in another language than the page.
+  absence: { summary: string; language: Lang; voiceUrl: string | null; approvedAt: string | null } | null;
+  // Latest approved progress message.
+  message: { summary: string; tip: string | null; voiceUrl: string | null; approvedAt: string | null } | null;
   attendancePercent: number | null; average: number | null;
   topics: Topic[]; days: Day[];
+  updates: ParentUpdate[]; // newest first
 };

@@ -78,10 +78,11 @@ const STATUS_ORDER: Record<Status, number> = { at_risk: 0, needs_help: 1, on_tra
 
 /** The numbers for the whole class: who was present on the last day, who comes first, and the weakest topics. */
 export function classResults(students: ClassStudent[]) {
-  const lastDate = students.reduce<string | null>((last, s) => {
-    const date = s.days.at(-1)?.date ?? null;
-    return date && (!last || date > last) ? date : last;
-  }, null);
+  // The newest day with at least half of the class, so one student's own record does not become "the last day".
+  const perDay = new Map<string, number>();
+  for (const { date } of students.flatMap((s) => s.days)) perDay.set(date, (perDay.get(date) ?? 0) + 1);
+  const dates = [...perDay.keys()].sort().reverse();
+  const lastDate = dates.find((date) => perDay.get(date)! >= students.length / 2) ?? dates[0] ?? null;
   const presentCount = students.filter((s) => s.days.some((d) => d.date === lastDate && d.status === "present")).length;
 
   const lowest = (s: ClassStudent) => s.weakTopics[0]?.percent ?? 100;

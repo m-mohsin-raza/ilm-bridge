@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ClassPicker } from "@/app/teacher/class-picker";
 import { Button } from "@/components/ui/button";
-import { WriteMessagesAction, WritingMessagesCard } from "@/components/write-messages-action";
+import { WritingMessagesCard } from "@/components/write-messages-action";
 import { StatusTag } from "@/components/status-tag";
+import { WriteMessagesPanel } from "@/components/write-messages-panel";
 import { logout } from "@/lib/auth-actions";
 import type { ClassPage } from "@/lib/types";
-import { toast } from "sonner";
 
 const SHOW_MESSAGES_TO_REVIEW = true;
 
@@ -33,6 +34,18 @@ function ScanLink({ className = "" }: { className?: string }) {
   );
 }
 
+function AddStudentLink({ className = "" }: { className?: string }) {
+  return (
+    <Link
+      href="/teacher/students/new"
+      className={`inline-flex h-[46px] items-center justify-center gap-2 rounded-[10px] border border-[#cdd3df] bg-white px-5 text-sm font-semibold text-[#131f35] hover:bg-[#f7f9fd] ${className}`}
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5"><path d="M10 4.5v11M4.5 10h11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+      Add student
+    </Link>
+  );
+}
+
 function schoolDateLabel(value: string | null) {
   if (!value) return null;
   const date = new Date(`${value}T00:00:00Z`);
@@ -51,13 +64,13 @@ function schoolDateLabel(value: string | null) {
 
 function WeakTopic({ student }: { student: ClassPage["students"][number] }) {
   const [weakest] = student.weakTopics;
-  if (!weakest) return <span className="text-[#8e9ab0]">None</span>;
+  if (!weakest) return <span className="text-[#586478]">None</span>;
   return <span>{weakest.topic}{student.weakTopics.length > 1 ? ` and ${student.weakTopics.length - 1} more` : ""}</span>;
 }
 
 function AttendanceBars({ days }: { days: ClassPage["students"][number]["days"] }) {
   return (
-    <div className="flex items-center gap-[3px] whitespace-nowrap" role="img" aria-label="Last 25 school days">
+    <div className="flex items-center gap-[3px] whitespace-nowrap" role="img" aria-label={`${days.filter((day) => day.status === "present").length} of ${days.length} days present`}>
       {days.map((day) => {
         const color = day.status === "present" ? "bg-[#c4d8fd]" : day.status === "absent" ? "bg-[#b02a2d]" : "bg-[#e9b45c]";
         return <span key={day.date} title={`${day.date}: ${day.status}`} className={`h-[22px] w-[4px] shrink-0 rounded-[2px] ${color}`} />;
@@ -70,7 +83,7 @@ function StudentTable({ students }: { students: ClassPage["students"] }) {
   const router = useRouter();
   return (
     <div className="overflow-x-auto rounded-[14px] border border-[#e2e6ee] bg-white">
-      <table className="w-full min-w-[810px] border-collapse text-left text-sm">
+      <table className="w-full min-w-[700px] border-collapse text-left text-sm">
         <thead className="bg-[#f7f9fd] text-xs font-medium text-[#586478]">
           <tr>
             <th className="px-4 py-3">Student</th>
@@ -84,15 +97,12 @@ function StudentTable({ students }: { students: ClassPage["students"] }) {
           {students.map((student) => (
             <tr
               key={student.id}
-              role="link"
-              tabIndex={0}
               onClick={() => router.push(`/teacher/students/${student.id}`)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") router.push(`/teacher/students/${student.id}`);
-              }}
-              className="cursor-pointer text-[#131f35] hover:bg-[#f7f9fd] focus-visible:outline-2 focus-visible:outline-[#1957d2]"
+              className="cursor-pointer text-[#131f35] hover:bg-[#f7f9fd]"
             >
-              <td className="whitespace-nowrap px-4 py-3 font-medium">{student.name}</td>
+              <td className="whitespace-nowrap px-4 py-3 font-medium">
+                <Link href={`/teacher/students/${student.id}`} onClick={(event) => event.stopPropagation()} className="hover:underline">{student.name}</Link>
+              </td>
               <td className="px-4 py-3"><AttendanceBars days={student.days} /></td>
               <td className="whitespace-nowrap px-4 py-3">{student.average === null ? "—" : `${student.average}%`}</td>
               <td className="whitespace-nowrap px-4 py-3"><WeakTopic student={student} /></td>
@@ -124,8 +134,9 @@ function WeakestTopics({ classPage }: { classPage: ClassPage }) {
       <h2 className="text-[19px] font-semibold text-[#131f35]">Weakest topics</h2>
       <p className="mt-1 text-sm text-[#586478]">Students below 50%</p>
       <ul className="mt-4 divide-y divide-[#e2e6ee]">
+        {classPage.weakestTopics.length === 0 ? <li className="text-sm text-[#586478]">None</li> : null}
         {classPage.weakestTopics.map((item) => (
-          <li key={item.topic} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+          <li key={`${item.subject}-${item.topic}`} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
             <div>
               <p className="text-sm font-medium text-[#131f35]">{item.topic}</p>
               <p className="mt-1 text-xs text-[#586478]">{item.students.join(", ")}</p>
@@ -141,7 +152,7 @@ function WeakestTopics({ classPage }: { classPage: ClassPage }) {
 function MessagesPanel({ classPage, phone = false, forceWriting = false, forceNoReview = false }: { classPage: ClassPage; phone?: boolean; forceWriting?: boolean; forceNoReview?: boolean }) {
   const router = useRouter();
   if (forceWriting) return <WritingMessagesCard total={classPage.toWrite.length} />;
-  if (SHOW_MESSAGES_TO_REVIEW && !forceNoReview) {
+  if (SHOW_MESSAGES_TO_REVIEW && !forceNoReview && classPage.messagesToReview > 0) {
     return (
       <Link href="/teacher/messages" className="block rounded-[14px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
         <p className="font-semibold">{classPage.messagesToReview} messages to review</p>
@@ -152,18 +163,14 @@ function MessagesPanel({ classPage, phone = false, forceWriting = false, forceNo
       </Link>
     );
   }
-
+  if (classPage.toWrite.length > 0) {
+    return <WriteMessagesPanel studentIds={classPage.toWrite} onWritten={(messages) => router.push(messages[0] ? `/teacher/messages?message=${messages[0].id}` : "/teacher/messages")} />;
+  }
   return (
-    <section className="rounded-[14px] bg-[#e6efff] p-5 text-[#131f35]">
-      <p className="font-semibold">{classPage.toWrite.length} students need help</p>
-      <p className="mt-1 text-sm text-[#586478]">AI can write a message for each parent. You check them before sending.</p>
-      <WriteMessagesAction
-        studentIds={classPage.toWrite}
-        label={`Write ${classPage.toWrite.length} messages`}
-        onComplete={() => router.push("/teacher/messages")}
-        className="mt-4 h-[46px] rounded-[10px] px-4"
-      />
-    </section>
+    <Link href="/teacher/messages" className="block rounded-[14px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
+      <p className="font-semibold">No messages to review</p>
+      <span className="mt-2 inline-block text-sm font-medium text-[#1957d2]">See messages</span>
+    </Link>
   );
 }
 
@@ -185,24 +192,22 @@ function PhoneStudentList({ students }: { students: ClassPage["students"] }) {
   );
 }
 
-export function ClassPageView({ classPage }: { classPage: ClassPage }) {
+type Props = { classPage: ClassPage; classId: string; classes: { id: string; name: string }[] };
+
+export function ClassPageView({ classPage, classId, classes }: Props) {
   const [showAllStudents, setShowAllStudents] = useState(false);
   const searchParams = useSearchParams();
-  const saved = searchParams.get("saved");
   const testState = searchParams.get("state");
-  const absentValue = Number(searchParams.get("absent") ?? "0");
-  const absentCount = Number.isFinite(absentValue) && absentValue >= 0 ? absentValue : 0;
-  const isEmpty = testState === "empty" || classPage.lastDate === null || classPage.students.length === 0;
+  const noStudents = classPage.students.length === 0;
+  const isEmpty = testState === "empty" || classPage.lastDate === null || noStudents;
   const forceWriting = testState === "writing";
   const forceNoReview = testState === "messages-empty";
   const phoneStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 5);
+  const showAllLabel = "Show all 20 students";
   const tableStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 10);
   const dayLabel = schoolDateLabel(classPage.lastDate);
-
-  useEffect(() => {
-    if (saved === "marks") toast.success("Marks saved for 20 students");
-    if (saved === "attendance") toast.success(`Attendance saved. ${absentCount} absent.`);
-  }, [saved, absentCount]);
+  // A student who was added after that day is not counted as missing.
+  const markedCount = classPage.students.filter((student) => student.days.some((day) => day.date === classPage.lastDate)).length;
 
   return (
     <main className="min-h-[calc(100svh-68px)] bg-white pb-28 md:pb-8">
@@ -210,38 +215,47 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
         <div className="hidden items-center justify-between gap-6 py-8 md:flex">
           <div>
             <h1 className="text-[32px] font-bold leading-tight text-[#0c2d6f]">{classPage.className}</h1>
-            {!isEmpty && dayLabel ? <p className="mt-2 text-sm text-[#586478]">{dayLabel.full}. {classPage.presentCount} of {classPage.students.length} students present.</p> : null}
+            {!isEmpty && dayLabel ? <p className="mt-2 text-sm text-[#586478]">{dayLabel.full}. {classPage.presentCount} of {markedCount} students present.</p> : null}
           </div>
-          <ScanLink />
+          <div className="flex shrink-0 items-center gap-3"><ClassPicker classId={classId} classes={classes} /><AddStudentLink /><ScanLink /></div>
         </div>
 
         <div className="flex items-center justify-between gap-4 py-5 md:hidden">
           <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f]">{classPage.className}</h1>
+          <div className="ml-auto"><ClassPicker classId={classId} classes={classes} /></div>
           <form action={logout}>
             <button type="submit" className="text-sm font-medium text-[#1957d2]">Log out</button>
           </form>
         </div>
-        {!isEmpty && dayLabel ? <p className="-mt-2 pb-4 text-sm text-[#586478] md:hidden">{classPage.presentCount} of {classPage.students.length} present on {dayLabel.short}</p> : null}
+        {!isEmpty && dayLabel ? <p className="-mt-2 pb-4 text-sm text-[#586478] md:hidden">{classPage.presentCount} of {markedCount} present on {dayLabel.short}</p> : null}
 
         {isEmpty ? (
-          <section className="rounded-[16px] border border-[#e2e6ee] bg-white px-6 py-12 text-center md:py-16">
-            <h2 className="text-xl font-semibold text-[#131f35]">No records for {classPage.className} yet</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">Scan today&apos;s attendance or a quiz to see how the class is doing.</p>
-            <ScanLink className="mt-6" />
-          </section>
+          noStudents ? (
+            <section className="rounded-[16px] border border-[#e2e6ee] bg-white px-6 py-12 text-center md:py-16">
+              <h2 className="text-xl font-semibold text-[#131f35]">No students in {classPage.className} yet</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">Add the students first. Then you can scan attendance and quizzes.</p>
+              <div className="mt-6 flex flex-wrap justify-center gap-3"><AddStudentLink /><ScanLink /></div>
+            </section>
+          ) : (
+            <section className="rounded-[16px] border border-[#e2e6ee] bg-white px-6 py-12 text-center md:py-16">
+              <h2 className="text-xl font-semibold text-[#131f35]">No records for {classPage.className} yet</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">Scan today&apos;s attendance or a quiz to see how the class is doing.</p>
+              <ScanLink className="mt-6" />
+            </section>
+          )
         ) : (
           <>
             <section className="mb-5 md:hidden">
               <MessagesPanel classPage={classPage} phone forceWriting={forceWriting} forceNoReview={forceNoReview} />
             </section>
 
-            <div className="hidden gap-6 md:grid md:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="hidden gap-6 grid-cols-[minmax(0,1fr)] md:grid xl:grid-cols-[minmax(0,1fr)_320px]">
               <section>
                 <StudentTable students={tableStudents} />
                 <div className="mt-4 flex items-center justify-between gap-4">
                   <AttendanceLegend />
                   <Button variant="link" type="button" aria-expanded={showAllStudents} onClick={() => setShowAllStudents((current) => !current)} className="h-auto p-0 text-sm text-[#1957d2]">
-                    Show all 20 students
+                    {showAllLabel}
                   </Button>
                 </div>
               </section>
@@ -252,11 +266,13 @@ export function ClassPageView({ classPage }: { classPage: ClassPage }) {
             </div>
 
             <section className="md:hidden">
-              <h2 className="text-[19px] font-semibold text-[#131f35]">Needs attention</h2>
+              <h2 className="text-[19px] font-semibold text-[#131f35]">{showAllStudents ? "All students" : "Needs attention"}</h2>
+              {phoneStudents.length === 0 ? <p className="mt-2 text-sm text-[#586478]">Every student is on track.</p> : null}
               <PhoneStudentList students={phoneStudents} />
               <Button variant="link" type="button" aria-expanded={showAllStudents} onClick={() => setShowAllStudents((current) => !current)} className="mt-2 h-auto p-0 text-sm text-[#1957d2]">
-                Show all 20 students
+                {showAllLabel}
               </Button>
+              <AddStudentLink className="mt-4 w-full" />
             </section>
           </>
         )}

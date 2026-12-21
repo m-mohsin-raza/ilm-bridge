@@ -1,12 +1,14 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { requireTeacher } from "@/lib/auth";
 import { getScanForm } from "@/lib/data";
 import { ScanView } from "@/app/teacher/scan/scan-view";
 
 async function ScanFormData() {
   await connection();
   const scanForm = await getScanForm();
-  return <ScanView scanForm={scanForm} />;
+  const teacher = await requireTeacher();
+  return <ScanView scanForm={scanForm} className={teacher.className} />;
 }
 
 function ScanPageLoading() {

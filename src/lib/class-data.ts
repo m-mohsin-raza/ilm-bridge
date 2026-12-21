@@ -111,7 +111,10 @@ export async function readClassPage(teacher: { classId: string; className: strin
     teacherName: teacher.name,
     ...part,
     ...counts,
-    toWrite: part.students.filter((s) => s.status !== "on_track" && !recentlyWritten.has(s.id)).map((s) => s.id),
+    toWrite: part.students
+      // Without marks there is nothing for the AI to explain yet.
+      .filter((s) => s.status !== "on_track" && s.average !== null && !recentlyWritten.has(s.id))
+      .map((s) => s.id),
   };
 }
 

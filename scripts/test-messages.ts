@@ -6,7 +6,7 @@ import { DAYS_READ, results } from "../src/lib/class-data";
 import {
   approve, editMessage, listMessages, makeVoiceNote, opened, rewriteIn, skip, writeProgress, type MessageContext,
 } from "../src/lib/message-data";
-import { absenceText, problemWith, progressFacts, progressReason, showPhone, whatsappLink, type ToWrite } from "../src/lib/messages";
+import { absenceText, momentInPakistan, problemWith, progressFacts, progressReason, showPhone, whatsappLink, type ToWrite } from "../src/lib/messages";
 import { toParentPage } from "../src/lib/parent-data";
 import { sampleRecords } from "../src/lib/sample-class";
 import { sampleStore, sampleWrite } from "../src/lib/sample-messages";
@@ -30,6 +30,7 @@ let saved = 0;
 const context: MessageContext = {
   store: sampleStore,
   teacherName: "Miss Ayesha",
+  className: "Class 6-A",
   siteUrl: "https://example.test",
   write: sampleWrite,
   voices: {
@@ -64,7 +65,8 @@ async function main() {
     assert.equal(problem("علی کو کسر میں مدد چاہیے، 3 نمبر آئے۔"), "wrong language");
     assert.equal(problem("अली को भिन्न में मदद चाहिए, 3 नंबर आए।", { language: "ur" }), "not in Urdu script");
     assert.equal(problem("Ali got 3 out of 10. See www.example.com"), "contains a link");
-    assert.equal(problem("Ali got 3 out of 10 and needs his parents."), "shows a gender");
+    assert.equal(problem("Ali got 3 out of 10 and needs his parents."), "uses he, she or they");
+    assert.equal(problem("Ali got 3 out of 10. Please help them."), "uses he, she or they");
     assert.equal(problem("علی بہت اچھا کام کر رہا ہے، 3 نمبر آئے۔", { language: "ur" }, "آج گھر پر روٹی کے چار حصے کریں۔"), "shows a gender");
     assert.equal(problem("علی قواعد (Grammar) میں اچھے ہیں۔ کسر میں 3 نمبر آئے۔", { language: "ur" }, "آج گھر پر روٹی کے چار حصے کریں۔"), "shows a gender");
     assert.equal(problem("علی کا قواعد (Grammar) میں کام اچھا ہے۔ کسر میں 3 نمبر آئے۔", { language: "ur" }, "آج گھر پر روٹی کے چار حصے کریں۔"), null);
@@ -116,8 +118,8 @@ async function main() {
     await approve("absence-1", context);
     const english = await rewriteIn("absence-1", "en", context);
     assert.deepEqual([english.status, english.language, english.tip], ["draft", "en", null]);
-    assert.match(english.body, /^Assalam-o-Alaikum,\n\nAli Hassan was absent/);
-    assert.ok(!english.body.includes("/p/"));
+    assert.match(english.body, /^Assalam-o-Alaikum,\n\nI hope you are doing well\. This is Miss Ayesha, the teacher of Class 6-A\.\n\nAli Hassan was absent/);
+    assert.ok(english.body.includes("https://example.test/p/sample-1"));
   });
   await check("write again: replaces the draft instead of adding a second one", async () => {
     const [message] = await writeProgress(["sample-1"], context);
@@ -131,11 +133,11 @@ async function main() {
   });
 
   await check("voice: says the text without brackets, and special characters are safe", () => {
-    const text = voiceText({ kind: "progress", language: "ur", summary: "کسر (Fractions) میں 3/4 & <b>", tip: "گھر (10 منٹ)" }, "Miss Ayesha");
-    assert.equal(text, "السلام علیکم محترم والدین،\n\nکسر میں 3/4 &amp; &lt;b&gt;\n\nگھر (10 منٹ)\n\nMiss Ayesha");
+    const text = voiceText({ kind: "progress", language: "ur", summary: "کسر (Fractions) میں 3/4 & <b>", tip: "گھر (10 منٹ)" }, context);
+    assert.equal(text, "السلام علیکم محترم والدین،\n\nامید ہے آپ خیریت سے ہوں گے۔ یہ پیغام کلاس 6-A سے Miss Ayesha کی طرف سے ہے۔\n\nکسر میں 3/4 &amp; &lt;b&gt;\n\nگھر (10 منٹ)");
   });
 
-  await check("voice: only for approved Urdu progress messages, and made once", async () => {
+  await check("voice: only for approved messages, and made once", async () => {
     const [m] = await writeProgress(["sample-5"], context);
     await assert.rejects(makeVoiceNote(m.id, context), /Approve/);
     await approve(m.id, context);
@@ -143,8 +145,6 @@ async function main() {
     assert.equal(voice.voiceUrl, `https://files.test/${m.id}-1`);
     assert.equal((await makeVoiceNote(m.id, context)).voiceUrl, voice.voiceUrl);
     assert.equal((await opened(m.id, context)).voiceUrl, voice.voiceUrl);
-    const alert = (await listMessages(context)).find((x) => x.kind === "absence")!;
-    await assert.rejects(makeVoiceNote(alert.id, context), /Only Urdu/);
   });
 
   await check("voice: an edit or skip deletes the old voice", async () => {
@@ -171,15 +171,60 @@ async function main() {
     assert.equal((await get(m.id))?.voiceUrl, null);
   });
 
+  await check("voice: English keeps its brackets and uses the English voice", async () => {
+    const english = { kind: "progress", language: "en", summary: "Comprehension (Urdu) is good.", tip: null } as const;
+    assert.match(voiceText(english, context), /Comprehension \(Urdu\) is good/);
+    const m = (await listMessages(context)).find((x) => x.kind === "progress" && x.status === "draft")!;
+    await rewriteIn(m.id, "en", context);
+    await approve(m.id, context);
+    const used: string[] = [];
+    const speak: MessageContext["speak"] = async (text, language) => { used.push(language); return Buffer.from(text); };
+    assert.ok((await makeVoiceNote(m.id, { ...context, speak })).voiceUrl);
+    assert.deepEqual(used, ["en"]);
+    assert.equal((await rewriteIn(m.id, "ur", context)).voiceUrl, null); // a new language needs a new voice
+  });
+
+  await check("delete: works after the message was opened in WhatsApp", async () => {
+    const [m] = await writeProgress(["sample-9"], context);
+    await approve(m.id, context);
+    await opened(m.id, context);
+    await skip(m.id, context);
+    assert.equal(await get(m.id), undefined);
+  });
+
+  await check("voice: an absence alert has one too", async () => {
+    await approve("absence-1", context);
+    assert.ok((await makeVoiceNote("absence-1", context)).voiceUrl);
+  });
+
+  await check("parent page: the absence shows for a week, and only while the register says absent", () => {
+    const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+    const alert = (date: string) => ({ language: "ur" as const, summary: "Absent", tip: null, audio_url: "voice", absence_date: date });
+    const page = (status: "absent" | "present", ago: number) =>
+      toParentPage({ ...students[3], attendance: [{ date: day(ago), status }] }, "Class 6-A", null, alert(day(ago)), new Map([["voice", "https://files.test/voice"]]));
+    assert.deepEqual(page("absent", 2).absence, { summary: "Absent", language: "ur", voiceUrl: "https://files.test/voice", approvedAt: null });
+    assert.equal(page("present", 2).absence, null);
+    assert.equal(page("absent", 9).absence, null);
+  });
+
   await check("parent page: right numbers, and nothing private", () => {
-    const row = { language: "en" as const, summary: "Text", tip: "Tip", audio_url: null, id: "secret", status: "approved" };
+    const row = { language: "en" as const, summary: "Text", tip: "Tip", audio_url: null, absence_date: null, id: "secret", status: "approved" };
     const page = toParentPage(students[3], "Class 6-A", row);
     assert.deepEqual([page.studentName, page.attendancePercent, page.average, page.days.length], ["Ayesha Siddiqui", 84, 68, 25]);
-    assert.deepEqual(page.message, { summary: "Text", tip: "Tip", voiceUrl: null });
+    assert.deepEqual(page.message, { summary: "Text", tip: "Tip", voiceUrl: null, approvedAt: null });
     assert.deepEqual(Object.keys(page).sort(), [
-      "attendancePercent", "average", "className", "days", "language", "message", "studentName", "topics",
+      "absence", "attendancePercent", "average", "className", "days", "language", "message", "studentName", "topics", "updates",
     ]);
     assert.equal(toParentPage(students[0], "Class 6-A", null).message, null);
+  });
+
+  await check("parent page: recent updates are newest first, with older messages on the right day in Pakistan", () => {
+    const older = { language: "en" as const, summary: "Old text", tip: null, audio_url: null, absence_date: null, approved_at: "2099-01-01T20:30:00Z" };
+    const { updates } = toParentPage(students[0], "Class 6-A", null, null, new Map(), [older]);
+    assert.deepEqual(updates[0], { kind: "message", date: "2099-01-02", summary: "Old text", language: "en" });
+    assert.equal(updates.length, 3);
+    assert.deepEqual(updates.map((u) => u.date), updates.map((u) => u.date).sort().reverse());
+    assert.deepEqual(momentInPakistan("2026-12-20T17:14:23Z", "en"), { day: "Sunday 20 December", time: "10:14 PM" });
   });
 
   await check("an older message keeps the attendance it was written from", async () => {

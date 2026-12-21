@@ -3,14 +3,17 @@
 AI-powered school-to-parent communication for small schools in Pakistan.
 Built by our team for the Pak Angels Generative & Agentic AI Hackathon (Cohort 12).
 
+**Live app:** https://ilm-bridge.vercel.app
+
 ## The problem
 Small schools struggle to keep parents informed. School software is expensive, and parents rarely install or open a separate app.
 
 ## Our solution
+- **Class list:** the teacher adds students with a short form: class and section, name, roll number, parent, WhatsApp number and language. Marks and attendance can also be typed for one student.
 - **Register photo to data:** the teacher photographs a handwritten attendance or marks register and AI reads it.
 - **AI explanation:** each parent gets a short personal update in Urdu or English that explains the marks and gives one tip.
 - **Weak-topic analysis:** AI finds the topics each child struggles with.
-- **Urdu voice notes:** for parents who read less.
+- **Voice notes in Urdu and English:** for parents who cannot read the message.
 - **Teacher approval:** the teacher reviews every message before it is sent.
 - **Parent dashboard link:** a private page with the child's attendance and marks, no app or login.
 
@@ -18,7 +21,7 @@ Small schools struggle to keep parents informed. School software is expensive, a
 - Next.js (React + TypeScript) with Tailwind CSS, deployed on Vercel
 - Supabase (database, teacher login and private voice files)
 - Google Gemini (photo reading and explanations)
-- msedge-tts (free Urdu voice notes)
+- msedge-tts (free voice notes in Urdu and English)
 - WhatsApp click-to-send links (wa.me)
 
 ## Run it locally
@@ -33,15 +36,17 @@ To use a real database and AI:
 2. In the Supabase SQL Editor, run the files in `db/`: `schema.sql`, then `002-teacher-login.sql`, then `003-voice-notes.sql`.
 3. Run `npm run data:seed`, then `npm run teacher:create`.
 
+To check the code: `npm run test:numbers`, `npm run test:scan`, `npm run test:messages` (no keys needed), then `npm run lint` and `npm run build`.
+
 ## Team
 | Member | Role |
 |---|---|
-| Muhammad Mohsin Raza | Team lead, AI and architecture |
-| Salman | Frontend / UI |
-| Eram Batool | Database |
-| Mudasir Ahmed | Backend and deployment |
-| Maria Bibi | PRD and slides |
-| Aqsa | Sample data, testing, video |
+| Muhammad Mohsin Raza | Team lead and main developer: system design, AI, database, backend, testing and deployment |
+| Muhammad Salman | Frontend developer: teacher and parent screens |
+| Eram Batool | Sample data |
+| Mudasir Ahmed | Backend support |
+| Maria Bibi | Documentation: first PRD and slides |
+| Aqsa Ibrar | Testing and video |
 
 ## Privacy
 We use made-up sample data only. No real student names or marks are stored in this repo.

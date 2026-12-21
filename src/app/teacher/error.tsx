@@ -2,6 +2,7 @@
 
 import { ErrorCard } from "@/components/error-card";
 
-export default function TeacherPageError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  return <main className="min-h-svh bg-white px-[22px] py-16"><ErrorCard onRetry={reset} /></main>;
+// retry() loads the data again. reset() would only draw the same error again.
+export default function TeacherError({ retry }: { retry: () => void }) {
+  return <main className="min-h-svh bg-white px-[22px] py-16"><ErrorCard onRetry={retry} /></main>;
 }

@@ -1,128 +1,179 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
-import { requireTeacher } from "./auth";
+import { CLASS_COOKIE, requireTeacher } from "./auth";
 import { messageContext } from "./message-context";
-import { makeVoiceNote } from "./message-data";
-import { scanDetails } from "./register";
-import type { Lang, Message, ScanDetails, ScanResult, ScanRow } from "./types";
+import { approve, editMessage, makeVoiceNote, opened, rewriteIn, skip, writeProgress } from "./message-data";
+import { checkStudent, NEW_CLASS, newClassName, type AddStudentResult, type StudentForm } from "./new-student";
+import { checkRows, scanDetails, toScanRows } from "./register";
+import { sampleMode } from "./sample-mode";
+import { readClassList, readRegister, saveRegister, saveStudentDay, saveStudentMark } from "./scan-data";
+import { insertStudent, openSection, removeStudent } from "./student-data";
+import type { Attendance, Lang, Message, ScanDetails, ScanResult, ScanRow } from "./types";
 
 // What the buttons call. Anyone can send a request to these functions,
 // so each one checks the login first and never trusts what it is given.
 
-const photoFile = z.file().max(4_000_000).mime(["image/jpeg", "image/png"]);
+const photoFile = z.file().max(4_000_000).mime(["image/jpeg", "image/png", "image/webp"]);
 
 /** Reads a register photo. Gives back every student in the class, ready for the teacher to check. */
 export async function readPhoto(details: ScanDetails, photo: File): Promise<ScanResult> {
-  await requireTeacher();
-  const parsedDetails = scanDetails.parse(details);
+  const teacher = await requireTeacher();
+  const quiz = scanDetails.parse(details);
   const file = photoFile.safeParse(photo);
   if (!file.success) return { ok: false, reason: "unreadable" };
-  await new Promise((resolve) => setTimeout(resolve, 2000));
-  const students = [
-    "Ali Hassan", "Fatima Noor", "Ahmed Bilal", "Ayesha Siddiqui", "Hamza Tariq",
-    "Zainab Akhtar", "Usman Ghani", "Maryam Iqbal", "Saad Qureshi", "Hira Shahid",
-    "Bilal Ashraf", "Iqra Butt", "Daniyal Malik", "Mahnoor Khan", "Sana Rauf",
-    "Talha Javed", "Noor Fatima", "Rayyan Ahmed", "Kiran Shah", "Omar Farooq",
-  ];
-  const marks = [3, 8, 4, 7, 7, 7, 6, 7, 3, 7, 6, 8, 5, 7, 9, 6, 8, 7, 5, 9];
-  const rows: ScanRow[] = students.map((name, index) => {
-    const rollNo = index + 1;
-    const value = parsedDetails.kind === "marks"
-      ? marks[index]
-      : rollNo === 1 || rollNo === 3 ? "absent" : "present";
-    return {
-      studentId: `sample-${rollNo}`,
-      rollNo,
-      name,
-      value,
-      unclear: parsedDetails.kind === "attendance" ? rollNo === 5 : rollNo === 5 || rollNo === 8,
-    };
-  });
-  return { ok: true, rows };
+
+  if (sampleMode) {
+    const { sampleClassList, sampleReading } = await import("./sample-class");
+    return { ok: true, rows: toScanRows(quiz, sampleClassList(), sampleReading(quiz))! };
+  }
+  try {
+    const bytes = new Uint8Array(await file.data.arrayBuffer());
+    const rows = await readRegister(quiz, { type: file.data.type, bytes }, await readClassList(teacher.classId));
+    return rows ? { ok: true, rows } : { ok: false, reason: "unreadable" };
+  } catch (error) {
+    console.error("Reading the photo failed:", error instanceof Error ? error.message : error);
+    return { ok: false, reason: "failed" };
+  }
 }
 
 /** Saves the checked rows and gives back how many students were saved. Throws if it could not save. */
 export async function saveRecords(details: ScanDetails, rows: ScanRow[]): Promise<number> {
-  await requireTeacher();
-  scanDetails.parse(details);
-  return rows.length;
+  const teacher = await requireTeacher();
+  const quiz = scanDetails.parse(details);
+  if (sampleMode) {
+    const { sampleClassList } = await import("./sample-class");
+    return checkRows(quiz, rows, sampleClassList()).filled.length;
+  }
+  const saved = await saveRegister(teacher.classId, quiz, rows);
+  revalidatePath("/teacher", "layout"); // so the class page shows the new numbers
+  return saved;
+}
+
+async function rememberClass(classId: string) {
+  (await cookies()).set(CLASS_COOKIE, classId, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
+}
+
+/** Opens another class or section of this teacher. */
+export async function chooseClass(classId: string): Promise<void> {
+  const teacher = await requireTeacher();
+  if (!teacher.classes.some((c) => c.id === classId)) throw new Error("This is not a class of this teacher.");
+  await rememberClass(classId);
+  revalidatePath("/teacher", "layout");
+}
+
+/** Marks of one student in one quiz, without a photo. Gives back what is wrong, or null when it is saved. */
+export async function addMark(studentId: string, details: ScanDetails, obtained: number): Promise<string | null> {
+  const teacher = await requireTeacher();
+  const quiz = scanDetails.parse(details);
+  if (quiz.kind !== "marks") throw new Error("This needs marks.");
+  const mark = z.number().min(0).max(quiz.total).parse(obtained);
+  if (sampleMode) return null;
+  const problem = await saveStudentMark(teacher.classId, z.guid().parse(studentId), quiz, mark);
+  if (!problem) revalidatePath("/teacher", "layout");
+  return problem;
+}
+
+/** Attendance of one student on one day, without a photo. */
+export async function addAttendance(studentId: string, date: string, status: Attendance): Promise<string | null> {
+  const teacher = await requireTeacher();
+  const day = scanDetails.parse({ kind: "attendance", date });
+  const value = z.enum(["present", "absent", "leave"]).parse(status);
+  if (sampleMode) return null;
+  await saveStudentDay(teacher.classId, z.guid().parse(studentId), day.date, value);
+  revalidatePath("/teacher", "layout");
+  return null;
+}
+
+/** Adds a student to one of the teacher's classes, or to a new one. If a box is wrong, gives back what to fix. Throws if it could not save. */
+export async function addStudent(form: StudentForm): Promise<AddStudentResult> {
+  const teacher = await requireTeacher();
+  const checked = checkStudent(form);
+  if (!checked.ok) return checked;
+  if (sampleMode) return { ok: true, id: null };
+  const { student } = checked;
+  if (student.classId !== NEW_CLASS && !teacher.classes.some((c) => c.id === student.classId)) {
+    throw new Error("This is not a class of this teacher.");
+  }
+  const classId = student.classId === NEW_CLASS ? await openSection(teacher, newClassName(student)) : student.classId;
+  const result = await insertStudent(classId, student);
+  await rememberClass(classId); // so the new student's class is the one that is open
+  revalidatePath("/teacher", "layout");
+  return result;
+}
+
+/** Deletes a student with all marks, attendance and messages. It cannot be undone, so ask the teacher first. */
+export async function deleteStudent(id: string): Promise<void> {
+  const teacher = await requireTeacher();
+  if (sampleMode) return;
+  await removeStudent(teacher.classId, z.guid().parse(id));
+  revalidatePath("/teacher", "layout");
 }
 
 // ---- Messages ----
 // Each one throws if it could not be done. Then show "Something went wrong" and keep the page as it is.
 
 const messageId = z.string().min(1).max(64);
+const messageText = z.string().trim().min(1).max(1500);
 const refreshTeacherPages = () => revalidatePath("/teacher", "layout");
-
-function mockedMessage(id: string, values: Partial<Message> = {}): Message {
-  return {
-    id,
-    studentId: "sample-1",
-    studentName: "Ali Hassan",
-    parentName: "Hassan Raza",
-    kind: "progress",
-    reason: "Fractions",
-    language: "ur",
-    body: "",
-    greeting: "",
-    summary: "",
-    tip: null,
-    signOff: "مس عائشہ",
-    voiceUrl: null,
-    status: "draft",
-    facts: [],
-    phone: "+92 300 0000001",
-    waLink: null,
-    parentLink: "https://ilmbridge.example/p/abc123",
-    ...values,
-  };
-}
 
 /**
  * Writes a progress message for each student, as a draft in the language the parent prefers.
  * If the AI could not write some of them, only the finished ones come back.
  */
 export async function writeMessages(studentIds: string[]): Promise<Message[]> {
-  z.array(messageId).min(1).max(30).parse(studentIds);
-  return [];
+  const context = await messageContext();
+  const messages = await writeProgress(z.array(messageId).min(1).max(30).parse(studentIds), context);
+  refreshTeacherPages();
+  return messages;
 }
 
 /** Urdu / English: writes this message again in that language, as a draft. */
 export async function changeLanguage(id: string, language: Lang): Promise<Message> {
-  return mockedMessage(messageId.parse(id), { language: z.enum(["ur", "en"]).parse(language) });
+  const context = await messageContext();
+  const message = await rewriteIn(messageId.parse(id), z.enum(["ur", "en"]).parse(language), context);
+  refreshTeacherPages();
+  return message;
 }
 
 /** Saves the teacher's text as a draft, so it must be approved again. tip is null for an absence alert. */
 export async function saveMessageEdit(id: string, summary: string, tip: string | null): Promise<Message> {
-  return mockedMessage(messageId.parse(id), {
-    summary: z.string().max(1500).parse(summary),
-    tip: z.string().max(1500).nullable().parse(tip),
-    status: "draft",
-  });
+  const context = await messageContext();
+  const message = await editMessage(messageId.parse(id), messageText.parse(summary), messageText.nullable().parse(tip), context);
+  refreshTeacherPages();
+  return message;
 }
 
 /** After this the message has a waLink, and a progress message appears on the parent page. */
 export async function approveMessage(id: string): Promise<Message> {
-  const safeId = messageId.parse(id);
-  const parentLink = "https://ilmbridge.example/p/abc123";
-  return mockedMessage(safeId, {
-    status: "approved",
-    waLink: `https://wa.me/923000000001?text=${encodeURIComponent(`Message\n${parentLink}`)}`,
-  });
+  const context = await messageContext();
+  const message = await approve(messageId.parse(id), context);
+  refreshTeacherPages();
+  return message;
 }
 
 export async function skipMessage(id: string): Promise<void> {
-  messageId.parse(id);
+  const context = await messageContext();
+  await skip(messageId.parse(id), context);
+  refreshTeacherPages();
 }
 
 /** Call it when the teacher taps Open WhatsApp. We cannot know if it was really sent. */
 export async function markOpened(id: string): Promise<void> {
-  messageId.parse(id);
+  const context = await messageContext();
+  await opened(messageId.parse(id), context);
+  refreshTeacherPages();
 }
 
-/** Makes the Urdu voice note after approval. Gives back the message with a voiceUrl. */
+/** Makes the voice note after approval. Gives back the message with a voiceUrl. */
 export async function makeVoice(id: string): Promise<Message> {
   const context = await messageContext();
   const message = await makeVoiceNote(messageId.parse(id), context);

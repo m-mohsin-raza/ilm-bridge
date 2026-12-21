@@ -10,7 +10,7 @@ export type ClassStudent = { studentId: string; rollNo: number; name: string };
 const CHECK_ALL_ABOVE = 1 / 3; // the teacher must check every row
 const UNREADABLE_ABOVE = 1 / 2; // the photo is not good enough
 
-const SUBJECTS = ["Maths", "English", "Urdu", "Science"] as const;
+import { SUBJECTS } from "./subjects";
 
 /** Today in Pakistan, e.g. "2026-12-20". */
 export function todayInPakistan(now = new Date()): string {
@@ -35,6 +35,10 @@ const attendanceValue = z.enum(["present", "absent", "leave"]);
 /** The JSON Gemini must answer with. */
 export const readingSchema = z.object({
   isRegister: z.boolean().describe("False if the photo is not a class list, or nothing on it can be read"),
+  // Copying the column first stops the AI from starting one row too low on a tilted page.
+  column: z
+    .array(z.string())
+    .describe("Only the column you read, from top to bottom: first its heading, then every cell in order. ? for a cell you cannot read, empty for a blank one"),
   rows: z.array(
     z.object({
       rollNo: z.number().int().nullable().describe("Roll number from the class list for this row, or null if no student matches"),
@@ -46,7 +50,7 @@ export const readingSchema = z.object({
     }),
   ),
 });
-export type Reading = z.infer<typeof readingSchema>;
+export type Reading = Omit<z.infer<typeof readingSchema>, "column">; // column only helps the AI
 
 export function readingPrompt(details: ScanDetails, students: ClassStudent[]): string {
   const list = students.map((s) => `${s.rollNo}. ${s.name}`).join("\n");
@@ -69,6 +73,7 @@ The class list:
 ${list}
 
 Rules:
+- First fill column: the heading, then each cell below it in order. Then give the rows. The first cell after the heading belongs to the first student row on the page, the second to the second row, and so on, even if the page is tilted.
 - Give one row for each student on the page, using the roll number from the class list. Go line by line: read the name, then follow the same ruled line to the cell, so a value is never taken from the row above or below.
 - Match by name and roll number. If they point to different students, go by the name and set sure to false.
 - Leave out students who are not on the page. Never invent a row.
@@ -111,9 +116,36 @@ export function toScanRows(details: ScanDetails, students: ClassStudent[], readi
   return found > 0 ? rows : null;
 }
 
+/** Which rows two readings differ on, and their share of the rows that were read. */
+function compareRows(first: ScanRow[], second: ScanRow[]) {
+  const differs = first.map((row, i) => row.value !== second[i].value);
+  const read = first.filter((row, i) => row.value !== null || second[i].value !== null).length;
+  return { differs, share: differs.filter(Boolean).length / Math.max(read, 1) };
+}
+
+/** From 0 (the same) to 1. It is 1 if only one of them could read the photo. */
+function difference(details: ScanDetails, students: ClassStudent[], a: Reading, b: Reading): number {
+  const [first, second] = [a, b].map((reading) => toScanRows(details, students, reading));
+  if (!first || !second) return first === second ? 0 : 1;
+  return compareRows(first, second).share;
+}
+
+/** Sometimes a model slips one row down, and then half of the page differs. Reading again usually settles it. */
+export const shouldReadAgain = (details: ScanDetails, students: ClassStudent[], a: Reading, b: Reading) =>
+  difference(details, students, a, b) > CHECK_ALL_ABOVE;
+
+/**
+ * The two readings that agree most, always one from each model:
+ * on a blurry photo, one model can make the same wrong guess twice.
+ */
+export function closestPair(details: ScanDetails, students: ClassStudent[], byFirst: Reading[], bySecond: Reading[]): Reading[] {
+  const pairs = byFirst.flatMap((a) => bySecond.map((b) => ({ pair: [a, b], by: difference(details, students, a, b) })));
+  return pairs.reduce((best, next) => (next.by < best.by ? next : best)).pair;
+}
+
 /**
  * Two AI models read every photo separately, because one model alone can invent marks on a blurry photo and sound sure.
- * Where they differ, the teacher must check. The more they differ, the less we trust the rest of the page.
+ * Where they differ, the value stays empty and the teacher fills it in. The more they differ, the less we trust the rest of the page.
  * With only one reading there is nothing to compare, so every row must be checked.
  */
 export function combineReadings(details: ScanDetails, students: ClassStudent[], readings: Reading[]): ScanRow[] | null {
@@ -122,12 +154,14 @@ export function combineReadings(details: ScanDetails, students: ClassStudent[], 
   if (readings.length === 1) return first.map((row) => ({ ...row, unclear: true }));
   if (!second) return null;
 
-  const differs = first.map((row, i) => row.value !== second[i].value);
-  const read = first.filter((row, i) => row.value !== null || second[i].value !== null).length;
-  const share = differs.filter(Boolean).length / Math.max(read, 1);
+  const { differs, share } = compareRows(first, second);
   if (share > UNREADABLE_ABOVE) return null;
   const checkAll = share > CHECK_ALL_ABOVE;
-  return first.map((row, i) => ({ ...row, unclear: checkAll || row.unclear || second[i].unclear || differs[i] }));
+  return first.map((row, i) => ({
+    ...row,
+    value: differs[i] ? null : row.value,
+    unclear: checkAll || row.unclear || second[i].unclear || differs[i],
+  }));
 }
 
 /** Checks the rows the teacher is saving. Throws if something is wrong, because the page already prevents it. */
