@@ -13,7 +13,7 @@ export function percent(part: number, whole: number): number | null {
   return whole > 0 ? Math.round((part / whole) * 100) : null;
 }
 
-function marksPercent(quizzes: Quiz[]): number | null {
+export function marksPercent(quizzes: Quiz[]): number | null {
   const sum = (pick: (q: Quiz) => number) => quizzes.reduce((total, q) => total + pick(q), 0);
   return percent(sum((q) => q.obtained), sum((q) => q.total));
 }

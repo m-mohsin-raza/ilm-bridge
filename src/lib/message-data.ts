@@ -9,6 +9,7 @@ import {
   fullText,
   greeting,
   isAttendanceLow,
+  noticedFacts,
   problemWith,
   progressFacts,
   progressReason,
@@ -59,6 +60,7 @@ function toMessage(
   const numbers = resultsOn(student, row.absence_date ?? todayInPakistan(new Date(row.created_at)));
   const parentLink = `${siteUrl}/p/${student.parent_token}`;
   const body = fullText(row, { teacherName, className }, parentLink);
+  const noticed = row.noticed?.split("\n") ?? [];
   const approved = row.status === "approved" || row.status === "sent";
   return {
     id: row.id,
@@ -66,7 +68,7 @@ function toMessage(
     studentName: student.name,
     parentName: student.parent_name ?? "",
     kind: row.kind,
-    reason: row.absence_date ? `Absent on ${shortDate(row.absence_date)}` : progressReason(numbers),
+    reason: row.absence_date ? `Absent on ${shortDate(row.absence_date)}` : (noticed[0] ?? progressReason(numbers)),
     language: row.language,
     body,
     greeting: greeting(row.kind, row.language, { teacherName, className }),
@@ -75,7 +77,7 @@ function toMessage(
     signOff: teacherName,
     voiceUrl,
     status: row.status,
-    facts: row.absence_date ? absenceFacts(row.absence_date, numbers) : progressFacts(numbers),
+    facts: row.absence_date ? absenceFacts(row.absence_date, numbers) : [...noticedFacts(noticed), ...progressFacts(numbers)],
     phone: showPhone(student.parent_phone),
     waLink: approved ? whatsappLink(student.parent_phone, body) : null,
     parentLink,
@@ -150,7 +152,7 @@ export async function writeWithGemini(students: ToWrite[]): Promise<Map<number, 
   return written;
 }
 
-function factsFor(student: StudentRecord, language: Lang): ToWrite {
+function factsFor(student: StudentRecord, language: Lang, noticed: string[] = []): ToWrite {
   const numbers = results(student);
   return {
     rollNo: student.roll_no,
@@ -158,18 +160,21 @@ function factsFor(student: StudentRecord, language: Lang): ToWrite {
     language,
     needsHelp: numbers.status !== "on_track",
     attendanceIsLow: isAttendanceLow(numbers),
-    facts: progressFacts(numbers),
+    facts: [...progressFacts(numbers), ...noticedFacts(noticed)],
   };
 }
 
-/** Writes progress messages as drafts. A student's old draft is replaced, so there is never a second one. */
-export async function writeProgress(studentIds: string[], context: MessageContext): Promise<Message[]> {
+/**
+ * Writes progress messages as drafts. A student's old draft is replaced, so there is never a second one.
+ * noticed: what the weekly check found, for each student id.
+ */
+export async function writeProgress(studentIds: string[], context: MessageContext, noticed = new Map<string, string[]>()): Promise<Message[]> {
   const { store } = context;
   const students = await store.students();
   const wanted = students.filter((s) => studentIds.includes(s.id) && s.marks.length > 0);
   if (wanted.length === 0) throw new Error("These students have no marks yet.");
 
-  const texts = await context.write(wanted.map((s) => factsFor(s, s.preferred_language)));
+  const texts = await context.write(wanted.map((s) => factsFor(s, s.preferred_language, noticed.get(s.id))));
   // Read after the slow writing, so a draft made meanwhile is replaced too.
   const existing = await store.list();
   const rows: MessageRow[] = [];
@@ -178,11 +183,12 @@ export async function writeProgress(studentIds: string[], context: MessageContex
     const text = texts.get(student.roll_no);
     if (!text) continue;
     const language = student.preferred_language;
+    const reasons = noticed.get(student.id)?.join("\n") ?? null;
     const draft = existing.find((m) => m.student_id === student.id && m.kind === "progress" && m.status === "draft");
     const updated =
-      draft && (await store.update(draft.id, ["draft"], { ...text, language, created_at: new Date().toISOString() }));
+      draft && (await store.update(draft.id, ["draft"], { ...text, language, noticed: reasons, created_at: new Date().toISOString() }));
     if (updated) rows.push(updated);
-    else fresh.push({ ...text, language, student_id: student.id, kind: "progress", absence_date: null });
+    else fresh.push({ ...text, language, student_id: student.id, kind: "progress", absence_date: null, noticed: reasons });
   }
   rows.push(...(await store.add(fresh)));
   return toMessages(rows, students, context);
@@ -223,7 +229,7 @@ export async function rewriteIn(id: string, language: Lang, context: MessageCont
     const summary = absenceText(student.name, row.absence_date, language);
     return change(id, [row.status], { ...draft, summary, tip: null }, context);
   }
-  const text = (await context.write([factsFor(student, language)])).get(student.roll_no);
+  const text = (await context.write([factsFor(student, language, row.noticed?.split("\n"))])).get(student.roll_no);
   if (!text) throw new Error("No message passed the checks.");
   return change(id, [row.status], { ...draft, ...text, created_at: new Date().toISOString() }, context);
 }

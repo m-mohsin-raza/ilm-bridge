@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { attendancePercent, classResults, percent, shortName, studentResults, studentStatus, topicResults, type Quiz } from "../src/lib/calculate";
+import { classFindings } from "../src/lib/findings";
 import { toClassPart, toStudentPage } from "../src/lib/class-data";
 import { sampleRecords } from "../src/lib/sample-class";
 import type { Attendance, Day } from "../src/lib/types";
@@ -93,6 +94,30 @@ check("two students with the same first name are shown by full name", () => {
 check("Muhammad, Syed or Abdul alone is not a clear name, so the full name is used", () => {
   const names = ["Ali Hassan", "Muhammad Ali", "Mohammad Umar", "M. Saad", "Syeda Hira", "Abdul Rehman", "Maryam Iqbal", "Mahnoor Abbasi"];
   assert.deepEqual(names.map(shortName), ["Ali", "Muhammad Ali", "Mohammad Umar", "M. Saad", "Syeda Hira", "Abdul Rehman", "Maryam", "Mahnoor"]);
+});
+
+const child = (id: string, attendance: string, ...quizzes: Quiz[]) => ({ id, ...studentResults({ days: days(attendance), quizzes }) });
+const fell = (id: string, from: number, to: number) => child(id, "P", quiz("Fractions", from), quiz("Decimals", to, 10, "Maths", "2026-12-20"));
+const reasons = (students: ReturnType<typeof child>[], today = "2026-12-26") => {
+  const { byStudent, aboutClass } = classFindings(students, today);
+  return { byStudent: Object.fromEntries([...byStudent].map(([id, f]) => [id, f.map((x) => x.text)])), aboutClass: aboutClass.map((f) => f.text) };
+};
+check("weekly check: 3 absences in the last 10 school days, not 2, not leave, not long ago", () => {
+  const all = [child("a", "PPAPAPPPPA"), child("b", "PPAPPPPPPA"), child("c", "LLLPPPPPPP"), child("d", "AAAPPPPPPPPPP")];
+  assert.deepEqual(reasons(all, "2026-01-20").byStudent, { a: ["Absent 3 of the last 10 school days"] });
+  assert.deepEqual(reasons(all, "2026-03-20").byStudent, {});
+});
+check("weekly check: marks that fell by 25 points or more in one subject", () => {
+  assert.deepEqual(reasons([fell("a", 8, 5), fell("b", 8, 6), child("c", "P", quiz("Fractions", 1))]).byStudent, {
+    a: ["Maths marks fell from 80% to 50% in the last quiz (Decimals)"],
+  });
+});
+check("weekly check: a hard quiz is about the class, not about every child", () => {
+  const all = [fell("a", 8, 5), fell("b", 7, 4), fell("c", 9, 6), fell("d", 6, 3), fell("e", 9, 2), fell("f", 5, 5)];
+  assert.deepEqual(reasons(all), {
+    byStudent: { e: ["Maths marks fell from 90% to 20% in the last quiz (Decimals)"] },
+    aboutClass: ["Most of the class got lower marks in the last Maths quiz (Decimals, 20 December)"],
+  });
 });
 
 console.log(`\nAll ${count} checks passed.`);

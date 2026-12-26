@@ -19,12 +19,19 @@ export type ClassPage = {
   messagesToReview: number;       // all drafts
   absentToReview: number;         // how many of those are absence alerts
   parentsToTalk: number;          // parents who tapped "I want to talk to the teacher"
+  weeklyCheck: { last: string | null; isAutomatic: boolean }; // last is a moment
   toWrite: string[];              // student ids for writeMessages(), still without a recent message
   students: {
     id: string; rollNo: number; name: string;
     days: Day[]; average: number | null; weakTopics: Topic[]; status: Status;
   }[];
   weakestTopics: { topic: string; subject: string; students: string[] }[];
+};
+
+/** What one check found. Problems that were already in a message are left out. */
+export type WeeklyCheck = {
+  students: { id: string; name: string; reasons: string[]; message: "written" | "failed" | "no_marks" }[];
+  aboutClass: string[];
 };
 
 export type StudentPage = {

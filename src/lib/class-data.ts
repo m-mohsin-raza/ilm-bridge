@@ -113,10 +113,17 @@ async function readMessageCounts(classId: string) {
 
 const NO_MESSAGES = { messagesToReview: 0, parentsToTalk: 0, absentToReview: 0, recentlyWritten: new Set<string>() };
 
+async function readLastCheck(classId: string): Promise<string | null> {
+  const { data, error } = await createDb().from("classes").select("checked_at").eq("id", classId).single();
+  if (error) throw new Error(`Could not read the last check: ${error.message}`);
+  return data.checked_at ?? null;
+}
+
 export async function readClassPage(teacher: Teacher): Promise<ClassPage> {
-  const [records, { recentlyWritten, ...counts }] = await Promise.all([
+  const [records, { recentlyWritten, ...counts }, last] = await Promise.all([
     readStudents(teacher.classId),
     teacher.isClassTeacher ? readMessageCounts(teacher.classId) : NO_MESSAGES,
+    teacher.isClassTeacher ? readLastCheck(teacher.classId) : null,
   ]);
   const part = toClassPart(visibleRecords(records, teacher));
   return {
@@ -124,6 +131,8 @@ export async function readClassPage(teacher: Teacher): Promise<ClassPage> {
     teacherName: teacher.name,
     ...part,
     ...counts,
+    // The timer rings only on the live site.
+    weeklyCheck: { last, isAutomatic: process.env.VERCEL_ENV === "production" && Boolean(process.env.CRON_SECRET) },
     toWrite: !teacher.isClassTeacher ? [] : part.students
       // Without marks there is nothing for the AI to explain yet.
       .filter((s) => s.status !== "on_track" && s.average !== null && !recentlyWritten.has(s.id))

@@ -34,7 +34,7 @@ Open http://localhost:3000/login. Without keys the app runs in sample mode, with
 
 To use a real database and AI:
 1. Copy `.env.example` to `.env.local` and fill in the keys.
-2. In the Supabase SQL Editor, run the files in `db/`: `schema.sql`, then `002-teacher-login.sql`, then `003-voice-notes.sql`, then `004-school-portal.sql`, then `005-student-records.sql`, then `006-parent-link-and-replies.sql`, then `007-phone-alerts.sql`, then `008-notices-and-notes.sql`, then `009-teacher-details.sql`.
+2. In the Supabase SQL Editor, run the files in `db/`: `schema.sql`, then `002-teacher-login.sql`, then `003-voice-notes.sql`, then `004-school-portal.sql`, then `005-student-records.sql`, then `006-parent-link-and-replies.sql`, then `007-phone-alerts.sql`, then `008-notices-and-notes.sql`, then `009-teacher-details.sql`, then `010-weekly-check.sql`.
 3. Run `npm run data:seed`, then `npm run teacher:create` and `npm run school:create`.
 
 To check the code: `npm run test:numbers`, `npm run test:scan`, `npm run test:messages` (no keys needed), then `npm run lint` and `npm run build`.

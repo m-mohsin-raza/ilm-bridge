@@ -34,6 +34,7 @@ export async function getClassPage(): Promise<ClassPage> {
       messagesToReview: drafts.length,
       parentsToTalk: 0,
       absentToReview: drafts.filter((m) => m.kind === "absence").length,
+      weeklyCheck: { last: null, isAutomatic: false },
       toWrite: [],
     };
   }

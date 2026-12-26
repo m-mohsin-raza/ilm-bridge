@@ -21,6 +21,7 @@ export type MessageRow = {
   created_at: string;
   reply?: Reply | null;
   alerted_at?: string | null;
+  noticed?: string | null; // by the weekly check, one reason on each line
 };
 
 const MONTHS_UR = ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"];
@@ -82,6 +83,10 @@ export function progressFacts(results: Results): Facts {
 export function absenceFacts(date: string, results: Results): Facts {
   return [{ title: longDate(date, "en"), lines: ["Marked absent"] }, ...attendanceFact(results)];
 }
+
+/** What the weekly check noticed. */
+export const NOTICED = "Just noticed";
+export const noticedFacts = (noticed: string[]): Facts => (noticed.length > 0 ? [{ title: NOTICED, lines: noticed }] : []);
 
 export const isAttendanceLow = ({ attendancePercent }: Results) =>
   attendancePercent !== null && attendancePercent < LOW_ATTENDANCE_BELOW;
@@ -145,12 +150,13 @@ Write one message for each student below. Use only that student's facts.
 summary: two or three short sentences. Say the child's name in the first sentence.
 - If the facts list something under "Doing well", start with one or two of those, without their marks.
 - Then say what is difficult, with the marks from the quizzes. If there are several weak topics, name at most two. The last quiz listed for a topic is the newest: always give its marks, and older ones only if they help.
-- If attendanceIsLow is true, also say how many school days were missed out of the total in the facts (never "this month") and kindly ask for regular attendance. If it is false, do not mention attendance at all.
-- If needsHelp is false, say clearly that things are going well, and mention the first topic only as something to practise a little.
+- If attendanceIsLow is true, also say how many school days were missed out of the total in the facts (never "this month") and kindly ask for regular attendance. If it is false, do not mention attendance at all, unless "${NOTICED}" is about absences.
+- If the facts list something under "${NOTICED}", that is why the teacher is writing now. Always say it kindly in simple words, with its numbers, before anything else that is difficult.
+- If needsHelp is false, say clearly that the marks are good, and mention the first topic only as something to practise a little. Never say that help is needed.
 - Use only numbers that are in the facts, written as digits. Never work out a new number. Never compare with other students.
 - Do not blame anyone, guess a reason, or make promises.
 
-tip: one activity for today at home that takes about ten minutes. It is for the first topic in the facts and no other.
+tip: one activity for today at home that takes about ten minutes. It is for the first topic in the facts (never "${NOTICED}") and no other.
 - First think what a class 6 child must understand in that topic. The activity must make the child practise exactly that. Counting things or finding any word is not enough.
 - The parent must be able to do it without knowing the subject. Use things every home has, such as roti, coins, ice, water or a newspaper. Nothing to buy and no internet.
 - Say exactly what to do and what to ask the child. For example: for Tenses, the child says one sentence about yesterday, today and tomorrow; for Matter, the child watches ice turn into water and explains solid and liquid; for Geometry, the child finds shapes with right angles at home.

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClassPicker } from "@/app/teacher/class-picker";
+import { WeeklyCheckPanel } from "@/app/teacher/weekly-check-panel";
 import { Button } from "@/components/ui/button";
 import { StatusTag } from "@/components/status-tag";
 import { WriteMessagesPanel } from "@/components/write-messages-panel";
@@ -179,6 +180,7 @@ function MessagesPanel({ classPage, phone = false }: { classPage: ClassPage; pho
           <span className="mt-2 inline-block text-sm font-medium text-[#1448b0]">See messages</span>
         </Link>
       ) : null}
+      <WeeklyCheckPanel weeklyCheck={classPage.weeklyCheck} />
     </div>
   );
 }

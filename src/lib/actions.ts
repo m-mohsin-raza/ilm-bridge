@@ -13,7 +13,8 @@ import { sampleMode } from "./sample-mode";
 import { readClassList, readRegister, saveRegister, saveStudentDay, saveStudentMark } from "./scan-data";
 import { insertStudent, removeStudent } from "./student-data";
 import type { Subject } from "./subjects";
-import type { Attendance, Lang, Message, ScanDetails, ScanResult, ScanRow } from "./types";
+import type { Attendance, Lang, Message, ScanDetails, ScanResult, ScanRow, WeeklyCheck } from "./types";
+import { checkClass, saveCheckTime } from "./weekly-check";
 
 // What the buttons call. Anyone can send a request to these functions,
 // so each one checks the login first and never trusts what it is given.
@@ -139,6 +140,15 @@ export async function writeMessages(studentIds: string[]): Promise<Message[]> {
   const messages = await writeProgress(z.array(messageId).min(1).max(30).parse(studentIds), context);
   refreshTeacherPages();
   return messages;
+}
+
+/** "Check now": the same check that runs every Saturday, for the open class. */
+export async function runWeeklyCheck(): Promise<WeeklyCheck> {
+  const { classId } = await requireClassTeacher();
+  const result = await checkClass(await messageContext());
+  if (!sampleMode) await saveCheckTime(classId);
+  refreshTeacherPages();
+  return result;
 }
 
 /** Urdu / English: writes this message again in that language, as a draft. */

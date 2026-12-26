@@ -4,7 +4,8 @@ import type { MessageRow } from "./messages";
 import { newLinkEnd } from "./parent-link";
 import { createDb } from "./supabase/server";
 
-export type NewMessage = Pick<MessageRow, "student_id" | "language" | "kind" | "summary" | "tip" | "absence_date">;
+export type NewMessage = Pick<MessageRow, "student_id" | "language" | "kind" | "summary" | "tip" | "absence_date" | "noticed">;
+export type LastProgress = Pick<MessageRow, "created_at" | "noticed">;
 
 /** Where the messages of one class are kept: the database, or memory in sample mode. */
 export interface MessageStore {
@@ -15,9 +16,11 @@ export interface MessageStore {
   /** Changes the message only if its status is still one of these. Null if it is not. */
   update(id: string, from: MessageRow["status"][], change: Partial<MessageRow>): Promise<MessageRow | null>;
   add(messages: NewMessage[]): Promise<MessageRow[]>;
+  /** The newest progress message of each student in the last 31 days, also a deleted one. */
+  lastProgress(): Promise<Map<string, LastProgress>>;
 }
 
-const COLUMNS = "id, student_id, language, kind, status, summary, tip, absence_date, audio_url, created_at, reply, alerted_at";
+const COLUMNS = "id, student_id, language, kind, status, summary, tip, absence_date, audio_url, created_at, reply, alerted_at, noticed";
 
 function check(step: string, error: { message: string } | null) {
   if (error) throw new Error(`Could not ${step}: ${error.message}`);
@@ -78,6 +81,18 @@ export function databaseStore(classId: string): MessageStore {
         .overrideTypes<MessageRow[], { merge: false }>();
       check("save the messages", error);
       return data ?? [];
+    },
+    async lastProgress() {
+      const { data, error } = await db
+        .from("messages")
+        .select("student_id, created_at, noticed, students!inner(class_id)")
+        .eq("students.class_id", classId)
+        .eq("kind", "progress")
+        .gte("created_at", new Date(Date.now() - 31 * 86_400_000).toISOString())
+        .order("created_at", { ascending: true })
+        .overrideTypes<(LastProgress & { student_id: string })[], { merge: false }>();
+      check("read the last messages", error);
+      return new Map((data ?? []).map((m) => [m.student_id, m])); // the newest comes last and stays
     },
   };
 }

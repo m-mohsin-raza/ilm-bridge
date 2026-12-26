@@ -62,6 +62,7 @@ export const sampleStore: MessageStore = {
     rows().push(...added);
     return added;
   },
+  lastProgress: async () => new Map(rows().filter((m) => m.kind === "progress").map((m) => [m.student_id, m])),
 };
 
 /** The voice is real in sample mode too, it needs no key. The whole file is inside the link. */
