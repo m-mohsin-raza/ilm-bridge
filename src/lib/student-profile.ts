@@ -11,11 +11,12 @@ export const STATUS_LABEL: Record<StudentStatus, string> = { active: "Studying",
 /** What the school types. The last four may stay empty. */
 export type ProfileForm = StudentForm & { admissionNo: string; admissionDate: string; dateOfBirth: string; address: string };
 
-const emptyIsNull = (text: string) => text.trim() || null;
-const pastDay = z
+export const emptyIsNull = (text: string) => text.trim() || null;
+/** A date up to today, or null if the box is empty. */
+export const pastDay = z
   .string()
   .transform(emptyIsNull)
-  .pipe(z.iso.date("Choose a correct date.").refine((day) => day >= "1980-01-01" && day <= todayInPakistan(), "Choose a date that is not in the future.").nullable());
+  .pipe(z.iso.date("Choose a correct date.").refine((day) => day >= "1930-01-01" && day <= todayInPakistan(), "Choose a date that is not in the future.").nullable());
 
 const profileForm = studentForm.extend({
   admissionNo: z.string().transform(emptyIsNull).pipe(z.string().max(30, "Use 30 letters or fewer.").nullable()),

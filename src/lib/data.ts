@@ -121,14 +121,15 @@ export async function getSchool(): Promise<School> {
   if (!sampleMode) return readSchool();
   const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
   const all = (teacher: string | null) => ({ Maths: teacher, English: teacher, Urdu: teacher, Science: teacher });
+  const details = { phone: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", address: "", emergencyPhone: "" };
   return {
     classes: [
       { id: SAMPLE_CLASS, name: "Class 6-A", students: 20, classTeacher: id(3), subjects: { ...all(id(3)), Maths: id(4) } },
       { id: id(2), name: "Class 6-B", students: 0, classTeacher: null, subjects: all(null) },
     ],
     teachers: [
-      { id: id(3), name: "Miss Ayesha", email: "ayesha@school.example", phone: "", active: true },
-      { id: id(4), name: "Sir Bilal", email: "bilal@school.example", phone: "", active: true },
+      { id: id(3), name: "Miss Ayesha", email: "ayesha@school.example", active: true, ...details },
+      { id: id(4), name: "Sir Bilal", email: "bilal@school.example", active: true, ...details },
     ],
   };
 }

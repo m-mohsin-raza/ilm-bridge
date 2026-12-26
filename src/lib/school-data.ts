@@ -2,7 +2,7 @@ import "server-only";
 import { isAuthApiError } from "@supabase/supabase-js";
 import { randomInt } from "node:crypto";
 import { SUBJECTS, type Subject } from "./subjects";
-import type { Assignment, School, SchoolResult } from "./school";
+import type { Assignment, School, SchoolResult, TeacherDetails } from "./school";
 import { showPhone } from "./messages";
 import { createDb } from "./supabase/server";
 
@@ -26,7 +26,7 @@ export async function readSchool(): Promise<School> {
   const [classes, subjects, teachers] = await Promise.all([
     db.from("classes").select("id, name, teacher_id, students(count)").eq("students.status", "active"),
     db.from("class_subjects").select("class_id, subject, teacher_id"),
-    db.from("staff").select("user_id, name, email, phone, active").eq("role", "teacher").order("name"),
+    db.from("staff").select("user_id, name, email, phone, active, qualification, experience_years, joining_date, date_of_birth, address, emergency_phone").eq("role", "teacher").order("name"),
   ]);
   check("read the classes", classes.error);
   check("read the subjects", subjects.error);
@@ -45,7 +45,19 @@ export async function readSchool(): Promise<School> {
       }))
       // numeric: Class 10-A comes after Class 9-A
       .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true })),
-    teachers: teachers.data!.map((t) => ({ id: t.user_id, name: t.name, email: t.email, phone: showPhone(t.phone), active: t.active })),
+    teachers: teachers.data!.map((t) => ({
+      id: t.user_id,
+      active: t.active,
+      name: t.name,
+      email: t.email,
+      phone: showPhone(t.phone),
+      qualification: t.qualification ?? "",
+      experience: t.experience_years?.toString() ?? "",
+      joiningDate: t.joining_date ?? "",
+      dateOfBirth: t.date_of_birth ?? "",
+      address: t.address ?? "",
+      emergencyPhone: showPhone(t.emergency_phone),
+    })),
   };
 }
 
@@ -101,30 +113,43 @@ export async function saveAssignment(classId: string, { classTeacher, subjects }
   return { ok: true };
 }
 
+const detailColumns = ({ name, phone, qualification, address, experience, joiningDate, dateOfBirth, emergencyPhone }: TeacherDetails) => ({
+  name, phone, qualification, address,
+  experience_years: experience,
+  joining_date: joiningDate,
+  date_of_birth: dateOfBirth,
+  emergency_phone: emergencyPhone,
+});
+
 /**
  * Makes the login and gives back its first password. It is not kept anywhere, so show it once.
  * first_password makes the teacher choose their own one at the first login.
  */
-export async function insertTeacher(teacher: { name: string; email: string; phone: string | null }): Promise<SchoolResult<{ password: string }>> {
+export async function insertTeacher(teacher: TeacherDetails & { email: string }): Promise<SchoolResult<{ password: string }>> {
   const db = createDb();
   const password = newPassword();
   const { data, error } = await db.auth.admin.createUser({ email: teacher.email, password, email_confirm: true, app_metadata: { first_password: true } });
   if (isAuthApiError(error) && error.code === "email_exists") return { ok: false, error: "This email already has an account." };
   check("make the login", error);
 
-  const saved = await db.from("staff").insert({ user_id: data.user!.id, ...teacher, role: "teacher" });
+  const saved = await db.from("staff").insert({ user_id: data.user!.id, email: teacher.email, ...detailColumns(teacher), role: "teacher" });
   if (saved.error) await db.auth.admin.deleteUser(data.user!.id); // so the same email can be tried again
   check("save the teacher", saved.error);
   return { ok: true, password };
 }
 
-export async function changeTeacher(id: string, change: { name?: string; phone?: string | null; active?: boolean }): Promise<void> {
+async function updateTeacher(id: string, change: ReturnType<typeof detailColumns> | { active: boolean }): Promise<void> {
   const db = createDb();
   const { data, error } = await db.from("staff").update(change).eq("user_id", id).eq("role", "teacher").select("user_id");
   check("save the teacher", error);
   if (data!.length === 0) throw new Error("There is no such teacher.");
-  if (change.name === undefined) return;
-  const renamed = await db.from("classes").update({ teacher_name: change.name }).eq("teacher_id", id);
+}
+
+export const switchTeacher = (id: string, active: boolean) => updateTeacher(id, { active });
+
+export async function changeTeacher(id: string, details: TeacherDetails): Promise<void> {
+  await updateTeacher(id, detailColumns(details));
+  const renamed = await createDb().from("classes").update({ teacher_name: details.name }).eq("teacher_id", id);
   check("save the name on the classes", renamed.error);
 }
 

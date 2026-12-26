@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,8 +55,34 @@ function LoginCard({ login, hasClass, onClose }: { login: Login; hasClass: boole
   );
 }
 
+const EMPTY: TeacherForm = { name: "", email: "", phone: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", emergencyPhone: "", address: "" };
+
+/** The same boxes for a new teacher and for changing one. id keeps the boxes of two teachers apart. */
+function TeacherFields({ id, form, onChange, isNew = false }: { id: string; form: TeacherForm; onChange: (form: TeacherForm) => void; isNew?: boolean }) {
+  const box = (key: keyof TeacherForm) => ({
+    id: `${id}-${key}`,
+    autoComplete: "off",
+    value: form[key],
+    onChange: (event: ChangeEvent<HTMLInputElement>) => onChange({ ...form, [key]: event.target.value }),
+    className: BOX,
+  });
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <Field id={`${id}-name`} label="Full name"><Input {...box("name")} maxLength={60} placeholder="Ayesha Khan" /></Field>
+      <Field id={`${id}-email`} label={isNew ? "Email (used to log in)" : "Email (cannot be changed)"}><Input {...box("email")} type="email" maxLength={254} placeholder="ayesha@school.example" disabled={!isNew} /></Field>
+      <Field id={`${id}-phone`} label="WhatsApp number"><Input {...box("phone")} type="tel" maxLength={20} placeholder="0300 1234567" /></Field>
+      <Field id={`${id}-qualification`} label="Qualification (optional)"><Input {...box("qualification")} maxLength={100} placeholder="MSc Mathematics, BEd" /></Field>
+      <Field id={`${id}-experience`} label="Experience in years (optional)"><Input {...box("experience")} inputMode="numeric" maxLength={2} placeholder="5" /></Field>
+      <Field id={`${id}-joiningDate`} label="Joining date (optional)"><Input {...box("joiningDate")} type="date" /></Field>
+      <Field id={`${id}-dateOfBirth`} label="Date of birth (optional)"><Input {...box("dateOfBirth")} type="date" /></Field>
+      <Field id={`${id}-emergencyPhone`} label="Emergency number (optional)"><Input {...box("emergencyPhone")} type="tel" maxLength={20} placeholder="0300 7654321" /></Field>
+      <Field id={`${id}-address`} label="Address (optional)"><Input {...box("address")} maxLength={200} placeholder="Street, area, city" /></Field>
+    </div>
+  );
+}
+
 function AddTeacher() {
-  const [form, setForm] = useState({ name: "", email: "", phone: "" });
+  const [form, setForm] = useState(EMPTY);
   const [login, setLogin] = useState<Login | null>(null);
   const { error, isPending, save } = useSave();
 
@@ -64,29 +90,28 @@ function AddTeacher() {
     event.preventDefault();
     save(() => addTeacher(form), "Teacher added", ({ password }) => {
       setLogin({ name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone, password });
-      setForm({ name: "", email: "", phone: "" });
+      setForm(EMPTY);
     });
   }
 
   return (
     <form onSubmit={submit} noValidate className="rounded-[16px] border border-[#e2e6ee] p-5 md:p-6">
-      <h2 className="text-lg font-semibold text-[#131f35]">Add a teacher</h2>
-      <fieldset disabled={isPending} className="mt-4 grid gap-4 md:grid-cols-[minmax(0,240px)_minmax(0,280px)_minmax(0,220px)_auto] md:items-end md:justify-start">
-        <Field id="teacher-name" label="Name">
-          <Input id="teacher-name" autoComplete="off" maxLength={60} placeholder="Miss Ayesha" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={BOX} />
-        </Field>
-        <Field id="teacher-email" label="Email">
-          <Input id="teacher-email" type="email" autoComplete="off" maxLength={254} placeholder="ayesha@school.example" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={BOX} />
-        </Field>
-        <Field id="teacher-phone" label="WhatsApp number (optional)">
-          <Input id="teacher-phone" type="tel" inputMode="tel" autoComplete="off" maxLength={20} placeholder="0300 1234567" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={BOX} />
-        </Field>
-        <Button type="submit" className="h-[46px] rounded-[10px] px-6">{isPending ? "Adding..." : "Add teacher"}</Button>
-      </fieldset>
+      <h2 className="mb-4 text-lg font-semibold text-[#131f35]">Add a teacher</h2>
+      <fieldset disabled={isPending}><TeacherFields id="teacher" form={form} onChange={setForm} isNew /></fieldset>
       <ErrorText>{error}</ErrorText>
+      <Button type="submit" disabled={isPending} className="mt-5 h-[46px] rounded-[10px] px-6">{isPending ? "Adding..." : "Add teacher"}</Button>
       {login ? <LoginCard login={login} hasClass={false} onClose={() => setLogin(null)} /> : null}
     </form>
   );
+}
+
+/** "MSc Mathematics, 5 years of experience, joined in 2024" */
+function background({ qualification, experience, joiningDate }: SchoolTeacher): string {
+  return [
+    qualification,
+    experience && `${experience} ${experience === "1" ? "year" : "years"} of experience`,
+    joiningDate && `joined in ${joiningDate.slice(0, 4)}`,
+  ].filter(Boolean).join(", ");
 }
 
 /** "Class teacher of Class 6-A", "Maths in Class 6-B" */
@@ -108,6 +133,7 @@ function TeacherRow({ teacher, classes }: { teacher: SchoolTeacher; classes: Sch
   const [asking, setAsking] = useState<Asking | null>(null);
   const [password, setPassword] = useState<string | null>(null);
   const work = jobs(teacher, classes);
+  const about = background(teacher);
 
   function show(next: { edit?: TeacherForm; asking?: Asking }) {
     setError(null);
@@ -130,10 +156,11 @@ function TeacherRow({ teacher, classes }: { teacher: SchoolTeacher; classes: Sch
             {teacher.active ? null : <span className="ml-2 rounded-full bg-[#f1f3f6] px-2 py-1 text-xs font-medium text-[#586478]">Turned off</span>}
           </h3>
           <p className="mt-1 break-all text-sm text-[#586478]">{teacher.email}{teacher.phone ? `, ${teacher.phone}` : ""}</p>
+          {about ? <p className="mt-1 text-sm text-[#586478]">{about}</p> : null}
           <p className="mt-1 text-sm text-[#131f35]">{work.length > 0 ? work.join(". ") : "No class yet. Choose one on the Classes page."}</p>
         </div>
         <div className="flex flex-wrap gap-5">
-          <button type="button" disabled={isPending} onClick={() => show({ edit: { name: teacher.name, phone: teacher.phone } })} className={TEXT_BUTTON}>Edit</button>
+          <button type="button" disabled={isPending} onClick={() => show({ edit: teacher })} className={TEXT_BUTTON}>Edit</button>
           <button type="button" disabled={isPending} onClick={() => show({ asking: "password" })} className={TEXT_BUTTON}>New password</button>
           {teacher.active
             ? <button type="button" disabled={isPending} onClick={() => show({ asking: "off" })} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Turn off</button>
@@ -143,16 +170,13 @@ function TeacherRow({ teacher, classes }: { teacher: SchoolTeacher; classes: Sch
       </div>
 
       {edit ? (
-        <form onSubmit={(event) => { event.preventDefault(); save(() => editTeacher(teacher.id, edit), "Changes saved", () => setEdit(null)); }} className="mt-4 rounded-[12px] bg-[#f7f9fd] p-4">
-          <fieldset disabled={isPending} className="flex flex-wrap items-end gap-3">
-            <Field id={`name-${teacher.id}`} label="Name">
-              <Input id={`name-${teacher.id}`} maxLength={60} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} className={BOX} />
-            </Field>
-            <Field id={`phone-${teacher.id}`} label="WhatsApp number (optional)">
-              <Input id={`phone-${teacher.id}`} type="tel" inputMode="tel" maxLength={20} value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} className={BOX} />
-            </Field>
-            <Button type="submit" className="h-[46px] rounded-[10px] px-5">Save</Button>
-            <Button type="button" variant="outline" onClick={() => show({})} className="h-[46px] rounded-[10px] px-5">Cancel</Button>
+        <form onSubmit={(event) => { event.preventDefault(); save(() => editTeacher(teacher.id, edit), "Changes saved", () => setEdit(null)); }} noValidate className="mt-4 rounded-[12px] bg-[#f7f9fd] p-4">
+          <fieldset disabled={isPending}>
+            <TeacherFields id={`t-${teacher.id}`} form={edit} onChange={setEdit} />
+            <div className="mt-4 flex gap-3">
+              <Button type="submit" className="h-[42px] rounded-[10px] px-5">Save</Button>
+              <Button type="button" variant="outline" onClick={() => show({})} className="h-[42px] rounded-[10px] px-5">Cancel</Button>
+            </div>
           </fieldset>
         </form>
       ) : null}

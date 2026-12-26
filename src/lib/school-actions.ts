@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireAdmin } from "./auth";
 import { sampleMode } from "./sample-mode";
 import { assignment, className, teacherDetails, teacherForm, type Assignment, type ClassForm, type SchoolResult, type TeacherForm } from "./school";
-import { changeTeacher, insertClass, insertTeacher, removeClass, removeTeacher, resetPassword, saveAssignment, updateClassName } from "./school-data";
+import { changeTeacher, insertClass, insertTeacher, removeClass, removeTeacher, resetPassword, saveAssignment, switchTeacher, updateClassName } from "./school-data";
 import { resetLink } from "./parent-access";
 import { deleteForever, saveProfile, saveStatus } from "./school-students";
 import { checkProfile, type ProfileForm, type StudentStatus } from "./student-profile";
@@ -47,7 +47,7 @@ export async function assignTeachers(classId: string, choice: Assignment): Promi
 }
 
 /** Gives back the first password. Show it once, it is not kept. */
-export async function addTeacher(form: TeacherForm & { email: string }): Promise<SchoolResult<{ password: string }>> {
+export async function addTeacher(form: TeacherForm): Promise<SchoolResult<{ password: string }>> {
   await requireAdmin();
   const checked = teacherForm.safeParse(form);
   if (!checked.success) return { ok: false, error: checked.error.issues[0].message };
@@ -71,7 +71,7 @@ export async function editTeacher(id: string, form: TeacherForm): Promise<School
 export async function setTeacherActive(id: string, active: boolean): Promise<SchoolResult> {
   await requireAdmin();
   return change(async () => {
-    await changeTeacher(guid.parse(id), { active: z.boolean().parse(active) });
+    await switchTeacher(guid.parse(id), z.boolean().parse(active));
     return { ok: true };
   });
 }
