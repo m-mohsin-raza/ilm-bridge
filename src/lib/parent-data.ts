@@ -1,6 +1,8 @@
 import "server-only";
 import { DAYS_SHOWN, topicKey, WEAK_BELOW } from "./calculate";
 import { results, STUDENT_COLUMNS, WEEK_MS, type StudentRecord } from "./class-data";
+import { readUnpaidFees } from "./fee-data";
+import type { ParentFee } from "./fees";
 import type { MessageRow } from "./messages";
 import { todayInPakistan } from "./register";
 import type { Notice, StudyNote } from "./share";
@@ -48,7 +50,7 @@ export function toParentPage(
   alert: ApprovedMessage | null = null,
   links: Map<string, string> = new Map(),
   older: ApprovedMessage[] = [],
-  shared: { notices: Notice[]; notes: StudyNote[] } = { notices: [], notes: [] },
+  shared: { notices: Notice[]; notes: StudyNote[]; fees: ParentFee[] } = { notices: [], notes: [], fees: [] },
 ): ParentPage {
   const absence = alert && isCurrent(alert, student) ? alert : null;
   const voiceUrl = (m: ApprovedMessage) => (m.audio_url && links.get(m.audio_url)) || null;
@@ -65,6 +67,7 @@ export function toParentPage(
     topics,
     days,
     notices: shared.notices,
+    fees: shared.fees,
     notes: notesFor(shared.notes, topics),
     updates: latestUpdates(student, older, absence?.absence_date ?? null),
   };
@@ -101,13 +104,14 @@ export async function readParentPage(token: string): Promise<ParentPage | null> 
     if (messageError) throw new Error(`Could not read the teacher's message: ${messageError.message}`);
     return data ?? [];
   };
-  const [[message = null, ...older], [alert = null], notices, notes] = await Promise.all([
+  const [[message = null, ...older], [alert = null], notices, notes, fees] = await Promise.all([
     newest("progress", 1 + UPDATES_SHOWN),
     newest("absence", 1),
     readNotices(student.classes.id),
     readNotes(student.classes.id),
+    readUnpaidFees(student.id),
   ]);
 
   const links = await storedVoices().links([message, alert].flatMap((m) => m?.audio_url ?? []));
-  return toParentPage(student, student.classes.name, message, alert, links, older, { notices, notes });
+  return toParentPage(student, student.classes.name, message, alert, links, older, { notices, notes, fees });
 }

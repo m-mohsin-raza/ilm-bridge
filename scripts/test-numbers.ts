@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import { attendancePercent, classResults, percent, shortName, studentResults, studentStatus, topicResults, type Quiz } from "../src/lib/calculate";
 import { classFindings } from "../src/lib/findings";
+import { feeForm, feeReminder } from "../src/lib/fees";
+import { schoolOverview } from "../src/lib/overview";
 import { toClassPart, toStudentPage } from "../src/lib/class-data";
 import { sampleRecords } from "../src/lib/sample-class";
 import type { Attendance, Day } from "../src/lib/types";
@@ -118,6 +120,36 @@ check("weekly check: a hard quiz is about the class, not about every child", () 
     byStudent: { e: ["Maths marks fell from 90% to 20% in the last quiz (Decimals)"] },
     aboutClass: ["Most of the class got lower marks in the last Maths quiz (Decimals, 20 December)"],
   });
+});
+
+check("overview: every student counts the same, and only today's attendance is today", () => {
+  const pupil = (id: string, attendance: string, ...quizzes: Quiz[]) => ({ ...child(id, attendance, ...quizzes), name: id, rollNo: 1 });
+  const room = (id: string, students: ReturnType<typeof pupil>[]) => ({ id, name: id, teacherName: null, drafts: 1, toTalk: 0, ...classResults(students) });
+  const big = room("A", [pupil("a", "PP", quiz("Fractions", 8)), pupil("b", "PA", quiz("Fractions", 2)), pupil("c", "PP")]);
+  const small = room("B", [pupil("d", "P", quiz("Fractions", 2))]);
+  const day2 = big.lastDate!;
+  const all = schoolOverview([big, small, room("C", [])], day2);
+  assert.equal(all.students, 4);
+  assert.deepEqual(all.today, { present: 2, marked: 3, classesMarked: 1 });
+  assert.equal(all.average, 40); // 80, 20 and 20. No marks is not 0.
+  assert.deepEqual(all.classes.map((c) => c.average), [50, 20, null]);
+  assert.deepEqual(all.atRisk.map((s) => s.id), ["b"]);
+  assert.deepEqual(all.weakTopics, [{ topic: "Fractions", subject: "Maths", students: 2, classes: ["A", "B"] }]);
+  assert.equal(schoolOverview([], day2).average, null);
+});
+check("fees: the form accepts 3,000 and refuses 0, minus, halves and wrong dates", () => {
+  const form = { classId: "", studentId: "", title: " January  fee ", amount: "3,000", dueDate: "2027-01-10" };
+  const good = feeForm.parse(form);
+  assert.deepEqual([good.title, good.amount], ["January fee", 3000]);
+  for (const wrong of [{ amount: "0" }, { amount: "-5" }, { amount: "99.5" }, { amount: "" }, { dueDate: "" }, { dueDate: "2027-02-30" }, { title: " " }, { classId: "x" }]) {
+    assert.equal(feeForm.safeParse({ ...form, ...wrong }).success, false, JSON.stringify(wrong));
+  }
+});
+check("fees: the reminder is in the parent's language and knows if the date has passed", () => {
+  const fee = { title: "January fee", amount: 3000, dueDate: "2027-01-10", studentName: "Ali Hassan" };
+  assert.match(feeReminder(fee, "en", "2027-01-10"), /January fee for Ali is not paid yet[^]*Rs 3,000\nPlease pay by 10 January\./);
+  assert.match(feeReminder(fee, "en", "2027-01-11"), /It was due on 10 January/);
+  assert.match(feeReminder(fee, "ur", "2027-01-11"), /3,000 روپے[^]*گزر چکی ہے: اتوار 10 جنوری/);
 });
 
 console.log(`\nAll ${count} checks passed.`);

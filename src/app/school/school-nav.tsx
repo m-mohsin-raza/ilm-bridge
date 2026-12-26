@@ -4,9 +4,11 @@ import { usePathname } from "next/navigation";
 import { NavTabs } from "@/components/nav-tabs";
 
 const tabs = [
+  { label: "Overview", href: "/school/overview" },
   { label: "Classes", href: "/school" },
   { label: "Students", href: "/school/students" },
   { label: "Teachers", href: "/school/teachers" },
+  { label: "Fees", href: "/school/fees" },
 ];
 
 export function SchoolTabs({ pathname }: { pathname: string }) {
@@ -16,6 +18,6 @@ export function SchoolTabs({ pathname }: { pathname: string }) {
 export function SchoolNav() {
   const pathname = usePathname();
   // One class belongs to Classes, one student to Students.
-  const tab = tabs.findLast(({ href }) => pathname === href || pathname.startsWith(`${href}/`));
+  const tab = tabs.filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`)).sort((a, b) => b.href.length - a.href.length)[0];
   return <SchoolTabs pathname={tab?.href ?? ""} />;
 }

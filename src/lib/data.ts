@@ -6,6 +6,11 @@ import { readClassPage, readStudentPage, toClassPart, toStudentPage } from "./cl
 import { messageContext } from "./message-context";
 import { listMessages } from "./message-data";
 import { readParentPage, toParentPage } from "./parent-data";
+import { readFees } from "./fee-data";
+import type { FeesPage } from "./fees";
+import { schoolOverview, type Overview } from "./overview";
+import { readOverview } from "./overview-data";
+import { todayInPakistan } from "./register";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readScanForm, toScanForm } from "./scan-data";
 import type { School } from "./school";
@@ -161,6 +166,22 @@ export async function getProfile(id: string) {
   await requireAdmin();
   if (sampleMode) return (await sampleProfiles()).find((s) => s.profile.id === id) ?? null;
   return z.guid().safeParse(id).success ? readProfile(id) : null;
+}
+
+/** The whole school on one page. */
+export async function getOverview(): Promise<Overview> {
+  await requireAdmin();
+  await connection(); // "today" must be fresh
+  if (!sampleMode) return readOverview();
+  const { sampleRecords } = await import("./sample-class");
+  return schoolOverview([{ id: SAMPLE_CLASS, name: "Class 6-A", teacherName: "Miss Ayesha", drafts: 0, toTalk: 0, ...toClassPart(sampleRecords()) }], todayInPakistan());
+}
+
+/** All fees. Only for the school. */
+export async function getFees(): Promise<FeesPage> {
+  await requireAdmin();
+  await connection();
+  return { fees: sampleMode ? [] : await readFees(), today: todayInPakistan() };
 }
 
 /** One class for the school, or null. Then call notFound(). */

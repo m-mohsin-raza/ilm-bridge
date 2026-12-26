@@ -5,6 +5,7 @@ import { AttendanceCalendar, dayMonth } from "@/components/attendance-calendar";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
 import { VoicePlayer } from "@/components/voice-player";
 import { getParentPage } from "@/lib/data";
+import { rupees } from "@/lib/fees";
 import { longDate, momentInPakistan } from "@/lib/messages";
 import { WEAK_BELOW } from "@/lib/calculate";
 import { parentAccess } from "@/lib/parent-access";
@@ -113,6 +114,30 @@ function ClassNotices({ notices, language }: { notices: ParentPage["notices"]; l
   );
 }
 
+function UnpaidFees({ fees, language }: { fees: ParentPage["fees"]; language: Lang }) {
+  if (fees.length === 0) return null;
+  const isUrdu = language === "ur";
+  return (
+    <section className="mt-4 rounded-[16px] border border-[#e2e6ee] p-5">
+      <h2 className="text-[18px] font-bold">{isUrdu ? "فیس باقی ہے" : "Fees to pay"}</h2>
+      <ul className="divide-y divide-[#e2e6ee]">
+        {fees.map((fee) => (
+          <li key={fee.id} className="flex flex-wrap items-center justify-between gap-x-3 py-3">
+            <span>
+              <span className="block text-[16px] font-medium [overflow-wrap:anywhere]"><bdi>{fee.title}</bdi></span>
+              <span className={`block text-[14px] ${fee.isLate ? "text-[#b02a2d]" : "text-[#586478]"}`}>
+                {isUrdu ? (fee.isLate ? "آخری تاریخ گزر چکی ہے: " : "آخری تاریخ: ") : fee.isLate ? "Was due on " : "Pay by "}{longDate(fee.dueDate, language)}
+              </span>
+            </span>
+            <span className="text-[18px] font-bold text-[#0c2d6f]">{isUrdu ? `${rupees(fee.amount)} روپے` : `Rs ${rupees(fee.amount)}`}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[14px] text-[#586478]">{isUrdu ? "اگر آپ فیس دے چکے ہیں تو اسکول کو بتا دیں۔" : "If you have already paid, please tell the school."}</p>
+    </section>
+  );
+}
+
 const NOTES_SHOWN = 8;
 
 function NotesForChild({ notes, language }: { notes: ParentPage["notes"]; language: Lang }) {
@@ -211,6 +236,7 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
         </div>
       </div>
       <ClassNotices notices={data.notices} language={language} />
+      <UnpaidFees fees={data.fees} language={language} />
       <NotesForChild notes={data.notes} language={language} />
       {key ? <AlertSwitch token={token} alertKey={key} language={language} /> : null}
     </ParentMain>

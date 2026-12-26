@@ -77,13 +77,15 @@ async function send(phone: PhoneRow, text: string, lastTry = false): Promise<boo
   }
 }
 
-function alertText(language: Lang, about: { child: string } | { className: string }, token: string): string {
+function alertText(language: Lang, about: { child: string; from?: "school" } | { className: string }, token: string): string {
   const urdu = language === "ur";
   const notice = "className" in about;
   return JSON.stringify({
     title: urdu ? "اسکول کا نیا پیغام" : "New message from school",
     body: notice
       ? urdu ? `${about.className} کے لیے نیا نوٹس` : `New notice for ${about.className}`
+      : about.from === "school"
+        ? urdu ? `${about.child} کے بارے میں اسکول کا پیغام پڑھیں` : `Read the school's message about ${about.child}`
       : urdu ? `${about.child} کے بارے میں ٹیچر کا پیغام پڑھیں` : `Read the teacher's message about ${about.child}`,
     language,
     url: `/p/${token}`,
@@ -107,6 +109,27 @@ export async function alertClass(classId: string, className: string): Promise<nu
   } catch (error) {
     console.error("Class alerts:", error instanceof Error ? error.message : error);
     return 0;
+  }
+}
+
+/** An alert does not say that it is about money. Gives back the students whose parent got one. Never throws, like alertParents(). */
+export async function alertAboutFees(studentIds: string[]): Promise<string[]> {
+  if (!alertKey() || studentIds.length === 0) return [];
+  try {
+    const wanted = new Set(studentIds);
+    // All phones, because hundreds of ids would make the address of the request too long.
+    const { data, error } = await createDb()
+      .from("alert_phones")
+      .select("id, student_id, link_token, endpoint, p256dh, auth, students!inner(name, parent_token, preferred_language)")
+      .eq("students.status", "active")
+      .overrideTypes<(PhoneRow & { link_token: string; students: { name: string; parent_token: string; preferred_language: Lang } })[], { merge: false }>();
+    if (error) throw new Error(error.message);
+    const phones = data.filter((p) => wanted.has(p.student_id) && p.link_token === p.students.parent_token);
+    const results = await Promise.all(phones.map((p) => send(p, alertText(p.students.preferred_language, { child: shortName(p.students.name), from: "school" }, p.link_token))));
+    return [...new Set(phones.filter((_, i) => results[i]).map((p) => p.student_id))];
+  } catch (error) {
+    console.error("Fee alerts:", error instanceof Error ? error.message : error);
+    return [];
   }
 }
 

@@ -11,6 +11,8 @@ import { Label } from "@/components/ui/label";
 import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
 import { Spinner } from "@/components/spinner";
 import { readPhoto, saveRecords } from "@/lib/actions";
+import { readSheet } from "@/lib/read-sheet";
+import { emptySheet, guessColumn, readColumn, type SheetTable } from "@/lib/sheet";
 import { shrinkPhoto } from "@/lib/shrink-photo";
 import type { Attendance, ScanDetails, ScanForm, ScanRow } from "@/lib/types";
 
@@ -31,6 +33,7 @@ type ScanState = {
   busy: boolean;
   photoViewer: boolean;
   byHand: boolean;
+  sheet: { table: SheetTable; column: number | null; notInClass: string[] } | null; // from an Excel file
   saveError: boolean;
 };
 
@@ -79,12 +82,15 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
     busy: false,
     photoViewer: false,
     byHand: false,
+    sheet: null,
     saveError: false,
   });
   const [edited, setEdited] = useState<string[]>([]); // students the teacher has filled in or corrected
   const currentRead = useRef(0); // goes up on Cancel, so a late answer is ignored
   const cameraInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
+  const sheetInput = useRef<HTMLInputElement>(null);
+  const [sheetError, setSheetError] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -118,7 +124,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
     const update = (change: Partial<ScanState>) => {
       if (read === currentRead.current) setScan((current) => ({ ...current, busy: false, ...change }));
     };
-    setScan((current) => ({ ...current, screen: "reading", photo, previewUrl, busy: true, byHand: false, saveError: false }));
+    setScan((current) => ({ ...current, screen: "reading", photo, previewUrl, busy: true, byHand: false, sheet: null, saveError: false }));
     try {
       const result = await readPhoto(details, photo);
       if (result.ok) update({ screen: "check", rows: result.rows });
@@ -170,6 +176,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
       ...current,
       screen: "check",
       byHand: true,
+      sheet: null,
       rows: scanForm.emptyRows,
       busy: false,
       saveError: false,
@@ -178,7 +185,42 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
 
   function retakePhoto() {
     clearPhoto();
-    setScan((current) => ({ ...current, rows: [], photoViewer: false }));
+    setScan((current) => ({ ...current, rows: [], sheet: null, photoViewer: false }));
+  }
+
+  function showColumn(table: SheetTable, column: number | null) {
+    const { rows, notInClass } = readColumn(table, column, details, scanForm.emptyRows);
+    setEdited([]);
+    setScan((current) => ({
+      ...current, screen: "check", byHand: false, sheet: { table, column, notInClass }, rows, photo: null, previewUrl: null, busy: false, saveError: false,
+    }));
+  }
+
+  async function onSheetChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || scan.busy || !validForm) return;
+    setSheetError(null);
+    setScan((current) => ({ ...current, busy: true }));
+    const sheet = await readSheet(file);
+    if (sheet.ok) return showColumn(sheet.table, guessColumn(sheet.table, details));
+    setSheetError(sheet.error);
+    setScan((current) => ({ ...current, busy: false }));
+  }
+
+  function changeColumn(value: string) {
+    if (!scan.sheet) return;
+    if (edited.length > 0 && !window.confirm("Read another column? Your changes in this table will be cleared.")) return;
+    showColumn(scan.sheet.table, value === "" ? null : Number(value));
+  }
+
+  function downloadEmptySheet() {
+    const url = URL.createObjectURL(new Blob([emptySheet(scan.kind, scanForm.emptyRows)], { type: "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${className} ${scan.kind}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   function leaveTable() {
@@ -223,7 +265,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
   async function saveCheck() {
     if (!canSave) return;
     // A guess from a blurry photo must never be saved by accident.
-    if (unclearCount > 0 && !window.confirm(`${unclearCount} ${unclearCount === 1 ? "student still says" : "students still say"} "Please check". Save only if you have checked them with the paper. Save now?`)) return;
+    if (unclearCount > 0 && !window.confirm(`${unclearCount} ${unclearCount === 1 ? "student still says" : "students still say"} "Please check". Save only if you have checked them with the ${scan.sheet ? "sheet" : "paper"}. Save now?`)) return;
     setScan((current) => ({ ...current, busy: true, saveError: false }));
     try {
       const saved = await saveRecords(details, scan.rows);
@@ -292,7 +334,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
       <>
         {/* Marks belong to the subject teacher, attendance to the class teacher. */}
         <fieldset hidden={!scanForm.canTakeAttendance || scanForm.subjects.length === 0}>
-          <legend className="mb-2 text-sm font-medium text-[#131f35]">What is in the photo?</legend>
+          <legend className="mb-2 text-sm font-medium text-[#131f35]">What do you want to add?</legend>
           <div className="flex w-full rounded-[10px] bg-[#f1f3f6] p-1">
             {(["attendance", "marks"] as const).map((kind) => (
               <button
@@ -311,7 +353,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
         {scan.kind === "attendance" ? (
           <div className="space-y-2">
             {dateInput(true)}
-            <p className="text-sm text-[#586478]">One photo should show one day of attendance.</p>
+            <p className="text-sm text-[#586478]">One photo or column should show one day of attendance.</p>
           </div>
         ) : (
           <>
@@ -387,12 +429,62 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
           className="sr-only"
           onChange={(event) => onFileChange(event, window.matchMedia("(max-width: 767px)").matches)}
         />
+        <input
+          ref={sheetInput}
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          aria-label="Choose an Excel file"
+          tabIndex={-1}
+          disabled={scan.busy}
+          className="sr-only"
+          onChange={(event) => void onSheetChange(event)}
+        />
       </>
     );
   }
 
   function choosePhoto() {
     photoInput.current?.click();
+  }
+
+  function excelBox() {
+    return (
+      <div className="rounded-[14px] border border-[#e2e6ee] p-4">
+        <p className="text-sm font-medium text-[#131f35]">Is it already in Excel?</p>
+        <p className="mt-1 text-sm text-[#586478]">The first row needs headings like Roll No, Name and {scan.kind === "marks" ? "Marks" : "Attendance"}.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <Button type="button" variant="outline" disabled={!validForm || scan.busy} onClick={() => sheetInput.current?.click()} className="h-[42px] rounded-[10px] px-5">Upload Excel file</Button>
+          <button type="button" onClick={downloadEmptySheet} className="text-sm font-medium text-[#1957d2] hover:underline">Get an empty sheet</button>
+        </div>
+        {sheetError ? <p role="alert" className="mt-3 text-sm text-[#b02a2d]">{sheetError}</p> : null}
+      </div>
+    );
+  }
+
+  function columnChoice({ table, column, notInClass }: NonNullable<ScanState["sheet"]>) {
+    return (
+      <div className="mt-4 max-w-[760px] space-y-3">
+        {table.columns.length > 1 || column === null ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <Label htmlFor="sheet-column" className="text-sm text-[#131f35]">Column in your sheet</Label>
+            <select
+              id="sheet-column"
+              value={column ?? ""}
+              onChange={(event) => changeColumn(event.target.value)}
+              className="h-[42px] min-w-[200px] max-w-full rounded-[10px] border border-input bg-white px-3 text-base text-[#131f35] outline-none focus-visible:border-[#1957d2] focus-visible:ring-2 focus-visible:ring-[#1957d2]/20"
+            >
+              <option value="">Choose a column</option>
+              {table.columns.map((c) => <option key={c.index} value={c.index}>{c.label}</option>)}
+            </select>
+          </div>
+        ) : null}
+        {notInClass.length > 0 ? (
+          <p className="rounded-[10px] bg-[#ffeed3] p-3 text-sm text-[#131f35]">
+            Not in {className}, so left out: {notInClass.slice(0, 5).join(", ")}{notInClass.length > 5 ? ` and ${notInClass.length - 5} more` : ""}.
+          </p>
+        ) : null}
+      </div>
+    );
   }
 
   function readingSummary() {
@@ -441,7 +533,11 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
     // Sorted by what the AI was unsure about, so a row does not move while the teacher types in it.
     const sortedPhoneRows = [...scan.rows].sort((a, b) => Number(b.unclear) - Number(a.unclear) || a.rollNo - b.rollNo);
     const what = isAttendance ? `Attendance, ${formatDate(scan.attendanceDate)}` : `${scan.subject}, ${scan.topic}`;
-    const titleLine = scan.byHand
+    const noPhoto = scan.byHand || scan.sheet !== null;
+    const title = scan.sheet ? "Check the Excel sheet" : scan.byHand ? (isAttendance ? "Type attendance" : "Type marks") : null;
+    const titleLine = scan.sheet?.column === null
+      ? `${what}. Choose which column to read.`
+      : scan.byHand
       ? `${what}. ${isAttendance ? "Choose present, absent or leave for every student." : "Leave a box empty if there is no mark."}`
       : `${what}. ${clearCount} ${isAttendance ? "rows" : "marks"} read clearly${unclearCount > 0 ? `, ${unclearCount} ${unclearCount === 1 ? "needs" : "need"} your check` : clearCount < scan.rows.length ? ", you checked the rest" : ""}.`;
     const phoneLine = isAttendance
@@ -454,22 +550,23 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
         {scan.saveError ? <div role="alert" className="mb-5 rounded-[10px] bg-[#feebe9] p-4 text-[15px] text-[#b02a2d]">Something went wrong. Your table is still here. Check your internet and try again.</div> : null}
         <div className="hidden items-start justify-between gap-6 md:flex">
           <div>
-            <h1 className="text-[32px] font-bold leading-tight text-[#131f35]">{scan.byHand ? (isAttendance ? "Type attendance" : "Type marks") : "Check what AI read"}</h1>
+            <h1 className="text-[32px] font-bold leading-tight text-[#131f35]">{title ?? "Check what AI read"}</h1>
             <p className="mt-2 text-sm text-[#586478]">{titleLine}</p>
             {saveHint ? <p role="status" className="mt-1 text-sm font-medium text-[#8d5406]">{saveHint}</p> : null}
           </div>
           <div className="flex shrink-0 gap-3">
-            <Button type="button" variant="outline" onClick={scan.byHand ? leaveTable : retakePhoto} className="h-[46px] rounded-[10px] px-5">{scan.byHand ? "Back" : "Retake photo"}</Button>
+            <Button type="button" variant="outline" onClick={noPhoto ? leaveTable : retakePhoto} className="h-[46px] rounded-[10px] px-5">{noPhoto ? "Back" : "Retake photo"}</Button>
             <Button type="button" onClick={saveCheck} disabled={!canSave} className="h-[46px] rounded-[10px] px-5 disabled:bg-[#e2e6ee] disabled:text-[#586478] disabled:opacity-100">{scan.busy ? "Saving..." : saveLabel}</Button>
           </div>
         </div>
 
         <header className="mb-3 flex items-center gap-3 md:hidden">
           <button type="button" aria-label="Back to scan form" onClick={leaveTable} className="text-[#1957d2]"><BackArrow /></button>
-          <h1 className="min-w-0 flex-1 text-xl font-bold text-[#131f35]">{scan.byHand ? (isAttendance ? "Type attendance" : "Type marks") : isAttendance ? "Check attendance" : "Check marks"}</h1>
+          <h1 className="min-w-0 flex-1 text-xl font-bold text-[#131f35]">{title ?? (isAttendance ? "Check attendance" : "Check marks")}</h1>
           {unclearCount > 0 ? <span className="whitespace-nowrap rounded-full bg-[#fff1d6] px-2.5 py-1 text-xs font-semibold text-[#9a5700]">{unclearCount} to check</span> : null}
         </header>
         <p className="mb-5 text-sm text-[#586478] md:hidden">{phoneLine}</p>
+        {scan.sheet ? columnChoice(scan.sheet) : null}
 
         <div className={`grid gap-7 md:mt-8 md:gap-8 ${scan.previewUrl ? "md:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.2fr)]" : "max-w-[760px]"}`}>
           <section className={scan.previewUrl ? "hidden md:block" : "hidden"}>
@@ -621,6 +718,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
         <div className="grid gap-8 md:grid-cols-2 md:gap-10">
           <section className="space-y-5">
             {formFields()}
+            {excelBox()}
           </section>
 
           <section className="hidden space-y-3 md:block">

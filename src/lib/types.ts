@@ -1,3 +1,4 @@
+import type { ParentFee } from "./fees";
 import type { Notice, StudyNote } from "./share";
 import type { Subject } from "./subjects";
 
@@ -102,5 +103,6 @@ export type ParentPage = {
   topics: Topic[]; days: Day[];
   updates: ParentUpdate[]; // newest first
   notices: Notice[];       // for the whole class
+  fees: ParentFee[];       // not paid yet
   notes: (StudyNote & { isWeak: boolean })[]; // for weak topics first
 };
