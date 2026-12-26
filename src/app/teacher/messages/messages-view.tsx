@@ -9,12 +9,14 @@ import { Spinner } from "@/components/spinner";
 import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
 import { VoicePlayer } from "@/components/voice-player";
 import { WriteMessagesPanel } from "@/components/write-messages-panel";
-import { approveMessage, changeLanguage, makeVoice, markOpened, saveMessageEdit, skipMessage } from "@/lib/actions";
+import { NewParentLink } from "@/components/new-parent-link";
+import { approveMessage, changeLanguage, makeVoice, markOpened, markTalked, resetParentLink, saveMessageEdit, skipMessage } from "@/lib/actions";
 import { shortName } from "@/lib/calculate";
 import type { Lang, Message } from "@/lib/types";
+import { SendMany } from "./send-many";
 
 type Kind = Message["kind"];
-type Task = "approve" | "language" | "save" | "skip" | "voice";
+type Task = "approve" | "talked" | "language" | "save" | "skip" | "voice";
 
 const isApproved = (message: Message) => message.status === "approved" || message.status === "sent";
 const textStyle = (language: Lang) => (language === "ur" ? "text-right font-urdu leading-[2.2]" : "text-left leading-7");
@@ -38,6 +40,8 @@ function BackArrow() {
 
 function ApprovedTag({ message }: { message: Message }) {
   if (!isApproved(message)) return null;
+  if (message.reply === "talk") return <span className="shrink-0 rounded-md bg-[#ffeed3] px-2.5 py-1 text-xs font-medium text-[#8a5200]">Wants to talk</span>;
+  if (message.reply) return <span className="shrink-0 rounded-md bg-[#e1f7e7] px-2.5 py-1 text-xs font-medium text-[#1b683e]">{message.reply === "talked" ? "You talked" : "Parent understood"}</span>;
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#e1f7e7] px-2.5 py-1 text-xs font-medium text-[#1b683e]">
       {message.status === "sent" ? "Opened in WhatsApp" : "Approved"}
@@ -72,8 +76,10 @@ function SendingTo({ message }: { message: Message }) {
       </div>
       <div className="border-t border-[#e2e6ee] pt-4">
         <h2 className="text-lg font-semibold text-[#131f35]">Parent&apos;s private link</h2>
-        <p className="mt-2 text-sm leading-6 text-[#586478]">The message includes this link. It opens {shortName(message.studentName)}&apos;s page without a login, so send it only to this parent.</p>
+        <p className="mt-2 text-sm leading-6 text-[#586478]">The message includes this link. A new phone can open it for 48 hours, with the last 4 digits of this number. After that, the phone is remembered.</p>
         <a href={message.parentLink} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[15px] font-medium text-[#1448b0] hover:underline">See what the parent sees</a>
+        <p className="mb-1 mt-4 text-sm leading-6 text-[#586478]">Did the link go to the wrong person, or is it locked?</p>
+        <NewParentLink reset={() => resetParentLink(message.studentId)} />
       </div>
     </section>
   );
@@ -100,6 +106,7 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
   const [edit, setEdit] = useState<{ summary: string; tip: string } | null>(null);
   const [task, setTask] = useState<Task | null>(null);
   const [failed, setFailed] = useState(false);
+  const [sendMany, setSendMany] = useState(false);
   const [editedIds, setEditedIds] = useState<string[]>([]);
 
   const list = messages.filter((message) => message.kind === kind);
@@ -262,6 +269,13 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
 
         {failed ? <p role="alert" className="mb-4 rounded-[10px] bg-[#feebe9] px-4 py-3 text-[15px] text-[#b02a2d]">Something went wrong. Your text is still here. Check your internet and try again.</p> : null}
 
+        {message.reply === "talk" && !edit ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-[#ffeed3] px-4 py-3">
+            <p className="text-[15px] text-[#131f35]">This parent wants to talk to you. Their number is {message.phone}.</p>
+            <button type="button" disabled={busy} onClick={() => void run("talked", async () => replace(await markTalked(message.id)))} className="text-[15px] font-medium text-[#1448b0] hover:underline disabled:opacity-50">{task === "talked" ? "Saving..." : "I talked to them"}</button>
+          </div>
+        ) : null}
+
         {edit ? (
           <form onSubmit={(event) => { event.preventDefault(); saveEdit(message, edit); }}>
             <div className="space-y-4">
@@ -320,6 +334,15 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
   }
 
   const phoneDetail = openOnPhone && selected !== null;
+  const toSend = list.filter((message) => message.phone && (message.status === "draft" || message.status === "approved")).length;
+
+  if (sendMany) {
+    return (
+      <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
+        <SendMany messages={list} onApproved={(approved) => approved.forEach(replace)} onOpened={openedInWhatsApp} onClose={() => { setSendMany(false); setOpenOnPhone(false); }} />
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-[calc(100svh-68px)] bg-white pb-36 md:pb-10">
@@ -331,6 +354,7 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
           </div>
           <div className="flex rounded-[10px] bg-[#edf1f8] p-1">{tab("absence", "Absent")}{tab("progress", "Progress")}</div>
           <p className="mt-3 text-sm text-[#586478] md:hidden">Nothing is sent until you approve.</p>
+          {toSend > 1 ? <Button type="button" variant="outline" disabled={busy} onClick={() => { if (mayLeaveEdit()) { setEdit(null); setSendMany(true); } }} className="mt-4 h-[46px] w-full rounded-[10px]">Send many together</Button> : null}
           {list.length === 0 ? <p className="mt-5 text-[15px] text-[#586478]">{kind === "absence" ? "No absence alerts." : "No progress messages yet."}</p> : null}
           <ul className="mt-4 divide-y divide-[#e2e6ee] md:space-y-1 md:divide-y-0">
             {list.map((message) => (

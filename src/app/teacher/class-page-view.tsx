@@ -149,9 +149,15 @@ function WeakestTopics({ classPage }: { classPage: ClassPage }) {
 
 function MessagesPanel({ classPage, phone = false }: { classPage: ClassPage; phone?: boolean }) {
   const router = useRouter();
-  const { messagesToReview, absentToReview, toWrite } = classPage;
+  const { messagesToReview, absentToReview, parentsToTalk, toWrite } = classPage;
   return (
     <div className="space-y-4">
+      {parentsToTalk > 0 ? (
+        <section className="rounded-[16px] bg-[#ffeed3] p-5">
+          <p className="font-semibold text-[#131f35]">{parentsToTalk === 1 ? "1 parent wants" : `${parentsToTalk} parents want`} to talk to you</p>
+          <Link href="/teacher/messages" className="mt-1 inline-block text-[15px] font-medium text-[#1448b0] hover:underline">Open messages</Link>
+        </section>
+      ) : null}
       {messagesToReview > 0 ? (
         <Link href="/teacher/messages" className="block rounded-[16px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
           <p className="font-semibold">{messagesToReview} {messagesToReview === 1 ? "message" : "messages"} to review</p>
@@ -167,7 +173,7 @@ function MessagesPanel({ classPage, phone = false }: { classPage: ClassPage; pho
           onWritten={(messages) => router.push(messages[0] ? `/teacher/messages?message=${messages[0].id}` : "/teacher/messages")}
         />
       ) : null}
-      {messagesToReview === 0 && toWrite.length === 0 ? (
+      {messagesToReview === 0 && parentsToTalk === 0 && toWrite.length === 0 ? (
         <Link href="/teacher/messages" className="block rounded-[16px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
           <p className="font-semibold">No messages to review</p>
           <span className="mt-2 inline-block text-sm font-medium text-[#1448b0]">See messages</span>

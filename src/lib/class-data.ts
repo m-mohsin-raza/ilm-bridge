@@ -96,21 +96,22 @@ async function readMessageCounts(classId: string) {
   const since = new Date(Date.now() - WEEK_MS).toISOString();
   const { data, error } = await createDb()
     .from("messages")
-    .select("student_id, kind, status, students!inner(class_id)")
+    .select("student_id, kind, status, reply, created_at, students!inner(class_id)")
     .eq("students.class_id", classId)
     .eq("students.status", "active")
-    .or(`status.eq.draft,and(kind.eq.progress,created_at.gte.${since})`);
+    .or(`status.eq.draft,reply.eq.talk,and(kind.eq.progress,created_at.gte.${since})`);
   if (error) throw new Error(`Could not read the messages: ${error.message}`);
 
   const drafts = data.filter((m) => m.status === "draft");
   return {
     messagesToReview: drafts.length,
+    parentsToTalk: new Set(data.filter((m) => m.reply === "talk" && (m.status === "approved" || m.status === "sent")).map((m) => m.student_id)).size,
     absentToReview: drafts.filter((m) => m.kind === "absence").length,
-    recentlyWritten: new Set(data.filter((m) => m.kind === "progress").map((m) => m.student_id as string)),
+    recentlyWritten: new Set(data.filter((m) => m.kind === "progress" && (m.status === "draft" || m.created_at >= since)).map((m) => m.student_id as string)),
   };
 }
 
-const NO_MESSAGES = { messagesToReview: 0, absentToReview: 0, recentlyWritten: new Set<string>() };
+const NO_MESSAGES = { messagesToReview: 0, parentsToTalk: 0, absentToReview: 0, recentlyWritten: new Set<string>() };
 
 export async function readClassPage(teacher: Teacher): Promise<ClassPage> {
   const [records, { recentlyWritten, ...counts }] = await Promise.all([

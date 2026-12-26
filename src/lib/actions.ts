@@ -5,8 +5,9 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { CLASS_COOKIE, requireClassTeacher, requireSubject, requireTeacher } from "./auth";
 import { messageContext } from "./message-context";
-import { approve, editMessage, makeVoiceNote, opened, rewriteIn, skip, writeProgress } from "./message-data";
+import { approve, approveMany, editMessage, makeVoiceNote, opened, rewriteIn, skip, talked, writeProgress } from "./message-data";
 import { checkStudent, type AddStudentResult, type StudentForm } from "./new-student";
+import { resetLink } from "./parent-access";
 import { checkRows, scanDetails, toScanRows } from "./register";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readRegister, saveRegister, saveStudentDay, saveStudentMark } from "./scan-data";
@@ -162,6 +163,30 @@ export async function approveMessage(id: string): Promise<Message> {
   const message = await approve(messageId.parse(id), context);
   refreshTeacherPages();
   return message;
+}
+
+/** Approves many messages with one tap. Gives back the approved ones. */
+export async function approveMessages(ids: string[]): Promise<Message[]> {
+  const context = await messageContext();
+  const messages = await approveMany(z.array(messageId).min(1).max(30).parse(ids), context);
+  refreshTeacherPages();
+  return messages;
+}
+
+/** After the teacher spoke to a parent who asked for it. */
+export async function markTalked(id: string): Promise<Message> {
+  const context = await messageContext();
+  const message = await talked(messageId.parse(id), context);
+  refreshTeacherPages();
+  return message;
+}
+
+/** A new parent link for a student of this class. The old one stops working. */
+export async function resetParentLink(studentId: string): Promise<void> {
+  const teacher = await requireClassTeacher();
+  if (sampleMode) return;
+  await resetLink(z.guid().parse(studentId), teacher.classId);
+  refreshTeacherPages();
 }
 
 export async function skipMessage(id: string): Promise<void> {

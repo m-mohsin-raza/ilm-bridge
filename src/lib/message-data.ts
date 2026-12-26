@@ -77,6 +77,7 @@ function toMessage(
     phone: showPhone(student.parent_phone),
     waLink: approved ? whatsappLink(student.parent_phone, body) : null,
     parentLink,
+    reply: row.reply ?? null,
   };
 }
 
@@ -238,6 +239,19 @@ export async function editMessage(
 }
 
 export const approve = (id: string, context: MessageContext) => change(id, ["draft"], { status: "approved" }, context);
+
+/** Approves many drafts. One that was changed or deleted meanwhile is left out. */
+export async function approveMany(ids: string[], context: MessageContext): Promise<Message[]> {
+  const rows = await Promise.all(ids.map((id) => context.store.update(id, ["draft"], { status: "approved" })));
+  return toMessages(rows.flatMap((row) => row ?? []), await context.store.students(), context);
+}
+
+/** The teacher has spoken to the parent who asked for it. */
+export async function talked(id: string, context: MessageContext): Promise<Message> {
+  const row = await findMessage(id, context);
+  if (row.reply !== "talk") throw new Error("This parent did not ask to talk.");
+  return change(id, ["approved", "sent"], { reply: "talked" }, context);
+}
 
 export const skip = (id: string, context: MessageContext) =>
   change(id, ["draft", "approved", "sent"], { status: "skipped", audio_url: null }, context);

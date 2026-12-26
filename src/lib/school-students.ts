@@ -1,6 +1,7 @@
 import "server-only";
 import { DAYS_READ, readStudents, STUDENT_COLUMNS, toClassPart, toStudentPage, type StudentRecord } from "./class-data";
 import { showPhone } from "./messages";
+import { newLink } from "./parent-link";
 import { todayInPakistan } from "./register";
 import type { SchoolResult } from "./school";
 import { removeStudent, rollTaken } from "./student-data";
@@ -122,8 +123,12 @@ export async function saveProfile(id: string | null, p: Profile): Promise<School
     date_of_birth: p.dateOfBirth,
     address: p.address,
   };
-  const table = createDb().from("students");
-  const { data, error } = await (id ? table.update(row).eq("id", id) : table.insert(row)).select("id");
+  const table = () => createDb().from("students");
+  // Another number may be another person, so the link of the old number stops.
+  const old = id ? await table().select("parent_phone").eq("id", id).maybeSingle() : null;
+  if (old) check("read the student", old.error);
+  const link = old?.data && old.data.parent_phone !== p.parentPhone ? newLink() : {};
+  const { data, error } = await (id ? table().update({ ...row, ...link }).eq("id", id) : table().insert(row)).select("id");
   if (error?.code === DUPLICATE) return { ok: false, error: await rollTaken(p.classId, p.rollNo) };
   if (error?.code === NO_SUCH_CLASS) return { ok: false, error: "This class no longer exists. Open the page again." };
   check("save the student", error);

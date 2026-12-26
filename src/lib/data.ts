@@ -30,6 +30,7 @@ export async function getClassPage(): Promise<ClassPage> {
       teacherName: teacher.name,
       ...part,
       messagesToReview: drafts.length,
+      parentsToTalk: 0,
       absentToReview: drafts.filter((m) => m.kind === "absence").length,
       toWrite: [],
     };
@@ -78,7 +79,7 @@ export async function getMessages(): Promise<Message[]> {
   return listMessages(await messageContext());
 }
 
-/** For the public parent page. No login: the token in the link is the key. Null if the link is wrong. */
+/** For the parent page. Call parentAccess() first. Null if the link is wrong. */
 export async function getParentPage(token: string): Promise<ParentPage | null> {
   await connection(); // always fresh, never saved at build time
   if (sampleMode) {

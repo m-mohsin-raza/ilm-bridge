@@ -6,11 +6,12 @@ import { databaseStore } from "./message-store";
 import { sampleMode } from "./sample-mode";
 import { speak, storedVoices } from "./voice";
 
-/** The address parents open. On Vercel it is always the main site, never a preview address that may need a login. */
+/** The address parents open: the main site, or the address that is open now on a laptop or a Vercel test link. */
 async function siteUrl(): Promise<string> {
   const main = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  if (main) return `https://${main}`;
-  return `http://${(await headers()).get("host") ?? "localhost:3000"}`;
+  if (main && process.env.VERCEL_ENV === "production") return `https://${main}`;
+  const host = (await headers()).get("host") ?? "localhost:3000";
+  return `${process.env.VERCEL ? "https" : "http"}://${host}`;
 }
 
 /** Checks the login, then gives everything needed to work with the messages of the open class. Only for its class teacher. */

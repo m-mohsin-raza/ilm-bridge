@@ -93,6 +93,7 @@ export function ProfileFormView({ id, form: saved, classes, students }: { id: st
           <Section title="Parent" text="This is the person who gets the messages about the child.">
             {text("parentName", "Parent's name", { maxLength: 60 })}
             {text("parentPhone", "WhatsApp number", { type: "tel", inputMode: "tel", placeholder: "0300 1234567", maxLength: 20 })}
+            {id && form.parentPhone !== first.parentPhone ? <p className="text-sm text-[#586478] md:self-end">With a new number, the old parent link stops. The next message brings a new one.</p> : null}
             <Field id="language" label="Language for messages">
               <Select id="language" value={form.language} onChange={(e) => change("language", e.target.value as Lang)}>
                 <option value="ur">Urdu</option>

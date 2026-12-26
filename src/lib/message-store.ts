@@ -1,6 +1,7 @@
 import "server-only";
 import { readStudents, WEEK_MS, type StudentRecord } from "./class-data";
 import type { MessageRow } from "./messages";
+import { newLinkEnd } from "./parent-link";
 import { createDb } from "./supabase/server";
 
 export type NewMessage = Pick<MessageRow, "student_id" | "language" | "kind" | "summary" | "tip" | "absence_date">;
@@ -8,7 +9,7 @@ export type NewMessage = Pick<MessageRow, "student_id" | "language" | "kind" | "
 /** Where the messages of one class are kept: the database, or memory in sample mode. */
 export interface MessageStore {
   students(): Promise<StudentRecord[]>;
-  /** Everything to show: not skipped, and opened ones only if approved in the last 7 days. */
+  /** Everything to show: not skipped, and opened ones only if approved in the last 7 days or the parent wants to talk. */
   list(): Promise<MessageRow[]>;
   find(id: string): Promise<MessageRow | null>;
   /** Changes the message only if its status is still one of these. Null if it is not. */
@@ -16,7 +17,7 @@ export interface MessageStore {
   add(messages: NewMessage[]): Promise<MessageRow[]>;
 }
 
-const COLUMNS = "id, student_id, language, kind, status, summary, tip, absence_date, audio_url, created_at";
+const COLUMNS = "id, student_id, language, kind, status, summary, tip, absence_date, audio_url, created_at, reply";
 
 function check(step: string, error: { message: string } | null) {
   if (error) throw new Error(`Could not ${step}: ${error.message}`);
@@ -41,17 +42,17 @@ export function databaseStore(classId: string): MessageStore {
     async list() {
       const since = new Date(Date.now() - WEEK_MS).toISOString();
       const { data, error } = await ofClass()
-        .or(`status.in.(draft,approved),and(status.eq.sent,approved_at.gte.${since})`)
+        .or(`status.in.(draft,approved),and(status.eq.sent,reply.eq.talk),and(status.eq.sent,approved_at.gte.${since})`)
         .overrideTypes<MessageRow[], { merge: false }>();
       check("read the messages", error);
       return data ?? [];
     },
     async update(id, from, change) {
       if (!(await find(id))) return null; // not a message of this class
-      const extra: { body?: string; approved_at?: string | null } = {};
+      const extra: { body?: string; approved_at?: string | null; reply?: null; replied_at?: null } = {};
       if (change.summary !== undefined) extra.body = storedBody({ summary: change.summary, tip: change.tip ?? null });
       if (change.status === "approved") extra.approved_at = new Date().toISOString();
-      if (change.status === "draft") extra.approved_at = null;
+      if (change.status === "draft") Object.assign(extra, { approved_at: null, reply: null, replied_at: null }); // the text is new
       const { data, error } = await db
         .from("messages")
         .update({ ...change, ...extra })
@@ -61,6 +62,11 @@ export function databaseStore(classId: string): MessageStore {
         .maybeSingle()
         .overrideTypes<MessageRow, { merge: false }>();
       check("save the message", error);
+      // The parent is about to get this message, so a new phone may open the link again.
+      if (data && (change.status === "approved" || change.status === "sent")) {
+        const link = await db.from("students").update({ link_expires_at: newLinkEnd() }).eq("id", data.student_id);
+        check("renew the parent link", link.error);
+      }
       return data;
     },
     async add(messages) {

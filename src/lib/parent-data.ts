@@ -7,10 +7,10 @@ import { createDb } from "./supabase/server";
 import type { ParentPage, ParentUpdate } from "./types";
 import { storedVoices } from "./voice";
 
-// The parent page has no login: whoever has the private link can open it.
-// So it is found only by the secret token, and only what the parent should see leaves this file.
+// Nothing here checks who is reading, so only call it after parentAccess() in parent-access.ts.
+// Only what the parent should see leaves this file.
 
-type ApprovedMessage = Pick<MessageRow, "language" | "summary" | "tip" | "audio_url" | "absence_date"> & { approved_at?: string | null };
+type ApprovedMessage = Pick<MessageRow, "id" | "reply" | "language" | "summary" | "tip" | "audio_url" | "absence_date"> & { approved_at?: string | null };
 
 const UPDATES_SHOWN = 3;
 
@@ -49,8 +49,8 @@ export function toParentPage(
     className,
     // The page uses the language of the message, so a parent never sees half Urdu and half English.
     language: message?.language ?? absence?.language ?? student.preferred_language,
-    absence: absence && { summary: absence.summary, language: absence.language, voiceUrl: voiceUrl(absence), approvedAt: absence.approved_at ?? null },
-    message: message && { summary: message.summary, tip: message.tip, voiceUrl: voiceUrl(message), approvedAt: message.approved_at ?? null },
+    absence: absence && { id: absence.id, reply: absence.reply ?? null, summary: absence.summary, language: absence.language, voiceUrl: voiceUrl(absence), approvedAt: absence.approved_at ?? null },
+    message: message && { id: message.id, reply: message.reply ?? null, summary: message.summary, tip: message.tip, voiceUrl: voiceUrl(message), approvedAt: message.approved_at ?? null },
     attendancePercent,
     average,
     topics,
@@ -80,7 +80,7 @@ export async function readParentPage(token: string): Promise<ParentPage | null> 
   const newest = async (kind: MessageRow["kind"], count: number) => {
     const { data, error: messageError } = await db
       .from("messages")
-      .select("language, summary, tip, audio_url, absence_date, approved_at")
+      .select("id, reply, language, summary, tip, audio_url, absence_date, approved_at")
       .eq("student_id", student.id)
       .eq("kind", kind)
       .in("status", ["approved", "sent"])

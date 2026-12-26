@@ -3,10 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { NewParentLink } from "@/components/new-parent-link";
 import { StudentResults } from "@/components/student-results";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { changeStudentStatus, deleteStudentForever } from "@/lib/school-actions";
+import { changeStudentStatus, deleteStudentForever, resetStudentLink } from "@/lib/school-actions";
 import { STATUS_LABEL, type StudentProfile, type StudentStatus } from "@/lib/student-profile";
 import type { StudentPage } from "@/lib/types";
 import { BOX, BUTTON_LINK, ErrorText, Field, TEXT_BUTTON } from "../../form-parts";
@@ -103,6 +104,7 @@ export function ProfileView({ profile, page }: { profile: StudentProfile; page: 
           {status === "active" ? (
             <>
               <a href={`/p/${profile.parentToken}`} target="_blank" rel="noreferrer" className={TEXT_BUTTON}>See the parent page</a>
+              <NewParentLink reset={() => resetStudentLink(profile.id)} />
               <button type="button" disabled={isPending} onClick={() => ask("struck_off")} className={TEXT_BUTTON}>Struck off</button>
               <button type="button" disabled={isPending} onClick={() => ask("left")} className={TEXT_BUTTON}>Left school</button>
             </>

@@ -1,12 +1,16 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { AttendanceCalendar, dayMonth } from "@/components/attendance-calendar";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
 import { VoicePlayer } from "@/components/voice-player";
 import { getParentPage } from "@/lib/data";
 import { longDate, momentInPakistan } from "@/lib/messages";
 import { WEAK_BELOW } from "@/lib/calculate";
+import { parentAccess } from "@/lib/parent-access";
 import type { Lang, ParentPage, ParentUpdate } from "@/lib/types";
+import { LinkCheck, LinkProblemView } from "./link-check";
+import { ReplyButtons } from "./reply-buttons";
 
 type ParentSection = "home" | "marks" | "attendance";
 
@@ -20,26 +24,21 @@ export function ParentRoute({ params, section }: { params: Promise<{ token: stri
 
 async function ParentData({ params, section }: { params: Promise<{ token: string }>; section: ParentSection }) {
   const { token } = await params;
+  await connection(); // always fresh, never saved at build time
+  const access = await parentAccess(token);
+  if (access === "check") return <LinkCheck token={token} />;
+  if (access !== "open" && access !== "preview") return <LinkProblemView problem={access} />;
   const data = await getParentPage(token);
-  return <ParentView token={token} data={data} section={section} />;
-}
+  if (!data) return <LinkProblemView problem="none" />;
 
-function ParentView({ token, data, section }: { token: string; data: ParentPage | null; section: ParentSection }) {
-  if (!data) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-white px-5 py-8">
-        <section className="w-full max-w-[440px] rounded-[16px] border border-[#e2e6ee] bg-white p-6">
-          <h1 className="text-lg font-bold text-[#131f35]">This link does not work</h1>
-          <p className="mt-2 text-sm text-[#586478]">Please ask the class teacher for a new link.</p>
-          <p dir="rtl" lang="ur" className="mt-3 text-right font-urdu leading-[2.2] text-[#586478]">یہ لنک کام نہیں کر رہا۔ ٹیچر سے نیا لنک مانگیں۔</p>
-        </section>
-      </main>
-    );
-  }
-
-  if (section === "home") return <ParentHome data={data} token={token} />;
   if (section === "marks") return <ParentMarks data={data} token={token} />;
-  return <ParentAttendance data={data} token={token} />;
+  if (section === "attendance") return <ParentAttendance data={data} token={token} />;
+  return (
+    <>
+      {access === "preview" ? <p className="bg-[#ffeed3] px-[22px] py-2.5 text-center text-sm text-[#131f35]">Only a preview for the school. The parent&apos;s buttons do not work here.</p> : null}
+      <ParentHome data={data} token={token} preview={access === "preview"} />
+    </>
+  );
 }
 
 /** The whole page is in the parent's language, right to left for Urdu. */
@@ -92,7 +91,7 @@ function ParentUpdates({ updates, language }: { updates: ParentUpdate[]; languag
 // On a phone the cards are one column. From a tablet up there are two columns.
 const COLUMN = "contents md:flex md:flex-col md:gap-4";
 
-function ParentHome({ data, token }: { data: ParentPage; token: string }) {
+function ParentHome({ data, token, preview }: { data: ParentPage; token: string; preview: boolean }) {
   const { absence, message, updates, language } = data;
   const isUrdu = language === "ur";
   const metrics = [
@@ -110,7 +109,7 @@ function ParentHome({ data, token }: { data: ParentPage; token: string }) {
         </header>
         <div dir={isUrdu ? "rtl" : "ltr"} className="grid grid-cols-2 gap-3 md:w-[440px]">
           {metrics.map((metric) => (
-            <Link key={metric.href} href={metric.href} className="flex items-center justify-between gap-2 rounded-[14px] bg-[#e6efff] px-4 py-3">
+            <Link key={metric.href} href={metric.href} className="flex flex-wrap items-center justify-between gap-x-2 rounded-[14px] bg-[#e6efff] px-4 py-3">
               <span>
                 <span className="block text-[15px]">{metric.label}</span>
                 <span className="block text-[14px] font-medium text-[#1448b0]">{isUrdu ? "تفصیل دیکھیں" : "See details"}</span>
@@ -130,6 +129,7 @@ function ParentHome({ data, token }: { data: ParentPage; token: string }) {
                 <MessageTime at={absence.approvedAt} language={absence.language} className="text-[#7a4a4c]" />
                 <p className="mt-1 text-[16px]">{absence.summary}</p>
                 {absence.voiceUrl ? <div className="mt-3"><VoicePlayer src={absence.voiceUrl} language={absence.language} /></div> : null}
+                <ReplyButtons key={absence.id} token={token} messageId={absence.id} saved={absence.reply} language={absence.language} preview={preview} />
               </section>
             ) : null}
             {updates.length > 0 ? <ParentUpdates updates={updates} language={language} /> : null}
@@ -143,6 +143,7 @@ function ParentHome({ data, token }: { data: ParentPage; token: string }) {
               <MessageTime at={message.approvedAt} language={language} className="text-[#cadcfc]" />
               <p className="mt-1 whitespace-pre-line text-[16px]">{message.summary}</p>
               {message.voiceUrl ? <div className="mt-3"><VoicePlayer src={message.voiceUrl} language={language} onNavy /></div> : null}
+              <ReplyButtons key={message.id} token={token} messageId={message.id} saved={message.reply} language={language} preview={preview} onNavy />
             </section>
           ) : (
             <section className="rounded-[16px] border border-[#e2e6ee] p-5">

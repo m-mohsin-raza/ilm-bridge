@@ -4,6 +4,9 @@ export type Lang = "ur" | "en";
 export type Attendance = "present" | "absent" | "leave";
 export type Status = "on_track" | "needs_help" | "at_risk";
 
+/** The button a parent tapped. "talked": the teacher has spoken to them since. */
+export type Reply = "understood" | "talk" | "talked";
+
 export type Topic = { subject: string; topic: string; percent: number };
 export type Day = { date: string; status: Attendance }; // "2026-12-18"
 
@@ -14,6 +17,7 @@ export type ClassPage = {
   presentCount: number;
   messagesToReview: number;       // all drafts
   absentToReview: number;         // how many of those are absence alerts
+  parentsToTalk: number;          // parents who tapped "I want to talk to the teacher"
   toWrite: string[];              // student ids for writeMessages(), still without a recent message
   students: {
     id: string; rollNo: number; name: string;
@@ -71,6 +75,7 @@ export type Message = {
   phone: string;                  // "+92 300 0000001"
   waLink: string | null;          // null until the teacher approves
   parentLink: string;
+  reply: Reply | null;
 };
 
 /** One earlier message or missed day on the parent page. */
@@ -81,9 +86,9 @@ export type ParentUpdate =
 export type ParentPage = {
   studentName: string; className: string; language: Lang;
   // Latest approved absence alert, for a week after the absence. It may be in another language than the page.
-  absence: { summary: string; language: Lang; voiceUrl: string | null; approvedAt: string | null } | null;
+  absence: { id: string; reply: Reply | null; summary: string; language: Lang; voiceUrl: string | null; approvedAt: string | null } | null;
   // Latest approved progress message.
-  message: { summary: string; tip: string | null; voiceUrl: string | null; approvedAt: string | null } | null;
+  message: { id: string; reply: Reply | null; summary: string; tip: string | null; voiceUrl: string | null; approvedAt: string | null } | null;
   attendancePercent: number | null; average: number | null;
   topics: Topic[]; days: Day[];
   updates: ParentUpdate[]; // newest first

@@ -6,6 +6,7 @@ import { requireAdmin } from "./auth";
 import { sampleMode } from "./sample-mode";
 import { assignment, className, teacherDetails, teacherForm, type Assignment, type ClassForm, type SchoolResult, type TeacherForm } from "./school";
 import { changeTeacher, insertClass, insertTeacher, removeClass, removeTeacher, resetPassword, saveAssignment, updateClassName } from "./school-data";
+import { resetLink } from "./parent-access";
 import { deleteForever, saveProfile, saveStatus } from "./school-students";
 import { checkProfile, type ProfileForm, type StudentStatus } from "./student-profile";
 
@@ -103,6 +104,14 @@ export async function changeStudentStatus(id: string, status: StudentStatus, not
   await requireAdmin();
   const reason = z.string().trim().max(200).parse(note) || null;
   return change(() => saveStatus(guid.parse(id), z.enum(["active", "struck_off", "left"]).parse(status), reason));
+}
+
+/** A new parent link for any student. The old one stops working. */
+export async function resetStudentLink(id: string): Promise<void> {
+  await requireAdmin();
+  if (sampleMode) return;
+  await resetLink(guid.parse(id));
+  refresh();
 }
 
 /** Deletes a student with all records. It cannot be undone, so ask first. */

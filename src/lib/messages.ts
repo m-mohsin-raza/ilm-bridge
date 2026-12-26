@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { LOW_ATTENDANCE_BELOW, shortName, topicKey, type studentResults } from "./calculate";
 import { todayInPakistan } from "./register";
-import type { Lang, Message } from "./types";
+import type { Lang, Message, Reply } from "./types";
 
 type Results = ReturnType<typeof studentResults>;
 type Facts = Message["facts"];
@@ -19,6 +19,7 @@ export type MessageRow = {
   absence_date: string | null;
   audio_url: string | null;
   created_at: string;
+  reply?: Reply | null;
 };
 
 const MONTHS_UR = ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"];
