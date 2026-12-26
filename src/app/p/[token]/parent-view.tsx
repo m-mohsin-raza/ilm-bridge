@@ -8,7 +8,10 @@ import { getParentPage } from "@/lib/data";
 import { longDate, momentInPakistan } from "@/lib/messages";
 import { WEAK_BELOW } from "@/lib/calculate";
 import { parentAccess } from "@/lib/parent-access";
+import { alertKey } from "@/lib/phone-alerts";
+import { sampleMode } from "@/lib/sample-mode";
 import type { Lang, ParentPage, ParentUpdate } from "@/lib/types";
+import { AlertSwitch } from "./alert-switch";
 import { LinkCheck, LinkProblemView } from "./link-check";
 import { ReplyButtons } from "./reply-buttons";
 
@@ -98,6 +101,7 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
     { label: isUrdu ? "حاضری" : "Attendance", value: data.attendancePercent, href: `/p/${token}/attendance` },
     { label: isUrdu ? "اوسط نمبر" : "Average marks", value: data.average, href: `/p/${token}/marks` },
   ];
+  const key = preview || sampleMode ? null : alertKey();
   const twoColumns = absence !== null || updates.length > 0;
 
   return (
@@ -159,6 +163,7 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
           ) : null}
         </div>
       </div>
+      {key ? <AlertSwitch token={token} alertKey={key} language={language} /> : null}
     </ParentMain>
   );
 }

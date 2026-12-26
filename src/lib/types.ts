@@ -76,6 +76,7 @@ export type Message = {
   waLink: string | null;          // null until the teacher approves
   parentLink: string;
   reply: Reply | null;
+  alerted: boolean;               // an alert for it went to the parent's phone
 };
 
 /** One earlier message or missed day on the parent page. */

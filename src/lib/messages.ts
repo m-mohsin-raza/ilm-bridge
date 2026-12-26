@@ -20,6 +20,7 @@ export type MessageRow = {
   audio_url: string | null;
   created_at: string;
   reply?: Reply | null;
+  alerted_at?: string | null;
 };
 
 const MONTHS_UR = ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"];

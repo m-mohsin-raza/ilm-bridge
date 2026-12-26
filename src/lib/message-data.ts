@@ -36,6 +36,8 @@ export type MessageContext = {
   siteUrl: string; // e.g. "https://ilm-bridge.vercel.app"
   write: (students: ToWrite[]) => Promise<Map<number, Text>>;
   voices: VoiceStore;
+  /** Sends the free phone alerts. Gives back the ids of the messages that reached a phone. */
+  alert?: (messages: MessageRow[], students: StudentRecord[]) => Promise<Set<string>>;
   speak: (text: string, language: Lang) => Promise<Buffer>;
 };
 
@@ -78,6 +80,7 @@ function toMessage(
     waLink: approved ? whatsappLink(student.parent_phone, body) : null,
     parentLink,
     reply: row.reply ?? null,
+    alerted: Boolean(row.alerted_at),
   };
 }
 
@@ -238,12 +241,19 @@ export async function editMessage(
   return change(id, [row.status], patch, context);
 }
 
-export const approve = (id: string, context: MessageContext) => change(id, ["draft"], { status: "approved" }, context);
+export async function approve(id: string, context: MessageContext): Promise<Message> {
+  const [message] = await approveMany([id], context);
+  if (!message) throw new Error("This message has changed. Open the page again.");
+  return message;
+}
 
-/** Approves many drafts. One that was changed or deleted meanwhile is left out. */
+/** Approves many drafts and alerts the parents' phones. One that was changed or deleted meanwhile is left out. */
 export async function approveMany(ids: string[], context: MessageContext): Promise<Message[]> {
-  const rows = await Promise.all(ids.map((id) => context.store.update(id, ["draft"], { status: "approved" })));
-  return toMessages(rows.flatMap((row) => row ?? []), await context.store.students(), context);
+  const rows = (await Promise.all(ids.map((id) => context.store.update(id, ["draft"], { status: "approved" })))).flatMap((row) => row ?? []);
+  const students = await context.store.students();
+  const alerted = await context.alert?.(rows, students);
+  const now = new Date().toISOString();
+  return toMessages(rows.map((row) => (alerted?.has(row.id) ? { ...row, alerted_at: now } : row)), students, context);
 }
 
 /** The teacher has spoken to the parent who asked for it. */

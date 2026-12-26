@@ -101,13 +101,13 @@ export async function checkDigits(token: string, digits: string): Promise<"open"
 
 /** The parent's answer to an approved message of their own child. False if the message has changed. */
 export async function saveReply(token: string, messageId: string, reply: "understood" | "talk"): Promise<boolean> {
-  const link = await findLink(token);
-  if (!link || !(await isKnownPhone(token))) return false;
+  const studentId = await knownStudent(token);
+  if (!studentId) return false;
   const { data, error } = await createDb()
     .from("messages")
     .update({ reply, replied_at: new Date().toISOString() })
     .eq("id", messageId)
-    .eq("student_id", link.id)
+    .eq("student_id", studentId)
     .in("status", ["approved", "sent"])
     .select("id");
   if (error) throw new Error(`Could not save the reply: ${error.message}`);
@@ -121,4 +121,10 @@ export async function resetLink(studentId: string, classId?: string): Promise<vo
   const { data, error } = await change.select("id");
   if (error) throw new Error(`Could not make a new link: ${error.message}`);
   if (data.length === 0) throw new Error("There is no such student.");
+}
+
+/** The student's id, only for a phone that already passed the check. */
+export async function knownStudent(token: string): Promise<string | null> {
+  const link = await findLink(token);
+  return link && (await isKnownPhone(token)) ? link.id : null;
 }

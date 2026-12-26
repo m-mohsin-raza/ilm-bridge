@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { requireClassTeacher } from "./auth";
 import { writeWithGemini, type MessageContext } from "./message-data";
 import { databaseStore } from "./message-store";
+import { alertParents } from "./phone-alerts";
 import { sampleMode } from "./sample-mode";
 import { speak, storedVoices } from "./voice";
 
@@ -22,5 +23,5 @@ export async function messageContext(): Promise<MessageContext> {
     const { sampleStore, sampleVoices, sampleWrite } = await import("./sample-messages");
     return { ...base, store: sampleStore, write: sampleWrite, voices: sampleVoices };
   }
-  return { ...base, store: databaseStore(teacher.classId), write: writeWithGemini, voices: storedVoices() };
+  return { ...base, store: databaseStore(teacher.classId), write: writeWithGemini, voices: storedVoices(), alert: alertParents };
 }

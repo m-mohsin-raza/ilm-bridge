@@ -13,7 +13,7 @@ import { NewParentLink } from "@/components/new-parent-link";
 import { approveMessage, changeLanguage, makeVoice, markOpened, markTalked, resetParentLink, saveMessageEdit, skipMessage } from "@/lib/actions";
 import { shortName } from "@/lib/calculate";
 import type { Lang, Message } from "@/lib/types";
-import { SendMany } from "./send-many";
+import { canSend, SendMany } from "./send-many";
 
 type Kind = Message["kind"];
 type Task = "approve" | "talked" | "language" | "save" | "skip" | "voice";
@@ -44,7 +44,7 @@ function ApprovedTag({ message }: { message: Message }) {
   if (message.reply) return <span className="shrink-0 rounded-md bg-[#e1f7e7] px-2.5 py-1 text-xs font-medium text-[#1b683e]">{message.reply === "talked" ? "You talked" : "Parent understood"}</span>;
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#e1f7e7] px-2.5 py-1 text-xs font-medium text-[#1b683e]">
-      {message.status === "sent" ? "Opened in WhatsApp" : "Approved"}
+      {message.status === "sent" ? "Opened in WhatsApp" : message.alerted ? "Alert sent" : "Approved"}
     </span>
   );
 }
@@ -315,7 +315,7 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
                   <Button type="button" variant="outline" disabled={busy} onClick={() => setEdit({ summary: message.summary, tip: message.tip ?? "" })} className={barButton}><PencilIcon /><span>Edit<span className="hidden md:inline"> again</span></span></Button>
                   {renderDelete(message)}
                 </div>
-                <p className="mt-3 text-sm text-[#586478]">{message.waLink ? "WhatsApp opens with this message ready. You tap send there." : "This parent has no WhatsApp number saved. Ask your school office to add it."}</p>
+                <p className="mt-3 text-sm text-[#586478]">{message.alerted ? "The parent's phone got an alert for this message. " : ""}{message.waLink ? "WhatsApp opens with this message ready. You tap send there." : "This parent has no WhatsApp number saved. Ask your school office to add it."}</p>
               </>
             ) : (
               <>
@@ -334,7 +334,7 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
   }
 
   const phoneDetail = openOnPhone && selected !== null;
-  const toSend = list.filter((message) => message.phone && (message.status === "draft" || message.status === "approved")).length;
+  const toSend = list.filter(canSend).length;
 
   if (sendMany) {
     return (
