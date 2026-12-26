@@ -10,6 +10,8 @@ import { sampleMode } from "./sample-mode";
 import { readClassList, readScanForm, toScanForm } from "./scan-data";
 import type { School } from "./school";
 import { readSchool } from "./school-data";
+import { readAllStudents, readProfile, readSchoolClass, toProfile } from "./school-students";
+import type { SchoolStudent } from "./student-profile";
 import type { ClassPage, Message, ParentPage, ScanForm, StudentPage } from "./types";
 
 // What the pages read. Call these in server components, inside <Suspense>.
@@ -95,7 +97,9 @@ export async function getParentPage(token: string): Promise<ParentPage | null> {
   return readParentPage(token);
 }
 
-/** Everything in the school portal. */
+const SAMPLE_CLASS = "00000000-0000-4000-8000-000000000001";
+
+/** All classes and teachers. */
 export async function getSchool(): Promise<School> {
   await requireAdmin();
   if (!sampleMode) return readSchool();
@@ -103,12 +107,50 @@ export async function getSchool(): Promise<School> {
   const all = (teacher: string | null) => ({ Maths: teacher, English: teacher, Urdu: teacher, Science: teacher });
   return {
     classes: [
-      { id: id(1), name: "Class 6-A", students: 20, classTeacher: id(3), subjects: { ...all(id(3)), Maths: id(4) } },
+      { id: SAMPLE_CLASS, name: "Class 6-A", students: 20, classTeacher: id(3), subjects: { ...all(id(3)), Maths: id(4) } },
       { id: id(2), name: "Class 6-B", students: 0, classTeacher: null, subjects: all(null) },
     ],
     teachers: [
-      { id: id(3), name: "Miss Ayesha", email: "ayesha@school.example", active: true },
-      { id: id(4), name: "Sir Bilal", email: "bilal@school.example", active: true },
+      { id: id(3), name: "Miss Ayesha", email: "ayesha@school.example", phone: "", active: true },
+      { id: id(4), name: "Sir Bilal", email: "bilal@school.example", phone: "", active: true },
     ],
   };
+}
+
+/** Sample mode: the made-up class in the shape of the school's records. */
+async function sampleProfiles() {
+  const { sampleRecords } = await import("./sample-class");
+  return sampleRecords().map((s) =>
+    toProfile({
+      ...s, class_id: SAMPLE_CLASS, classes: { name: "Class 6-A" }, status: "active", status_date: null, status_note: null,
+      admission_no: null, admission_date: null, date_of_birth: null, address: null,
+    }),
+  );
+}
+
+/** Every student of the school with the list of classes, for the student list and form. */
+export async function getAllStudents(): Promise<{ students: SchoolStudent[]; classes: School["classes"] }> {
+  const { classes } = await getSchool();
+  if (!sampleMode) return { classes, students: await readAllStudents() };
+  const students = (await sampleProfiles()).map(({ profile: { id, className, status, form } }) => ({
+    id, className, status, name: form.name, rollNo: Number(form.rollNo), classId: form.classId, parentName: form.parentName, phone: form.parentPhone, admissionNo: "",
+  }));
+  return { classes, students };
+}
+
+/** One student for the school, or null. Then call notFound(). */
+export async function getProfile(id: string) {
+  await requireAdmin();
+  if (sampleMode) return (await sampleProfiles()).find((s) => s.profile.id === id) ?? null;
+  return z.guid().safeParse(id).success ? readProfile(id) : null;
+}
+
+/** One class for the school, or null. Then call notFound(). */
+export async function getSchoolClass(id: string) {
+  await requireAdmin();
+  if (sampleMode) {
+    const { sampleRecords } = await import("./sample-class");
+    return { name: "Class 6-A", teacherName: "Miss Ayesha", ...toClassPart(id === SAMPLE_CLASS ? sampleRecords() : []) };
+  }
+  return z.guid().safeParse(id).success ? readSchoolClass(id) : null;
 }

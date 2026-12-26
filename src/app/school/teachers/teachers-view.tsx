@@ -4,13 +4,14 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { School, SchoolTeacher } from "@/lib/school";
-import { addTeacher, newTeacherPassword, renameTeacher, setTeacherActive } from "@/lib/school-actions";
+import type { School, SchoolTeacher, TeacherForm } from "@/lib/school";
+import { addTeacher, deleteTeacher, editTeacher, newTeacherPassword, setTeacherActive } from "@/lib/school-actions";
+import { mobileNumber } from "@/lib/new-student";
 import { SUBJECTS } from "@/lib/subjects";
 import { BOX, ErrorText, Field, TEXT_BUTTON } from "../form-parts";
 import { useSave } from "../use-save";
 
-type Login = { name: string; email: string; password: string };
+type Login = { name: string; email: string; phone: string; password: string };
 
 /** What the teacher gets. Everyone uses the same login page. */
 const loginMessage = ({ name, email, password }: Login) =>
@@ -46,7 +47,7 @@ function LoginCard({ login, hasClass, onClose }: { login: Login; hasClass: boole
       {hasClass ? null : <p className="mt-2 text-sm font-medium text-[#8d5406]">After you send this, give {login.name} a class or subject on the Classes page. Until then they cannot log in.</p>}
       <div className="mt-4 flex flex-wrap gap-3">
         {/* Without a number, WhatsApp asks which contact to send it to. */}
-        <Button type="button" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(loginMessage(login))}`, "_blank", "noopener,noreferrer")} className="h-[42px] rounded-[10px] px-5">Send on WhatsApp</Button>
+        <Button type="button" onClick={() => window.open(`https://wa.me/${mobileNumber(login.phone) ?? ""}?text=${encodeURIComponent(loginMessage(login))}`, "_blank", "noopener,noreferrer")} className="h-[42px] rounded-[10px] px-5">Send on WhatsApp</Button>
         <Button type="button" variant="outline" onClick={copy} className="h-[42px] rounded-[10px] px-5">Copy message</Button>
         <Button type="button" variant="outline" onClick={onClose} className="h-[42px] rounded-[10px] px-5">Done</Button>
       </div>
@@ -55,27 +56,30 @@ function LoginCard({ login, hasClass, onClose }: { login: Login; hasClass: boole
 }
 
 function AddTeacher() {
-  const [form, setForm] = useState({ name: "", email: "" });
+  const [form, setForm] = useState({ name: "", email: "", phone: "" });
   const [login, setLogin] = useState<Login | null>(null);
   const { error, isPending, save } = useSave();
 
   function submit(event: FormEvent) {
     event.preventDefault();
     save(() => addTeacher(form), "Teacher added", ({ password }) => {
-      setLogin({ name: form.name.trim(), email: form.email.trim().toLowerCase(), password });
-      setForm({ name: "", email: "" });
+      setLogin({ name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone, password });
+      setForm({ name: "", email: "", phone: "" });
     });
   }
 
   return (
     <form onSubmit={submit} noValidate className="rounded-[16px] border border-[#e2e6ee] p-5 md:p-6">
       <h2 className="text-lg font-semibold text-[#131f35]">Add a teacher</h2>
-      <fieldset disabled={isPending} className="mt-4 grid gap-4 md:grid-cols-[minmax(0,280px)_minmax(0,320px)_auto] md:items-end md:justify-start">
+      <fieldset disabled={isPending} className="mt-4 grid gap-4 md:grid-cols-[minmax(0,240px)_minmax(0,280px)_minmax(0,220px)_auto] md:items-end md:justify-start">
         <Field id="teacher-name" label="Name">
           <Input id="teacher-name" autoComplete="off" maxLength={60} placeholder="Miss Ayesha" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={BOX} />
         </Field>
         <Field id="teacher-email" label="Email">
           <Input id="teacher-email" type="email" autoComplete="off" maxLength={254} placeholder="ayesha@school.example" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={BOX} />
+        </Field>
+        <Field id="teacher-phone" label="WhatsApp number (optional)">
+          <Input id="teacher-phone" type="tel" inputMode="tel" autoComplete="off" maxLength={20} placeholder="0300 1234567" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={BOX} />
         </Field>
         <Button type="submit" className="h-[46px] rounded-[10px] px-6">{isPending ? "Adding..." : "Add teacher"}</Button>
       </fieldset>
@@ -96,21 +100,24 @@ function jobs(teacher: SchoolTeacher, classes: School["classes"]): string[] {
   });
 }
 
+type Asking = "password" | "off" | "delete";
+
 function TeacherRow({ teacher, classes }: { teacher: SchoolTeacher; classes: School["classes"] }) {
   const { error, setError, isPending, save } = useSave();
-  const [name, setName] = useState<string | null>(null); // while it is being edited
-  const [asking, setAsking] = useState<"password" | "off" | null>(null);
+  const [edit, setEdit] = useState<TeacherForm | null>(null); // while it is being changed
+  const [asking, setAsking] = useState<Asking | null>(null);
   const [password, setPassword] = useState<string | null>(null);
   const work = jobs(teacher, classes);
 
-  function show(next: { name?: string; asking?: "password" | "off" }) {
+  function show(next: { edit?: TeacherForm; asking?: Asking }) {
     setError(null);
-    setName(next.name ?? null);
+    setEdit(next.edit ?? null);
     setAsking(next.asking ?? null);
   }
 
   function confirm() {
-    if (asking === "off") save(() => setTeacherActive(teacher.id, false), `${teacher.name} was turned off`, () => setAsking(null));
+    if (asking === "delete") save(() => deleteTeacher(teacher.id), `${teacher.name} was deleted`);
+    else if (asking === "off") save(() => setTeacherActive(teacher.id, false), `${teacher.name} was turned off`, () => setAsking(null));
     else save(async () => ({ ok: true, password: await newTeacherPassword(teacher.id) }), "New password made", (result) => { setPassword(result.password); setAsking(null); });
   }
 
@@ -122,25 +129,29 @@ function TeacherRow({ teacher, classes }: { teacher: SchoolTeacher; classes: Sch
             {teacher.name}
             {teacher.active ? null : <span className="ml-2 rounded-full bg-[#f1f3f6] px-2 py-1 text-xs font-medium text-[#586478]">Turned off</span>}
           </h3>
-          <p className="mt-1 break-all text-sm text-[#586478]">{teacher.email}</p>
+          <p className="mt-1 break-all text-sm text-[#586478]">{teacher.email}{teacher.phone ? `, ${teacher.phone}` : ""}</p>
           <p className="mt-1 text-sm text-[#131f35]">{work.length > 0 ? work.join(". ") : "No class yet. Choose one on the Classes page."}</p>
         </div>
         <div className="flex flex-wrap gap-5">
-          <button type="button" disabled={isPending} onClick={() => show({ name: teacher.name })} className={TEXT_BUTTON}>Edit name</button>
+          <button type="button" disabled={isPending} onClick={() => show({ edit: { name: teacher.name, phone: teacher.phone } })} className={TEXT_BUTTON}>Edit</button>
           <button type="button" disabled={isPending} onClick={() => show({ asking: "password" })} className={TEXT_BUTTON}>New password</button>
           {teacher.active
             ? <button type="button" disabled={isPending} onClick={() => show({ asking: "off" })} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Turn off</button>
             : <button type="button" disabled={isPending} onClick={() => save(() => setTeacherActive(teacher.id, true), `${teacher.name} was turned on`)} className={TEXT_BUTTON}>Turn on</button>}
+          {work.length === 0 ? <button type="button" disabled={isPending} onClick={() => show({ asking: "delete" })} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Delete</button> : null}
         </div>
       </div>
 
-      {name !== null ? (
-        <form onSubmit={(event) => { event.preventDefault(); save(() => renameTeacher(teacher.id, name), "Name saved", () => setName(null)); }} className="mt-4 rounded-[12px] bg-[#f7f9fd] p-4">
+      {edit ? (
+        <form onSubmit={(event) => { event.preventDefault(); save(() => editTeacher(teacher.id, edit), "Changes saved", () => setEdit(null)); }} className="mt-4 rounded-[12px] bg-[#f7f9fd] p-4">
           <fieldset disabled={isPending} className="flex flex-wrap items-end gap-3">
             <Field id={`name-${teacher.id}`} label="Name">
-              <Input id={`name-${teacher.id}`} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} className={BOX} />
+              <Input id={`name-${teacher.id}`} maxLength={60} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} className={BOX} />
             </Field>
-            <Button type="submit" className="h-[46px] rounded-[10px] px-5">Save name</Button>
+            <Field id={`phone-${teacher.id}`} label="WhatsApp number (optional)">
+              <Input id={`phone-${teacher.id}`} type="tel" inputMode="tel" maxLength={20} value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} className={BOX} />
+            </Field>
+            <Button type="submit" className="h-[46px] rounded-[10px] px-5">Save</Button>
             <Button type="button" variant="outline" onClick={() => show({})} className="h-[46px] rounded-[10px] px-5">Cancel</Button>
           </fieldset>
         </form>
@@ -149,12 +160,14 @@ function TeacherRow({ teacher, classes }: { teacher: SchoolTeacher; classes: Sch
       {asking ? (
         <div className="mt-4 rounded-[12px] bg-[#f7f9fd] p-4">
           <p className="text-[15px] text-[#131f35]">
-            {asking === "off"
+            {asking === "delete"
+              ? `Delete ${teacher.name}? Their login stops working for good. Marks and messages they saved stay.`
+              : asking === "off"
               ? `Turn off ${teacher.name}? They cannot open the app until you turn them on again. Their classes and records stay.`
               : `Make a new first password for ${teacher.name}? The old one will stop working.`}
           </p>
           <div className="mt-3 flex gap-3">
-            <Button type="button" disabled={isPending} onClick={confirm} className="h-[42px] rounded-[10px] px-5">{asking === "off" ? "Turn off" : "Make new password"}</Button>
+            <Button type="button" disabled={isPending} onClick={confirm} className="h-[42px] rounded-[10px] px-5">{asking === "delete" ? "Delete teacher" : asking === "off" ? "Turn off" : "Make new password"}</Button>
             <Button type="button" variant="outline" disabled={isPending} onClick={() => show({})} className="h-[42px] rounded-[10px] px-5">Cancel</Button>
           </div>
         </div>

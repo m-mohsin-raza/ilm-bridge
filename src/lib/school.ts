@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { SUBJECTS, type Subject } from "./subjects";
-import { personName } from "./new-student";
+import { mobileNumber, personName } from "./new-student";
 
 // The rules of the school portal forms. The forms and the server use the same ones.
 
@@ -14,7 +14,8 @@ export type ClassForm = { grade: string; section: string };
 export type Assignment = { classTeacher: string | null; subjects: Record<Subject, string | null> };
 
 export type SchoolClass = { id: string; name: string; students: number } & Assignment;
-export type SchoolTeacher = { id: string; name: string; email: string; active: boolean };
+export type SchoolTeacher = { id: string; name: string; email: string; phone: string; active: boolean };
+export type TeacherForm = { name: string; phone: string };
 export type School = { classes: SchoolClass[]; teachers: SchoolTeacher[] };
 
 /** error is ready to show to the school. */
@@ -34,8 +35,17 @@ export const assignment = z.object({
   subjects: z.object(Object.fromEntries(SUBJECTS.map((s) => [s, teacherId])) as Record<Subject, typeof teacherId>),
 });
 
-export const teacherName = personName("the teacher's");
-export const teacherForm = z.object({
-  name: teacherName,
+/** The part that can be changed later. The phone may stay empty. */
+export const teacherDetails = z.object({
+  name: personName("the teacher's"),
+  phone: z.string().max(30).transform((text, context) => {
+    if (!text.trim()) return null;
+    const number = mobileNumber(text);
+    if (number) return number;
+    context.addIssue({ code: "custom", message: "Type a mobile number like 0300 1234567, or leave it empty." });
+    return z.NEVER;
+  }),
+});
+export const teacherForm = teacherDetails.extend({
   email: z.string().trim().toLowerCase().pipe(z.email("Type a correct email address.").max(254)),
 });

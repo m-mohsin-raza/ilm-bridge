@@ -3,6 +3,7 @@ import { isAuthApiError } from "@supabase/supabase-js";
 import { randomInt } from "node:crypto";
 import { SUBJECTS, type Subject } from "./subjects";
 import type { Assignment, School, SchoolResult } from "./school";
+import { showPhone } from "./messages";
 import { createDb } from "./supabase/server";
 
 // Nothing here checks the login, so only call it after requireAdmin().
@@ -23,9 +24,9 @@ function newPassword(): string {
 export async function readSchool(): Promise<School> {
   const db = createDb();
   const [classes, subjects, teachers] = await Promise.all([
-    db.from("classes").select("id, name, teacher_id, students(count)"),
+    db.from("classes").select("id, name, teacher_id, students(count)").eq("students.status", "active"),
     db.from("class_subjects").select("class_id, subject, teacher_id"),
-    db.from("staff").select("user_id, name, email, active").eq("role", "teacher").order("name"),
+    db.from("staff").select("user_id, name, email, phone, active").eq("role", "teacher").order("name"),
   ]);
   check("read the classes", classes.error);
   check("read the subjects", subjects.error);
@@ -44,7 +45,7 @@ export async function readSchool(): Promise<School> {
       }))
       // numeric: Class 10-A comes after Class 9-A
       .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true })),
-    teachers: teachers.data!.map((t) => ({ id: t.user_id, name: t.name, email: t.email, active: t.active })),
+    teachers: teachers.data!.map((t) => ({ id: t.user_id, name: t.name, email: t.email, phone: showPhone(t.phone), active: t.active })),
   };
 }
 
@@ -67,7 +68,7 @@ export async function removeClass(id: string): Promise<SchoolResult> {
   const db = createDb();
   const { count, error } = await db.from("students").select("id", { count: "exact", head: true }).eq("class_id", id);
   check("count the students", error);
-  if (count !== 0) return { ok: false, error: "This class still has students, so it cannot be deleted." };
+  if (count !== 0) return { ok: false, error: "This class still has students, or records of students who left, so it cannot be deleted." };
   const deleted = await db.from("classes").delete().eq("id", id);
   check("delete the class", deleted.error);
   return { ok: true };
@@ -104,7 +105,7 @@ export async function saveAssignment(classId: string, { classTeacher, subjects }
  * Makes the login and gives back its first password. It is not kept anywhere, so show it once.
  * first_password makes the teacher choose their own one at the first login.
  */
-export async function insertTeacher(teacher: { name: string; email: string }): Promise<SchoolResult<{ password: string }>> {
+export async function insertTeacher(teacher: { name: string; email: string; phone: string | null }): Promise<SchoolResult<{ password: string }>> {
   const db = createDb();
   const password = newPassword();
   const { data, error } = await db.auth.admin.createUser({ email: teacher.email, password, email_confirm: true, app_metadata: { first_password: true } });
@@ -117,7 +118,7 @@ export async function insertTeacher(teacher: { name: string; email: string }): P
   return { ok: true, password };
 }
 
-export async function changeTeacher(id: string, change: { name?: string; active?: boolean }): Promise<void> {
+export async function changeTeacher(id: string, change: { name?: string; phone?: string | null; active?: boolean }): Promise<void> {
   const db = createDb();
   const { data, error } = await db.from("staff").update(change).eq("user_id", id).eq("role", "teacher").select("user_id");
   check("save the teacher", error);
@@ -125,6 +126,22 @@ export async function changeTeacher(id: string, change: { name?: string; active?
   if (change.name === undefined) return;
   const renamed = await db.from("classes").update({ teacher_name: change.name }).eq("teacher_id", id);
   check("save the name on the classes", renamed.error);
+}
+
+/** Only a teacher without a class, so a class is never left alone by accident. Marks and messages stay. */
+export async function removeTeacher(id: string): Promise<SchoolResult> {
+  const db = createDb();
+  const [person, own, taught] = await Promise.all([
+    db.from("staff").select("user_id").eq("user_id", id).eq("role", "teacher").maybeSingle(),
+    db.from("classes").select("id").eq("teacher_id", id).limit(1),
+    db.from("class_subjects").select("subject").eq("teacher_id", id).limit(1),
+  ]);
+  check("read the teacher", person.error ?? own.error ?? taught.error);
+  if (!person.data) return { ok: false, error: "This teacher no longer exists." };
+  if (own.data!.length + taught.data!.length > 0) return { ok: false, error: "Give this teacher's classes and subjects to someone else first." };
+  const { error } = await db.auth.admin.deleteUser(id); // the database deletes the staff row with it
+  check("delete the teacher", error);
+  return { ok: true };
 }
 
 export async function resetPassword(id: string): Promise<string> {

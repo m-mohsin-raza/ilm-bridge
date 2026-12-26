@@ -1,0 +1,118 @@
+"use client";
+
+import { useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
+import type { School } from "@/lib/school";
+import { saveStudent } from "@/lib/school-actions";
+import { checkProfile, STATUS_LABEL, type ProfileForm, type SchoolStudent } from "@/lib/student-profile";
+import type { Lang } from "@/lib/types";
+import { BOX, ErrorText, Field, Select } from "../form-parts";
+import { useSave } from "../use-save";
+
+type Errors = Partial<Record<keyof ProfileForm, string>>;
+type TextBox = Exclude<keyof ProfileForm, "classId" | "language">;
+
+function Section({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
+  return (
+    <section className="rounded-[16px] border border-[#e2e6ee] p-5 md:p-6">
+      <h2 className="text-lg font-semibold text-[#131f35]">{title}</h2>
+      {text ? <p className="mt-1 text-sm text-[#586478]">{text}</p> : null}
+      <div className="mt-5 grid items-start gap-5 md:grid-cols-2">{children}</div>
+    </section>
+  );
+}
+
+/** Adds a student (id is null) or changes one. */
+export function ProfileFormView({ id, form: saved, classes, students }: { id: string | null; form: ProfileForm; classes: School["classes"]; students: SchoolStudent[] }) {
+  const router = useRouter();
+  const nextRoll = (classId: string) => String(Math.max(0, ...students.filter((s) => s.classId === classId).map((s) => s.rollNo)) + 1);
+  const [first] = useState<ProfileForm>(() => ({ ...saved, rollNo: saved.rollNo || nextRoll(saved.classId) }));
+  const [form, setForm] = useState(first);
+  const [errors, setErrors] = useState<Errors>({});
+  const [done, setDone] = useState(false);
+  const { error, setError, isPending, save } = useSave();
+  const formRef = useRef<HTMLFormElement>(null);
+  const changed = (Object.keys(form) as (keyof ProfileForm)[]).some((box) => form[box] !== first[box]);
+  useWarnBeforeLeaving(changed && !isPending && !done);
+  const back = id ? `/school/students/${id}` : "/school/students";
+
+  function change(box: keyof ProfileForm, value: string) {
+    setForm((current) => ({ ...current, [box]: value }));
+    setErrors((current) => ({ ...current, [box]: undefined }));
+  }
+
+  function changeClass(classId: string) {
+    // Back in the old class, the old roll number is right again.
+    setForm({ ...form, classId, rollNo: id && classId === first.classId ? first.rollNo : nextRoll(classId) });
+    setErrors((current) => ({ ...current, rollNo: undefined }));
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const checked = checkProfile(form);
+    const found: Errors = checked.ok ? {} : checked.errors;
+    const same = students.find((s) => s.id !== id && s.classId === form.classId && s.rollNo === Number(form.rollNo));
+    if (same) found.rollNo ??= `Roll ${same.rollNo} is ${same.name}${same.status === "active" ? "" : ` (${STATUS_LABEL[same.status].toLowerCase()})`}.`;
+    setErrors(found);
+    setError(null);
+    const [wrong] = Object.keys(found);
+    if (wrong) return formRef.current?.querySelector<HTMLElement>(`#${wrong}`)?.focus();
+    save(() => saveStudent(id, form), id ? "Changes saved" : `${form.name.trim()} was added`, (result) => {
+      setDone(true);
+      router.push(`/school/students/${result.id}`);
+    });
+  }
+
+  function text(box: TextBox, label: string, input: ComponentProps<"input"> = {}) {
+    return (
+      <Field id={box} label={label}>
+        <Input id={box} autoComplete="off" value={form[box]} onChange={(e) => change(box, e.target.value)} aria-invalid={Boolean(errors[box])} aria-describedby={errors[box] ? `${box}-error` : undefined} {...input} className={BOX} />
+        {errors[box] ? <p id={`${box}-error`} role="alert" className="text-sm text-[#b02a2d]">{errors[box]}</p> : null}
+      </Field>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-[860px] px-[22px] py-6 md:py-8">
+      <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">{id ? `Edit ${saved.name}` : "Add a student"}</h1>
+      <form ref={formRef} onSubmit={submit} noValidate className="mt-6">
+        <fieldset disabled={isPending} className="space-y-5">
+          <Section title="Student">
+            {text("name", "Full name", { maxLength: 60 })}
+            {text("rollNo", "Roll number", { inputMode: "numeric", maxLength: 3 })}
+            <Field id="classId" label="Class and section">
+              <Select id="classId" value={form.classId} onChange={(e) => changeClass(e.target.value)}>
+                {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+              {id && form.classId !== first.classId ? <p className="text-sm text-[#586478]">The marks, attendance and messages move with the student.</p> : null}
+            </Field>
+          </Section>
+          <Section title="Parent" text="This is the person who gets the messages about the child.">
+            {text("parentName", "Parent's name", { maxLength: 60 })}
+            {text("parentPhone", "WhatsApp number", { type: "tel", inputMode: "tel", placeholder: "0300 1234567", maxLength: 20 })}
+            <Field id="language" label="Language for messages">
+              <Select id="language" value={form.language} onChange={(e) => change("language", e.target.value as Lang)}>
+                <option value="ur">Urdu</option>
+                <option value="en">English</option>
+              </Select>
+            </Field>
+          </Section>
+          <Section title="School record" text="You can leave these empty. Only the school sees them.">
+            {text("admissionNo", "Admission number", { maxLength: 30 })}
+            {text("admissionDate", "Admission date", { type: "date" })}
+            {text("dateOfBirth", "Date of birth", { type: "date" })}
+            {text("address", "Address", { maxLength: 200 })}
+          </Section>
+        </fieldset>
+        <ErrorText>{error}</ErrorText>
+        <div className="mt-6 flex gap-3">
+          <Button type="submit" disabled={isPending} className="h-[46px] rounded-[10px] px-6">{isPending ? "Saving..." : id ? "Save changes" : "Add student"}</Button>
+          <Button type="button" variant="outline" disabled={isPending} onClick={() => { if (!changed || window.confirm("Leave without saving?")) router.push(back); }} className="h-[46px] rounded-[10px] px-5">Cancel</Button>
+        </div>
+      </form>
+    </main>
+  );
+}

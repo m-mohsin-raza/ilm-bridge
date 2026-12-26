@@ -59,7 +59,7 @@ export function toParentPage(
   };
 }
 
-/** Null if the link is wrong. */
+/** Null if the link is wrong, or the student no longer studies here. */
 export async function readParentPage(token: string): Promise<ParentPage | null> {
   if (!/^[0-9a-f]{24}$/.test(token)) return null;
   const db = createDb();
@@ -68,6 +68,7 @@ export async function readParentPage(token: string): Promise<ParentPage | null> 
     .from("students")
     .select(`${STUDENT_COLUMNS}, classes!inner(name)`)
     .eq("parent_token", token)
+    .eq("status", "active")
     .order("date", { referencedTable: "attendance", ascending: false })
     .limit(DAYS_SHOWN, { referencedTable: "attendance" })
     .maybeSingle()

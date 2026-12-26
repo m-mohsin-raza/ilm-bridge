@@ -3,6 +3,13 @@ import type { AddStudentResult, NewStudent } from "./new-student";
 import { createDb } from "./supabase/server";
 import { storedVoices } from "./voice";
 
+/** Says who has this roll number. A student who was struck off keeps it, so the teacher may not see them. */
+export async function rollTaken(classId: string, rollNo: number): Promise<string> {
+  const { data } = await createDb().from("students").select("name, status").eq("class_id", classId).eq("roll_no", rollNo).maybeSingle();
+  const left = data && data.status !== "active" ? ", who is no longer in the class" : "";
+  return `Roll ${rollNo} is ${data?.name ?? "already taken"}${left}. Choose another number.`;
+}
+
 /** Adds a student to this class. The database makes the parent's private link. */
 export async function insertStudent(classId: string, student: NewStudent): Promise<AddStudentResult> {
   const { data, error } = await createDb()
@@ -18,7 +25,7 @@ export async function insertStudent(classId: string, student: NewStudent): Promi
     .select("id")
     .single();
   // 23505: the database allows each roll number only once in a class.
-  if (error?.code === "23505") return { ok: false, errors: { rollNo: `Roll ${student.rollNo} is already taken. Choose another number.` } };
+  if (error?.code === "23505") return { ok: false, errors: { rollNo: await rollTaken(classId, student.rollNo) } };
   if (error) throw new Error(`Could not add the student: ${error.message}`);
   return { ok: true, id: data.id };
 }

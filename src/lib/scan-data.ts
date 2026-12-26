@@ -13,7 +13,7 @@ function check(step: string, error: { message: string } | null) {
 }
 
 export async function readClassList(classId: string): Promise<ClassStudent[]> {
-  const { data, error } = await createDb().from("students").select("id, roll_no, name").eq("class_id", classId).order("roll_no");
+  const { data, error } = await createDb().from("students").select("id, roll_no, name").eq("class_id", classId).eq("status", "active").order("roll_no");
   check("read the class list", error);
   return (data ?? []).map((s) => ({ studentId: s.id, rollNo: s.roll_no, name: s.name }));
 }

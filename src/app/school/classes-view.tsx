@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { addClass, assignTeachers, deleteClass, renameClass } from "@/lib/school-actions";
 import { className, GRADES, SECTIONS, type Assignment, type ClassForm, type School, type SchoolClass, type SchoolTeacher } from "@/lib/school";
@@ -83,6 +84,7 @@ function ClassCard({ item, teachers }: { item: SchoolClass; teachers: SchoolTeac
           <p className="mt-1 text-sm text-[#586478]">{item.students === 0 ? "No students yet" : `${item.students} ${item.students === 1 ? "student" : "students"}`}</p>
         </div>
         <div className="flex gap-5">
+          <Link href={`/school/classes/${item.id}`} className={TEXT_BUTTON}>Open class</Link>
           <button type="button" disabled={isPending} onClick={() => show("rename")} className={TEXT_BUTTON}>Rename</button>
           {item.students === 0 ? <button type="button" disabled={isPending} onClick={() => show("delete")} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Delete</button> : null}
         </div>

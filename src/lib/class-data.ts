@@ -27,12 +27,13 @@ export const DAYS_READ = 75;
 export const STUDENT_COLUMNS =
   "id, roll_no, name, parent_name, parent_phone, parent_token, preferred_language, attendance(date, status), marks(obtained, assessments!inner(subject, topic, title, total_marks, date))";
 
-/** Students of one class with their marks and latest attendance, in one request. */
+/** Students who study in one class now, with their marks and latest attendance, in one request. */
 export async function readStudents(classId: string, studentId?: string): Promise<StudentRecord[]> {
   let query = createDb()
     .from("students")
     .select(STUDENT_COLUMNS)
     .eq("class_id", classId)
+    .eq("status", "active")
     .order("roll_no")
     // These two apply to each student separately, not to the whole class.
     .order("date", { referencedTable: "attendance", ascending: false })
@@ -97,6 +98,7 @@ async function readMessageCounts(classId: string) {
     .from("messages")
     .select("student_id, kind, status, students!inner(class_id)")
     .eq("students.class_id", classId)
+    .eq("students.status", "active")
     .or(`status.eq.draft,and(kind.eq.progress,created_at.gte.${since})`);
   if (error) throw new Error(`Could not read the messages: ${error.message}`);
 

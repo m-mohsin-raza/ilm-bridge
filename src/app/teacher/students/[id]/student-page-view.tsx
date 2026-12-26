@@ -4,9 +4,8 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { AttendanceCalendar } from "@/components/attendance-calendar";
 import { ErrorCard } from "@/components/error-card";
-import { TopicProgressBar } from "@/components/topic-progress-bar";
+import { StudentResults } from "@/components/student-results";
 import { deleteStudent, writeMessages } from "@/lib/actions";
 import { shortName, WEAK_BELOW } from "@/lib/calculate";
 import type { ScanForm, StudentPage } from "@/lib/types";
@@ -68,7 +67,6 @@ export function StudentPageView({ student, className, scanForm, isClassTeacher }
     : [];
   const quizScores = weakTopicQuizzes.map((quiz) => `${quiz.obtained} out of ${quiz.total}`).join(" and ");
   const writeLabel = isPending ? "Writing message..." : "Write to parent";
-  const presentDays = student.days.filter((day) => day.status === "present").length;
 
   function writeToParent() {
     setWriteFailed(false);
@@ -120,26 +118,7 @@ export function StudentPageView({ student, className, scanForm, isClassTeacher }
           </section>
         ) : null}
 
-        <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_340px] md:gap-10">
-          <section>
-            <div className="mb-4 flex items-baseline justify-between gap-4">
-              <h2 className="text-[19px] font-semibold text-[#131f35]">Marks by topic</h2>
-              <p className="text-sm text-[#586478]">Average {student.average === null ? "—" : `${student.average}%`}</p>
-            </div>
-            <div className="space-y-5">
-              {student.topics.length === 0 ? <p className="text-sm text-[#586478]">No marks yet.</p> : null}
-              {student.topics.map((topic) => <TopicProgressBar key={`${topic.subject}-${topic.topic}`} topic={topic} />)}
-            </div>
-          </section>
-
-          <section>
-            <div className="mb-4 flex items-baseline justify-between gap-4">
-              <h2 className="text-[19px] font-semibold text-[#131f35]">Attendance</h2>
-              <p className="text-sm text-[#586478]">{presentDays} of {student.days.length} days</p>
-            </div>
-            <AttendanceCalendar days={student.days} showDateRange />
-          </section>
-        </div>
+        <StudentResults student={student} />
         {isClassTeacher ? <DeleteStudent student={student} /> : null}
       </div>
 

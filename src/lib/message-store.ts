@@ -27,7 +27,7 @@ export const storedBody = (m: { summary: string; tip: string | null }) => [m.sum
 
 export function databaseStore(classId: string): MessageStore {
   const db = createDb();
-  const ofClass = () => db.from("messages").select(`${COLUMNS}, students!inner(class_id)`).eq("students.class_id", classId);
+  const ofClass = () => db.from("messages").select(`${COLUMNS}, students!inner(class_id, status)`).eq("students.class_id", classId).eq("students.status", "active");
 
   async function find(id: string): Promise<MessageRow | null> {
     const { data, error } = await ofClass().eq("id", id).maybeSingle().overrideTypes<MessageRow, { merge: false }>();

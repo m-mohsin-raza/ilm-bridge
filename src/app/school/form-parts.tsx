@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Label } from "@/components/ui/label";
 
 export const BOX = "h-[46px] w-full rounded-[10px] bg-white px-3 text-base";
+export const BUTTON_LINK = "inline-flex h-[46px] items-center justify-center rounded-[10px] bg-[#1957d2] px-5 text-sm font-semibold text-white hover:bg-[#1448b0]";
 export const TEXT_BUTTON = "text-sm font-medium text-[#1957d2] hover:underline disabled:opacity-50";
 
 export function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {

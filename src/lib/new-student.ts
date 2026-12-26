@@ -25,7 +25,7 @@ export const personName = (who: string) =>
         .regex(/^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u, "Use letters only, without numbers or signs."),
     );
 
-const studentForm = z.object({
+export const studentForm = z.object({
   classId: z.string().min(1).max(64),
   name: personName("the student's"),
   rollNo: z.string().trim().regex(/^[1-9]\d{0,2}$/, "Type a roll number from 1 to 999.").transform(Number),
@@ -41,14 +41,18 @@ const studentForm = z.object({
 
 export type NewStudent = z.output<typeof studentForm>;
 
-/** The checked student, or one message for each box that is wrong. */
-export function checkStudent(form: unknown): { ok: true; student: NewStudent } | { ok: false; errors: StudentErrors } {
-  const result = studentForm.safeParse(form);
+/** The checked form, or one message for each box that is wrong. */
+export type FormCheck<Checked, Form> = { ok: true; student: Checked } | { ok: false; errors: Partial<Record<keyof Form, string>> };
+
+export function checkForm<Checked, Form>(rules: z.ZodType<Checked>, form: unknown): FormCheck<Checked, Form> {
+  const result = rules.safeParse(form);
   if (result.success) return { ok: true, student: result.data };
-  const errors: StudentErrors = {};
+  const errors: Partial<Record<keyof Form, string>> = {};
   for (const issue of result.error.issues) {
-    const box = issue.path[0] as keyof StudentForm | undefined;
+    const box = issue.path[0] as keyof Form | undefined;
     if (box) errors[box] ??= issue.message;
   }
   return { ok: false, errors };
 }
+
+export const checkStudent = (form: unknown): FormCheck<NewStudent, StudentForm> => checkForm<NewStudent, StudentForm>(studentForm, form);
