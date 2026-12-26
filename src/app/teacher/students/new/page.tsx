@@ -1,9 +1,11 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { getClassLists } from "@/lib/data";
 import { AddStudentView } from "./add-student-view";
 
 async function AddStudentData() {
   const { classId, classes } = await getClassLists();
+  if (!classId) redirect("/teacher"); // only a class teacher can add students
   return <AddStudentView currentClassId={classId} classes={classes} />;
 }
 

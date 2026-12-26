@@ -109,8 +109,8 @@ check("details: bad dates, subjects and totals are refused", () => {
 });
 
 check("adding a student: names, roll number and mobile number are checked", () => {
-  const good = { classId: "c-1", grade: "6", section: "A", name: "  Sara   Khan ", rollNo: "21", parentName: "Imran Khan", parentPhone: "0300 1234567", language: "ur" };
-  assert.deepEqual(checkStudent(good), { ok: true, student: { classId: "c-1", grade: "6", section: "A", name: "Sara Khan", rollNo: 21, parentName: "Imran Khan", parentPhone: "923001234567", language: "ur" } });
+  const good = { classId: "c-1", name: "  Sara   Khan ", rollNo: "21", parentName: "Imran Khan", parentPhone: "0300 1234567", language: "ur" };
+  assert.deepEqual(checkStudent(good), { ok: true, student: { classId: "c-1", name: "Sara Khan", rollNo: 21, parentName: "Imran Khan", parentPhone: "923001234567", language: "ur" } });
   for (const phone of ["+92 300 1234567", "0092-300-1234567", "3001234567", "+92 0300 1234567"]) assert.equal(mobileNumber(phone), "923001234567", phone);
   for (const phone of ["", "0300 123456", "042 35761234", "0300 12345678", "abc"]) assert.equal(mobileNumber(phone), null, phone);
   assert.ok(checkStudent({ ...good, name: "\u0633\u0627\u0631\u06c1 \u062e\u0627\u0646" }).ok);

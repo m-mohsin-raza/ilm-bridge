@@ -1,4 +1,5 @@
 import "server-only";
+import type { Teacher } from "./auth";
 import { askGemini, BACKUP_MODELS, FAST_MODELS } from "./gemini";
 import { updateAbsenceAlerts } from "./message-data";
 import { checkRows, closestPair, combineReadings, readingPrompt, readingSchema, shouldReadAgain, todayInPakistan, type ClassStudent, type Reading } from "./register";
@@ -17,22 +18,24 @@ export async function readClassList(classId: string): Promise<ClassStudent[]> {
   return (data ?? []).map((s) => ({ studentId: s.id, rollNo: s.roll_no, name: s.name }));
 }
 
-export function toScanForm(students: ClassStudent[], quizzes: { subject: string; topic: string }[]): ScanForm {
-  const topics = new Map(quizzes.map(({ subject, topic }) => [`${subject}|${topic}`.toLowerCase(), { subject, topic }]));
+export function toScanForm(teacher: Teacher, students: ClassStudent[], quizzes: { subject: string; topic: string }[]): ScanForm {
+  const topics = new Map(quizzes.filter((q) => (teacher.subjects as readonly string[]).includes(q.subject)).map(({ subject, topic }) => [`${subject}|${topic}`.toLowerCase(), { subject, topic }]));
   return {
     today: todayInPakistan(),
     topics: [...topics.values()],
+    subjects: teacher.subjects,
+    canTakeAttendance: teacher.isClassTeacher,
     emptyRows: students.map((s) => ({ ...s, value: null, unclear: false })),
   };
 }
 
-export async function readScanForm(classId: string): Promise<ScanForm> {
+export async function readScanForm(teacher: Teacher): Promise<ScanForm> {
   const [students, quizzes] = await Promise.all([
-    readClassList(classId),
-    createDb().from("assessments").select("subject, topic").eq("class_id", classId).order("date", { ascending: false }),
+    readClassList(teacher.classId),
+    createDb().from("assessments").select("subject, topic").eq("class_id", teacher.classId).order("date", { ascending: false }),
   ]);
   check("read the topics", quizzes.error);
-  return toScanForm(students, quizzes.data ?? []);
+  return toScanForm(teacher, students, quizzes.data ?? []);
 }
 
 /** Null if the photo could not be read. Throws if Gemini did not answer. */

@@ -1,13 +1,15 @@
 import "server-only";
 import { connection } from "next/server";
 import { z } from "zod";
-import { requireTeacher } from "./auth";
+import { requireAdmin, requireTeacher } from "./auth";
 import { readClassPage, readStudentPage, toClassPart, toStudentPage } from "./class-data";
 import { messageContext } from "./message-context";
 import { listMessages } from "./message-data";
 import { readParentPage, toParentPage } from "./parent-data";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readScanForm, toScanForm } from "./scan-data";
+import type { School } from "./school";
+import { readSchool } from "./school-data";
 import type { ClassPage, Message, ParentPage, ScanForm, StudentPage } from "./types";
 
 // What the pages read. Call these in server components, inside <Suspense>.
@@ -41,21 +43,21 @@ export async function getStudent(id: string): Promise<StudentPage | null> {
     const record = sampleRecords().find((s) => s.id === id);
     return record ? toStudentPage(record) : null;
   }
-  return z.guid().safeParse(id).success ? readStudentPage(teacher.classId, id) : null;
+  return z.guid().safeParse(id).success ? readStudentPage(teacher, id) : null;
 }
 
-/** For the new student form: every class of this teacher with its students. */
+/** For the new student form: every class this teacher leads, with its students. */
 export async function getClassLists() {
   const teacher = await requireTeacher();
   const { sampleClassList } = sampleMode ? await import("./sample-class") : {};
   const classes = await Promise.all(
-    teacher.classes.map(async ({ id, name }) => ({
+    teacher.classes.filter((c) => c.isClassTeacher).map(async ({ id, name }) => ({
       id,
       name,
       students: (sampleClassList ? sampleClassList() : await readClassList(id)).map((s) => ({ rollNo: s.rollNo, name: s.name })),
     })),
   );
-  return { classId: teacher.classId, classes };
+  return { classId: teacher.isClassTeacher ? teacher.classId : classes[0]?.id, classes };
 }
 
 /** For the scan page: old topics to suggest, and empty rows for typing by hand. */
@@ -64,9 +66,9 @@ export async function getScanForm(): Promise<ScanForm> {
   if (sampleMode) {
     await connection(); // today's date must be fresh
     const { sampleClassList, sampleQuizzes } = await import("./sample-class");
-    return toScanForm(sampleClassList(), sampleQuizzes);
+    return toScanForm(teacher, sampleClassList(), sampleQuizzes);
   }
-  return readScanForm(teacher.classId);
+  return readScanForm(teacher);
 }
 
 /** Messages to review, approved ones, and those opened in WhatsApp in the last 7 days. */
@@ -91,4 +93,22 @@ export async function getParentPage(token: string): Promise<ParentPage | null> {
     return toParentPage(student, "Class 6-A", latest("progress"), latest("absence"), links);
   }
   return readParentPage(token);
+}
+
+/** Everything in the school portal. */
+export async function getSchool(): Promise<School> {
+  await requireAdmin();
+  if (!sampleMode) return readSchool();
+  const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+  const all = (teacher: string | null) => ({ Maths: teacher, English: teacher, Urdu: teacher, Science: teacher });
+  return {
+    classes: [
+      { id: id(1), name: "Class 6-A", students: 20, classTeacher: id(3), subjects: { ...all(id(3)), Maths: id(4) } },
+      { id: id(2), name: "Class 6-B", students: 0, classTeacher: null, subjects: all(null) },
+    ],
+    teachers: [
+      { id: id(3), name: "Miss Ayesha", email: "ayesha@school.example", active: true },
+      { id: id(4), name: "Sir Bilal", email: "bilal@school.example", active: true },
+    ],
+  };
 }

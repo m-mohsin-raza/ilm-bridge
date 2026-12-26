@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addAttendance, addMark } from "@/lib/actions";
-import { SUBJECTS } from "@/lib/subjects";
+import type { Subject } from "@/lib/subjects";
 import type { Attendance, ScanForm } from "@/lib/types";
 
 const BOX = "h-[50px] w-full rounded-[10px] bg-white px-3 text-base";
@@ -25,15 +25,18 @@ function Field({ id, label, children }: { id: string; label: string; children: R
   );
 }
 
-type Props = { studentId: string; studentName: string; scanForm: Pick<ScanForm, "today" | "topics"> };
+type Props = { studentId: string; studentName: string; scanForm: ScanForm };
 
 /** Marks or attendance for one student, without a photo. Good for a new student, or one who was missed. */
 export function AddRecord({ studentId, studentName, scanForm }: Props) {
   const [open, setOpen] = useState<"marks" | "attendance" | null>(null);
-  const [mark, setMark] = useState({ subject: "Maths", topic: "", obtained: "", total: "10", date: scanForm.today });
+  const [mark, setMark] = useState<{ subject: string; topic: string; obtained: string; total: string; date: string }>({ subject: scanForm.subjects[0] ?? "", topic: "", obtained: "", total: "10", date: scanForm.today });
   const [day, setDay] = useState<{ date: string; status: Attendance }>({ date: scanForm.today, status: "present" });
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  // Marks belong to the subject teacher, attendance to the class teacher.
+  const kinds = [...(scanForm.subjects.length > 0 ? ["marks" as const] : []), ...(scanForm.canTakeAttendance ? ["attendance" as const] : [])];
 
   function show(next: "marks" | "attendance") {
     setError(null);
@@ -58,7 +61,7 @@ export function AddRecord({ studentId, studentName, scanForm }: Props) {
         const problem = open === "marks"
           ? await addMark(
               studentId,
-              { kind: "marks", subject: mark.subject as (typeof SUBJECTS)[number], topic: mark.topic.trim(), total: Number(mark.total), date: mark.date },
+              { kind: "marks", subject: mark.subject as Subject, topic: mark.topic.trim(), total: Number(mark.total), date: mark.date },
               Number(mark.obtained),
             )
           : await addAttendance(studentId, day.date, day.status);
@@ -75,7 +78,7 @@ export function AddRecord({ studentId, studentName, scanForm }: Props) {
   return (
     <section aria-label="Add marks or attendance" className="mb-6">
       <div className="flex gap-3">
-        {(["marks", "attendance"] as const).map((kind) => (
+        {kinds.map((kind) => (
           <Button
             key={kind}
             type="button"
@@ -103,7 +106,7 @@ export function AddRecord({ studentId, studentName, scanForm }: Props) {
                     onChange={(e) => setMark({ ...mark, subject: e.target.value, topic: "" })}
                     className={`${BOX} border border-input text-[#131f35] outline-none focus-visible:border-[#1957d2] focus-visible:ring-2 focus-visible:ring-[#1957d2]/20`}
                   >
-                    {SUBJECTS.map((subject) => <option key={subject}>{subject}</option>)}
+                    {scanForm.subjects.map((subject) => <option key={subject}>{subject}</option>)}
                   </select>
                 </Field>
                 <Field id="record-topic" label="Topic">

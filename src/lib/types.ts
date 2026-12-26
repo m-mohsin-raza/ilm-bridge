@@ -1,3 +1,5 @@
+import type { Subject } from "./subjects";
+
 export type Lang = "ur" | "en";
 export type Attendance = "present" | "absent" | "leave";
 export type Status = "on_track" | "needs_help" | "at_risk";
@@ -48,6 +50,8 @@ export type ScanResult =
 export type ScanForm = {
   today: string;                                // newest date the teacher can choose
   topics: { subject: string; topic: string }[]; // old topics, to suggest
+  subjects: Subject[];                          // the ones this teacher may mark
+  canTakeAttendance: boolean;                   // only the class teacher
   emptyRows: ScanRow[];                         // every student in roll number order, no values
 };
 

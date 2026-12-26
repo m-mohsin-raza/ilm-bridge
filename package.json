@@ -10,6 +10,7 @@
     "data:generate": "tsx scripts/generate-sample-data.ts",
     "data:seed": "tsx scripts/seed-supabase.ts",
     "teacher:create": "tsx scripts/create-teacher.ts",
+    "school:create": "tsx scripts/create-school.ts",
     "test:numbers": "tsx --conditions=react-server scripts/test-numbers.ts",
     "test:scan": "tsx --conditions=react-server scripts/test-scan.ts",
     "test:messages": "tsx --conditions=react-server scripts/test-messages.ts",

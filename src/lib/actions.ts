@@ -3,14 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { CLASS_COOKIE, requireTeacher } from "./auth";
+import { CLASS_COOKIE, requireClassTeacher, requireSubject, requireTeacher } from "./auth";
 import { messageContext } from "./message-context";
 import { approve, editMessage, makeVoiceNote, opened, rewriteIn, skip, writeProgress } from "./message-data";
-import { checkStudent, NEW_CLASS, newClassName, type AddStudentResult, type StudentForm } from "./new-student";
+import { checkStudent, type AddStudentResult, type StudentForm } from "./new-student";
 import { checkRows, scanDetails, toScanRows } from "./register";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readRegister, saveRegister, saveStudentDay, saveStudentMark } from "./scan-data";
-import { insertStudent, openSection, removeStudent } from "./student-data";
+import { insertStudent, removeStudent } from "./student-data";
+import type { Subject } from "./subjects";
 import type { Attendance, Lang, Message, ScanDetails, ScanResult, ScanRow } from "./types";
 
 // What the buttons call. Anyone can send a request to these functions,
@@ -18,10 +19,14 @@ import type { Attendance, Lang, Message, ScanDetails, ScanResult, ScanRow } from
 
 const photoFile = z.file().max(4_000_000).mime(["image/jpeg", "image/png", "image/webp"]);
 
+/** The class teacher takes attendance. Marks belong to the teacher of that subject. */
+const requireAccess = (details: ScanDetails) =>
+  details.kind === "attendance" ? requireClassTeacher() : requireSubject(details.subject as Subject);
+
 /** Reads a register photo. Gives back every student in the class, ready for the teacher to check. */
 export async function readPhoto(details: ScanDetails, photo: File): Promise<ScanResult> {
-  const teacher = await requireTeacher();
   const quiz = scanDetails.parse(details);
+  const teacher = await requireAccess(quiz);
   const file = photoFile.safeParse(photo);
   if (!file.success) return { ok: false, reason: "unreadable" };
 
@@ -41,8 +46,8 @@ export async function readPhoto(details: ScanDetails, photo: File): Promise<Scan
 
 /** Saves the checked rows and gives back how many students were saved. Throws if it could not save. */
 export async function saveRecords(details: ScanDetails, rows: ScanRow[]): Promise<number> {
-  const teacher = await requireTeacher();
   const quiz = scanDetails.parse(details);
+  const teacher = await requireAccess(quiz);
   if (sampleMode) {
     const { sampleClassList } = await import("./sample-class");
     return checkRows(quiz, rows, sampleClassList()).filled.length;
@@ -72,9 +77,9 @@ export async function chooseClass(classId: string): Promise<void> {
 
 /** Marks of one student in one quiz, without a photo. Gives back what is wrong, or null when it is saved. */
 export async function addMark(studentId: string, details: ScanDetails, obtained: number): Promise<string | null> {
-  const teacher = await requireTeacher();
   const quiz = scanDetails.parse(details);
   if (quiz.kind !== "marks") throw new Error("This needs marks.");
+  const teacher = await requireAccess(quiz);
   const mark = z.number().min(0).max(quiz.total).parse(obtained);
   if (sampleMode) return null;
   const problem = await saveStudentMark(teacher.classId, z.guid().parse(studentId), quiz, mark);
@@ -84,7 +89,7 @@ export async function addMark(studentId: string, details: ScanDetails, obtained:
 
 /** Attendance of one student on one day, without a photo. */
 export async function addAttendance(studentId: string, date: string, status: Attendance): Promise<string | null> {
-  const teacher = await requireTeacher();
+  const teacher = await requireClassTeacher();
   const day = scanDetails.parse({ kind: "attendance", date });
   const value = z.enum(["present", "absent", "leave"]).parse(status);
   if (sampleMode) return null;
@@ -93,26 +98,25 @@ export async function addAttendance(studentId: string, date: string, status: Att
   return null;
 }
 
-/** Adds a student to one of the teacher's classes, or to a new one. If a box is wrong, gives back what to fix. Throws if it could not save. */
+/** Adds a student to a class this teacher leads. If a box is wrong, gives back what to fix. Throws if it could not save. */
 export async function addStudent(form: StudentForm): Promise<AddStudentResult> {
   const teacher = await requireTeacher();
   const checked = checkStudent(form);
   if (!checked.ok) return checked;
   if (sampleMode) return { ok: true, id: null };
   const { student } = checked;
-  if (student.classId !== NEW_CLASS && !teacher.classes.some((c) => c.id === student.classId)) {
-    throw new Error("This is not a class of this teacher.");
+  if (!teacher.classes.some((c) => c.id === student.classId && c.isClassTeacher)) {
+    throw new Error("Only the class teacher can add students.");
   }
-  const classId = student.classId === NEW_CLASS ? await openSection(teacher, newClassName(student)) : student.classId;
-  const result = await insertStudent(classId, student);
-  await rememberClass(classId); // so the new student's class is the one that is open
+  const result = await insertStudent(student.classId, student);
+  await rememberClass(student.classId); // so the new student's class is the one that is open
   revalidatePath("/teacher", "layout");
   return result;
 }
 
 /** Deletes a student with all marks, attendance and messages. It cannot be undone, so ask the teacher first. */
 export async function deleteStudent(id: string): Promise<void> {
-  const teacher = await requireTeacher();
+  const teacher = await requireClassTeacher();
   if (sampleMode) return;
   await removeStudent(teacher.classId, z.guid().parse(id));
   revalidatePath("/teacher", "layout");

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { StatusTag } from "@/components/status-tag";
 import { WriteMessagesPanel } from "@/components/write-messages-panel";
 import { logout } from "@/lib/auth-actions";
+import type { Teacher } from "@/lib/auth";
 import type { ClassPage } from "@/lib/types";
 
 function CameraMark() {
@@ -194,9 +195,10 @@ function PhoneStudentList({ students }: { students: ClassPage["students"] }) {
   );
 }
 
-type Props = { classPage: ClassPage; classId: string; classes: { id: string; name: string }[] };
+type Props = { classPage: ClassPage; teacher: Pick<Teacher, "classId" | "classes" | "isClassTeacher" | "subjects"> };
 
-export function ClassPageView({ classPage, classId, classes }: Props) {
+export function ClassPageView({ classPage, teacher: { classId, classes, isClassTeacher, subjects } }: Props) {
+  const canScan = isClassTeacher || subjects.length > 0;
   const [showAllStudents, setShowAllStudents] = useState(false);
   const isEmpty = classPage.students.length === 0;
   const needAttention = classPage.students.filter((student) => student.status !== "on_track");
@@ -214,8 +216,9 @@ export function ClassPageView({ classPage, classId, classes }: Props) {
           <div>
             <h1 className="text-[32px] font-bold leading-tight text-[#0c2d6f]">{classPage.className}</h1>
             {!isEmpty && dayLabel ? <p className="mt-2 text-sm text-[#586478]">{dayLabel.full}. {classPage.presentCount} of {markedCount} students present.</p> : null}
+            {!isClassTeacher ? <p className="mt-1 text-sm text-[#586478]">You teach {subjects.join(", ")}. Averages show only your subjects.</p> : null}
           </div>
-          <div className="flex shrink-0 items-center gap-3"><ClassPicker classId={classId} classes={classes} /><AddStudentLink /><ScanLink /></div>
+          <div className="flex shrink-0 items-center gap-3"><ClassPicker classId={classId} classes={classes} />{isClassTeacher ? <AddStudentLink /> : null}{canScan ? <ScanLink /> : null}</div>
         </div>
 
         <div className="flex items-center justify-between gap-4 py-5 md:hidden">
@@ -226,18 +229,21 @@ export function ClassPageView({ classPage, classId, classes }: Props) {
           </form>
         </div>
         {!isEmpty && dayLabel ? <p className="-mt-2 pb-4 text-sm text-[#586478] md:hidden">{classPage.presentCount} of {markedCount} present on {dayLabel.short}</p> : null}
+        {!isClassTeacher ? <p className="-mt-2 pb-4 text-sm text-[#586478] md:hidden">You teach {subjects.join(", ")}.</p> : null}
 
         {isEmpty ? (
           <section className="rounded-[16px] border border-[#e2e6ee] bg-white px-6 py-12 text-center md:py-16">
             <h2 className="text-xl font-semibold text-[#131f35]">No students in {classPage.className} yet</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">Add the students first. Then you can scan attendance and quizzes.</p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3"><AddStudentLink /><ScanLink /></div>
+            <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">{isClassTeacher ? "Add the students first. Then you can scan attendance and quizzes." : "The class teacher adds the students. Then you can enter marks."}</p>
+            {isClassTeacher ? <div className="mt-6 flex flex-wrap justify-center gap-3"><AddStudentLink /><ScanLink /></div> : null}
           </section>
         ) : (
           <>
-            <section className="mb-5 md:hidden">
-              <MessagesPanel classPage={classPage} phone />
-            </section>
+            {isClassTeacher ? (
+              <section className="mb-5 md:hidden">
+                <MessagesPanel classPage={classPage} phone />
+              </section>
+            ) : null}
 
             <div className="hidden gap-6 grid-cols-[minmax(0,1fr)] md:grid xl:grid-cols-[minmax(0,1fr)_320px]">
               <section>
@@ -251,7 +257,7 @@ export function ClassPageView({ classPage, classId, classes }: Props) {
               </section>
               <aside className="space-y-5">
                 <WeakestTopics classPage={classPage} />
-                <MessagesPanel classPage={classPage} />
+                {isClassTeacher ? <MessagesPanel classPage={classPage} /> : null}
               </aside>
             </div>
 
@@ -262,13 +268,13 @@ export function ClassPageView({ classPage, classId, classes }: Props) {
               <Button variant="link" type="button" aria-expanded={showAllStudents} onClick={() => setShowAllStudents((current) => !current)} className="mt-2 h-auto p-0 text-sm text-[#1957d2]">
                 {showAllLabel}
               </Button>
-              <AddStudentLink className="mt-4 w-full" />
+              {isClassTeacher ? <AddStudentLink className="mt-4 w-full" /> : null}
             </section>
           </>
         )}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:hidden"><ScanLink className="h-[52px] w-full" /></div>
+      {canScan ? <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:hidden"><ScanLink className="h-[52px] w-full" /></div> : null}
     </main>
   );
 }

@@ -3,8 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { sampleMode } from "@/lib/sample-mode";
 import { cookieOptions } from "@/lib/supabase/cookie-options";
 
-// Runs before the teacher and login pages: renews the login cookies and redirects early.
-// The check that protects the data is requireTeacher() in src/lib/auth.ts.
+// Runs before the teacher, school and login pages: renews the login cookies and redirects early.
+// The check that protects the data is requireTeacher() and requireAdmin() in src/lib/auth.ts.
+// It does not know the role: /teacher sends the school on to /school.
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   if (sampleMode) return response;
@@ -44,5 +45,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Never the parent pages (/p/...): they have no login.
-  matcher: ["/", "/login", "/teacher/:path*"],
+  matcher: ["/", "/login", "/teacher/:path*", "/school/:path*", "/new-password"],
 };

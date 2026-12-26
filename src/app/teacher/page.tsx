@@ -5,7 +5,7 @@ import { ClassPageView } from "@/app/teacher/class-page-view";
 
 async function ClassPageData() {
   const [classPage, teacher] = await Promise.all([getClassPage(), requireTeacher()]);
-  return <ClassPageView key={teacher.classId} classPage={classPage} classId={teacher.classId} classes={teacher.classes} />;
+  return <ClassPageView key={teacher.classId} classPage={classPage} teacher={teacher} />;
 }
 
 function ClassPageLoading() {

@@ -32,11 +32,11 @@ export default function LoginPage() {
         </div>
         <div className="w-full max-w-[400px]">
           <h1 className="text-[32px] font-bold leading-tight text-[#0c2d6f]">Welcome back</h1>
-          <p className="mt-2 text-base text-[#586478]">Log in to see your class.</p>
+          <p className="mt-2 text-base text-[#586478]">One login for teachers and the school office.</p>
           <LoginForm />
           <p className="mt-6 text-sm leading-6 text-[#586478]">
             <span className="block">Your school gives you your login.</span>
-            <span className="block">To get one, or to reset your password, contact the school office.</span>
+            <span className="block">Forgot your password? Ask the school office for a new one.</span>
           </p>
         </div>
       </section>

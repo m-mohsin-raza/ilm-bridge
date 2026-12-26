@@ -54,9 +54,9 @@ function DeleteStudent({ student }: { student: StudentPage }) {
   );
 }
 
-type Props = { student: StudentPage; className: string; scanForm: Pick<ScanForm, "today" | "topics"> };
+type Props = { student: StudentPage; className: string; scanForm: ScanForm; isClassTeacher: boolean };
 
-export function StudentPageView({ student, className, scanForm }: Props) {
+export function StudentPageView({ student, className, scanForm, isClassTeacher }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [writeFailed, setWriteFailed] = useState(false);
@@ -96,7 +96,7 @@ export function StudentPageView({ student, className, scanForm }: Props) {
             <h1 className="text-[32px] font-bold leading-tight text-[#0c2d6f]">{student.name}</h1>
             <p className="mt-2 text-sm text-[#586478]">Roll {student.rollNo}. Parent: {student.parentName}. Prefers {student.language === "ur" ? "Urdu" : "English"}.</p>
           </div>
-          <Button type="button" disabled={isPending || student.topics.length === 0} onClick={writeToParent} className="h-[46px] rounded-[10px] px-5">{writeLabel}</Button>
+          {isClassTeacher ? <Button type="button" disabled={isPending || student.topics.length === 0} onClick={writeToParent} className="h-[46px] rounded-[10px] px-5">{writeLabel}</Button> : null}
         </header>
 
         <header className="flex items-center gap-3 py-5 md:hidden">
@@ -140,12 +140,14 @@ export function StudentPageView({ student, className, scanForm }: Props) {
             <AttendanceCalendar days={student.days} showDateRange />
           </section>
         </div>
-        <DeleteStudent student={student} />
+        {isClassTeacher ? <DeleteStudent student={student} /> : null}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:hidden">
-        <Button type="button" disabled={isPending || student.topics.length === 0} onClick={writeToParent} className="h-[52px] w-full rounded-[10px]">{writeLabel}</Button>
-      </div>
+      {isClassTeacher ? (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#e2e6ee] bg-white px-[22px] py-3 md:hidden">
+          <Button type="button" disabled={isPending || student.topics.length === 0} onClick={writeToParent} className="h-[52px] w-full rounded-[10px]">{writeLabel}</Button>
+        </div>
+      ) : null}
     </main>
   );
 }

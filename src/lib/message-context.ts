@@ -1,6 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
-import { requireTeacher } from "./auth";
+import { requireClassTeacher } from "./auth";
 import { writeWithGemini, type MessageContext } from "./message-data";
 import { databaseStore } from "./message-store";
 import { sampleMode } from "./sample-mode";
@@ -13,9 +13,9 @@ async function siteUrl(): Promise<string> {
   return `http://${(await headers()).get("host") ?? "localhost:3000"}`;
 }
 
-/** Checks the login, then gives everything needed to work with the messages of the teacher's class. */
+/** Checks the login, then gives everything needed to work with the messages of the open class. Only for its class teacher. */
 export async function messageContext(): Promise<MessageContext> {
-  const teacher = await requireTeacher();
+  const teacher = await requireClassTeacher();
   const base = { teacherName: teacher.name, className: teacher.className, siteUrl: await siteUrl(), speak };
   if (sampleMode) {
     const { sampleStore, sampleVoices, sampleWrite } = await import("./sample-messages");

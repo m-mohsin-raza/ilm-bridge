@@ -1,6 +1,7 @@
 import "server-only";
 import { classResults, studentResults } from "./calculate";
 import { createDb } from "./supabase/server";
+import type { Teacher } from "./auth";
 import type { Attendance, ClassPage, Lang, StudentPage } from "./types";
 
 // Reads the database. Nothing here checks the login, so only call it after requireTeacher().
@@ -41,6 +42,13 @@ export async function readStudents(classId: string, studentId?: string): Promise
   const { data, error } = await query.overrideTypes<StudentRecord[], { merge: false }>();
   if (error) throw new Error(`Could not read the students: ${error.message}`);
   return data;
+}
+
+/** A subject teacher sees only the marks of their own subjects. The class teacher sees all of them. */
+export function visibleRecords(records: StudentRecord[], teacher: Pick<Teacher, "isClassTeacher" | "subjects">): StudentRecord[] {
+  if (teacher.isClassTeacher) return records;
+  const own: readonly string[] = teacher.subjects;
+  return records.map((record) => ({ ...record, marks: record.marks.filter((m) => own.includes(m.assessments.subject)) }));
 }
 
 export function results(record: StudentRecord) {
@@ -100,18 +108,20 @@ async function readMessageCounts(classId: string) {
   };
 }
 
-export async function readClassPage(teacher: { classId: string; className: string; name: string }): Promise<ClassPage> {
+const NO_MESSAGES = { messagesToReview: 0, absentToReview: 0, recentlyWritten: new Set<string>() };
+
+export async function readClassPage(teacher: Teacher): Promise<ClassPage> {
   const [records, { recentlyWritten, ...counts }] = await Promise.all([
     readStudents(teacher.classId),
-    readMessageCounts(teacher.classId),
+    teacher.isClassTeacher ? readMessageCounts(teacher.classId) : NO_MESSAGES,
   ]);
-  const part = toClassPart(records);
+  const part = toClassPart(visibleRecords(records, teacher));
   return {
     className: teacher.className,
     teacherName: teacher.name,
     ...part,
     ...counts,
-    toWrite: part.students
+    toWrite: !teacher.isClassTeacher ? [] : part.students
       // Without marks there is nothing for the AI to explain yet.
       .filter((s) => s.status !== "on_track" && s.average !== null && !recentlyWritten.has(s.id))
       .map((s) => s.id),
@@ -119,7 +129,7 @@ export async function readClassPage(teacher: { classId: string; className: strin
 }
 
 /** Null if there is no such student in this class, so a teacher can never open another class's student. */
-export async function readStudentPage(classId: string, studentId: string): Promise<StudentPage | null> {
-  const [record] = await readStudents(classId, studentId);
+export async function readStudentPage(teacher: Teacher, studentId: string): Promise<StudentPage | null> {
+  const [record] = visibleRecords(await readStudents(teacher.classId, studentId), teacher);
   return record ? toStudentPage(record) : null;
 }

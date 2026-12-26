@@ -6,9 +6,9 @@ import { StudentPageView } from "./student-page-view";
 
 async function StudentPageData({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [student, teacher, { today, topics }] = await Promise.all([getStudent(id), requireTeacher(), getScanForm()]);
+  const [student, teacher, scanForm] = await Promise.all([getStudent(id), requireTeacher(), getScanForm()]);
   if (!student) notFound();
-  return <StudentPageView student={student} className={teacher.className} scanForm={{ today, topics }} />;
+  return <StudentPageView student={student} className={teacher.className} scanForm={scanForm} isClassTeacher={teacher.isClassTeacher} />;
 }
 
 function StudentPageLoading() {

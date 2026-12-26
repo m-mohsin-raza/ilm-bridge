@@ -1,0 +1,139 @@
+import "server-only";
+import { isAuthApiError } from "@supabase/supabase-js";
+import { randomInt } from "node:crypto";
+import { SUBJECTS, type Subject } from "./subjects";
+import type { Assignment, School, SchoolResult } from "./school";
+import { createDb } from "./supabase/server";
+
+// Nothing here checks the login, so only call it after requireAdmin().
+
+function check(step: string, error: { message: string } | null) {
+  if (error) throw new Error(`Could not ${step}: ${error.message}`);
+}
+
+const DUPLICATE = "23505";
+const STILL_USED = "23503";
+
+/** Easy to read aloud and type: no 0/O or 1/l/I. */
+function newPassword(): string {
+  const letters = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return Array.from({ length: 12 }, () => letters[randomInt(letters.length)]).join("");
+}
+
+export async function readSchool(): Promise<School> {
+  const db = createDb();
+  const [classes, subjects, teachers] = await Promise.all([
+    db.from("classes").select("id, name, teacher_id, students(count)"),
+    db.from("class_subjects").select("class_id, subject, teacher_id"),
+    db.from("staff").select("user_id, name, email, active").eq("role", "teacher").order("name"),
+  ]);
+  check("read the classes", classes.error);
+  check("read the subjects", subjects.error);
+  check("read the teachers", teachers.error);
+
+  return {
+    classes: classes.data!
+      .map((c) => ({
+        id: c.id as string,
+        name: c.name as string,
+        students: c.students[0]?.count ?? 0,
+        classTeacher: c.teacher_id as string | null,
+        subjects: Object.fromEntries(
+          SUBJECTS.map((s) => [s, subjects.data!.find((x) => x.class_id === c.id && x.subject === s)?.teacher_id ?? null]),
+        ) as Record<Subject, string | null>,
+      }))
+      // numeric: Class 10-A comes after Class 9-A
+      .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true })),
+    teachers: teachers.data!.map((t) => ({ id: t.user_id, name: t.name, email: t.email, active: t.active })),
+  };
+}
+
+export async function insertClass(name: string): Promise<SchoolResult> {
+  const { error } = await createDb().from("classes").insert({ name });
+  if (error?.code === DUPLICATE) return { ok: false, error: `${name} already exists.` };
+  check("add the class", error);
+  return { ok: true };
+}
+
+export async function updateClassName(id: string, name: string): Promise<SchoolResult> {
+  const { error } = await createDb().from("classes").update({ name }).eq("id", id);
+  if (error?.code === DUPLICATE) return { ok: false, error: `${name} already exists.` };
+  check("rename the class", error);
+  return { ok: true };
+}
+
+/** Only an empty class, because deleting a class also deletes its students, marks and messages. */
+export async function removeClass(id: string): Promise<SchoolResult> {
+  const db = createDb();
+  const { count, error } = await db.from("students").select("id", { count: "exact", head: true }).eq("class_id", id);
+  check("count the students", error);
+  if (count !== 0) return { ok: false, error: "This class still has students, so it cannot be deleted." };
+  const deleted = await db.from("classes").delete().eq("id", id);
+  check("delete the class", deleted.error);
+  return { ok: true };
+}
+
+/** Saves who leads the class and who teaches each subject. Saving again after a failure is safe. */
+export async function saveAssignment(classId: string, { classTeacher, subjects }: Assignment): Promise<SchoolResult> {
+  const db = createDb();
+  const chosen = [...new Set([classTeacher, ...Object.values(subjects)].filter((id) => id !== null))];
+  const { data: teachers, error } = await db.from("staff").select("user_id, name").eq("role", "teacher").in("user_id", chosen);
+  check("read the teachers", error);
+  if (teachers!.length !== chosen.length) return { ok: false, error: "One of these teachers no longer exists. Open the page again." };
+
+  const name = teachers!.find((t) => t.user_id === classTeacher)?.name ?? null;
+  const updated = await db.from("classes").update({ teacher_id: classTeacher, teacher_name: name }).eq("id", classId).select("id");
+  check("save the class teacher", updated.error);
+  if (updated.data!.length === 0) return { ok: false, error: "This class no longer exists. Open the page again." };
+
+  const taught = SUBJECTS.flatMap((subject) => (subjects[subject] ? [{ class_id: classId, subject, teacher_id: subjects[subject] }] : []));
+  if (taught.length > 0) {
+    const saved = await db.from("class_subjects").upsert(taught, { onConflict: "class_id,subject" });
+    if (saved.error?.code === STILL_USED) return { ok: false, error: "This class or teacher no longer exists. Open the page again." };
+    check("save the subject teachers", saved.error);
+  }
+  const empty = SUBJECTS.filter((subject) => !subjects[subject]);
+  if (empty.length > 0) {
+    const removed = await db.from("class_subjects").delete().eq("class_id", classId).in("subject", empty);
+    check("clear the empty subjects", removed.error);
+  }
+  return { ok: true };
+}
+
+/**
+ * Makes the login and gives back its first password. It is not kept anywhere, so show it once.
+ * first_password makes the teacher choose their own one at the first login.
+ */
+export async function insertTeacher(teacher: { name: string; email: string }): Promise<SchoolResult<{ password: string }>> {
+  const db = createDb();
+  const password = newPassword();
+  const { data, error } = await db.auth.admin.createUser({ email: teacher.email, password, email_confirm: true, app_metadata: { first_password: true } });
+  if (isAuthApiError(error) && error.code === "email_exists") return { ok: false, error: "This email already has an account." };
+  check("make the login", error);
+
+  const saved = await db.from("staff").insert({ user_id: data.user!.id, ...teacher, role: "teacher" });
+  if (saved.error) await db.auth.admin.deleteUser(data.user!.id); // so the same email can be tried again
+  check("save the teacher", saved.error);
+  return { ok: true, password };
+}
+
+export async function changeTeacher(id: string, change: { name?: string; active?: boolean }): Promise<void> {
+  const db = createDb();
+  const { data, error } = await db.from("staff").update(change).eq("user_id", id).eq("role", "teacher").select("user_id");
+  check("save the teacher", error);
+  if (data!.length === 0) throw new Error("There is no such teacher.");
+  if (change.name === undefined) return;
+  const renamed = await db.from("classes").update({ teacher_name: change.name }).eq("teacher_id", id);
+  check("save the name on the classes", renamed.error);
+}
+
+export async function resetPassword(id: string): Promise<string> {
+  const db = createDb();
+  const { data, error } = await db.from("staff").select("user_id").eq("user_id", id).eq("role", "teacher").maybeSingle();
+  check("read the teacher", error);
+  if (!data) throw new Error("There is no such teacher.");
+  const password = newPassword();
+  const updated = await db.auth.admin.updateUserById(id, { password, app_metadata: { first_password: true } });
+  check("change the password", updated.error);
+  return password;
+}

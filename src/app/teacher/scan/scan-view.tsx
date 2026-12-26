@@ -35,7 +35,6 @@ type ScanState = {
 };
 
 const MAX_TOTAL = 1000;
-import { SUBJECTS } from "@/lib/subjects";
 
 function CameraIcon() {
   return (
@@ -68,8 +67,8 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
   const router = useRouter();
   const [scan, setScan] = useState<ScanState>({
     screen: "form",
-    kind: "marks",
-    subject: "Maths",
+    kind: scanForm.subjects.length > 0 ? "marks" : "attendance",
+    subject: scanForm.subjects[0] ?? "",
     topic: "",
     total: "10",
     marksDate: scanForm.today,
@@ -291,7 +290,8 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
 
     return (
       <>
-        <fieldset>
+        {/* Marks belong to the subject teacher, attendance to the class teacher. */}
+        <fieldset hidden={!scanForm.canTakeAttendance || scanForm.subjects.length === 0}>
           <legend className="mb-2 text-sm font-medium text-[#131f35]">What is in the photo?</legend>
           <div className="flex w-full rounded-[10px] bg-[#f1f3f6] p-1">
             {(["attendance", "marks"] as const).map((kind) => (
@@ -323,7 +323,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
                 onChange={(event) => setScan((current) => ({ ...current, subject: event.target.value, topic: "" }))}
                 className="h-[50px] w-full rounded-[10px] border border-input bg-white px-3 text-base text-[#131f35] outline-none focus-visible:border-[#1957d2] focus-visible:ring-2 focus-visible:ring-[#1957d2]/20"
               >
-                {SUBJECTS.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+                {scanForm.subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
               </select>
             </div>
             <div className="space-y-2">

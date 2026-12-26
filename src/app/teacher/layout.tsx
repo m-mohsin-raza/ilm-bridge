@@ -15,6 +15,16 @@ async function TeacherName() {
   }
 }
 
+async function Nav() {
+  let withMessages = false;
+  try {
+    withMessages = (await requireTeacher()).isClassTeacher;
+  } catch (error) {
+    unstable_rethrow(error);
+  }
+  return <TeacherNav withMessages={withMessages} />;
+}
+
 export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
   return (
     <div className="min-h-svh bg-white">
@@ -22,7 +32,7 @@ export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
         <div className="mx-auto flex min-h-[68px] max-w-[1280px] items-center justify-between gap-5 px-[22px]">
           <div className="flex min-w-0 items-center gap-8">
             <Link href="/teacher"><Brand /></Link>
-            <Suspense fallback={<TeacherTabs pathname="" />}><TeacherNav /></Suspense>
+            <Suspense fallback={<TeacherTabs pathname="" />}><Nav /></Suspense>
           </div>
           <div className="flex shrink-0 items-center gap-4 text-[15px]">
             <span className="text-[#586478]"><Suspense><TeacherName /></Suspense></span>
