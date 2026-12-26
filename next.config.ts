@@ -22,7 +22,7 @@ const nextConfig: NextConfig = {
       },
       {
         // Parent links are private: keep them out of search engines and never pass them on to other sites.
-        source: "/p/:path*",
+        source: "/:kind(p|n)/:path*",
         headers: [
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
           { key: "Referrer-Policy", value: "no-referrer" },

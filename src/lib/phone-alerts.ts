@@ -4,6 +4,7 @@ import { sendNotification } from "web-push";
 import { shortName } from "./calculate";
 import type { StudentRecord } from "./class-data";
 import type { MessageRow } from "./messages";
+import type { Lang } from "./types";
 import { createDb } from "./supabase/server";
 
 // Free alerts on the parent's phone, through the browser. They need no app and cost nothing.
@@ -13,7 +14,8 @@ const publicKey = process.env.ALERT_PUBLIC_KEY;
 const privateKey = process.env.ALERT_PRIVATE_KEY;
 const SITE = "https://ilm-bridge.vercel.app"; // tells the alert services who is sending
 const KEEP_SECONDS = 2 * 24 * 60 * 60; // for a phone that is off now
-const TIMEOUT_MS = 5_000;
+const TIMEOUT_MS = 8_000;
+const RETRY_AFTER_MS = 1_000; // a short break in the internet is often over by then
 
 /** Null if this site has no alert keys. Then the parent page does not offer alerts. */
 export const alertKey = () => (publicKey && privateKey ? publicKey : null);
@@ -46,8 +48,11 @@ export async function removePhone(studentId: string, endpoint: string): Promise<
   if (error) throw new Error(`Could not turn off alerts: ${error.message}`);
 }
 
-/** True if the alert service took it. A phone that turned alerts off in its browser is forgotten. */
-async function send(phone: PhoneRow, text: string): Promise<boolean> {
+/**
+ * True if the alert service took it. A phone that turned alerts off in its browser is forgotten.
+ * If the service does not answer, it is tried once more. The same alert cannot show twice, because the new one replaces the old.
+ */
+async function send(phone: PhoneRow, text: string, lastTry = false): Promise<boolean> {
   try {
     await sendNotification({ endpoint: phone.endpoint, keys: { p256dh: phone.p256dh, auth: phone.auth } }, text, {
       vapidDetails: { subject: SITE, publicKey: publicKey!, privateKey: privateKey! },
@@ -58,21 +63,51 @@ async function send(phone: PhoneRow, text: string): Promise<boolean> {
     return true;
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode;
-    if (status === 404 || status === 410) await createDb().from("alert_phones").delete().eq("id", phone.id);
-    else console.error("Phone alert failed:", status ?? (error instanceof Error ? error.message : error));
+    if (status === 404 || status === 410) {
+      await createDb().from("alert_phones").delete().eq("id", phone.id);
+      return false;
+    }
+    const refused = status !== undefined && status < 500;
+    if (!refused && !lastTry) {
+      await new Promise((done) => setTimeout(done, RETRY_AFTER_MS));
+      return send(phone, text, true);
+    }
+    console.error("Phone alert failed:", status ?? (error instanceof Error ? error.message : error));
     return false;
   }
 }
 
-function alertText(message: MessageRow, student: StudentRecord): string {
-  const name = shortName(student.name);
-  const urdu = message.language === "ur";
+function alertText(language: Lang, about: { child: string } | { className: string }, token: string): string {
+  const urdu = language === "ur";
+  const notice = "className" in about;
   return JSON.stringify({
     title: urdu ? "اسکول کا نیا پیغام" : "New message from school",
-    body: urdu ? `${name} کے بارے میں ٹیچر کا پیغام پڑھیں` : `Read the teacher's message about ${name}`,
-    language: message.language,
-    url: `/p/${student.parent_token}`,
+    body: notice
+      ? urdu ? `${about.className} کے لیے نیا نوٹس` : `New notice for ${about.className}`
+      : urdu ? `${about.child} کے بارے میں ٹیچر کا پیغام پڑھیں` : `Read the teacher's message about ${about.child}`,
+    language,
+    url: `/p/${token}`,
   });
+}
+
+/** Alerts every phone of the class about a new notice. Gives back for how many students. Never throws, like alertParents(). */
+export async function alertClass(classId: string, className: string): Promise<number> {
+  if (!alertKey()) return 0;
+  try {
+    const { data, error } = await createDb()
+      .from("alert_phones")
+      .select("id, student_id, link_token, endpoint, p256dh, auth, students!inner(parent_token, preferred_language)")
+      .eq("students.class_id", classId)
+      .eq("students.status", "active")
+      .overrideTypes<(PhoneRow & { link_token: string; students: { parent_token: string; preferred_language: Lang } })[], { merge: false }>();
+    if (error) throw new Error(error.message);
+    const phones = data.filter((p) => p.link_token === p.students.parent_token);
+    const results = await Promise.all(phones.map((p) => send(p, alertText(p.students.preferred_language, { className }, p.link_token))));
+    return new Set(phones.filter((_, i) => results[i]).map((p) => p.student_id)).size;
+  } catch (error) {
+    console.error("Class alerts:", error instanceof Error ? error.message : error);
+    return 0;
+  }
 }
 
 /**
@@ -96,7 +131,7 @@ export async function alertParents(messages: MessageRow[], students: StudentReco
       const student = byId.get(message.student_id);
       if (!student) return;
       const phones = data.filter((p) => p.student_id === student.id && p.link_token === student.parent_token);
-      const results = await Promise.all(phones.map((phone) => send(phone, alertText(message, student))));
+      const results = await Promise.all(phones.map((phone) => send(phone, alertText(message.language, { child: shortName(student.name) }, student.parent_token))));
       if (results.includes(true)) alerted.add(message.id);
     }));
     if (alerted.size > 0) {

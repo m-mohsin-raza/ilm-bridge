@@ -91,6 +91,53 @@ function ParentUpdates({ updates, language }: { updates: ParentUpdate[]; languag
   );
 }
 
+const NOTICE_TITLE = { en: { homework: "Homework", test: "Test", notice: "Notice" }, ur: { homework: "ہوم ورک", test: "ٹیسٹ", notice: "نوٹس" } };
+
+function ClassNotices({ notices, language }: { notices: ParentPage["notices"]; language: Lang }) {
+  if (notices.length === 0) return null;
+  return (
+    <section className="mt-4 rounded-[16px] border border-[#e2e6ee] p-5">
+      <h2 className="text-[18px] font-bold">{language === "ur" ? "کلاس کے لیے" : "For the class"}</h2>
+      <ul className="divide-y divide-[#e2e6ee]">
+        {notices.map((notice) => (
+          <li key={notice.id} className="py-3 last:pb-0">
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <span className="text-[16px] font-medium">{NOTICE_TITLE[language][notice.kind]}</span>
+              <span className="text-[14px] text-[#586478]">{longDate(notice.dueDate ?? notice.date, language)}</span>
+            </div>
+            <p dir="auto" className="whitespace-pre-line text-[15px] text-[#3b475c] [overflow-wrap:anywhere]">{notice.body}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const NOTES_SHOWN = 8;
+
+function NotesForChild({ notes, language }: { notes: ParentPage["notes"]; language: Lang }) {
+  if (notes.length === 0) return null;
+  const isUrdu = language === "ur";
+  return (
+    <section className="mt-4 rounded-[16px] border border-[#e2e6ee] p-5">
+      <h2 className="text-[18px] font-bold">{isUrdu ? "پڑھنے کے نوٹس" : "Study notes"}</h2>
+      <ul className="divide-y divide-[#e2e6ee]">
+        {notes.slice(0, NOTES_SHOWN).map((note) => (
+          <li key={note.id}>
+            <a href={note.href} target="_blank" rel="noreferrer" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
+              <span dir="ltr" className="min-w-0 font-sans leading-6">
+                <span className="block text-[16px] font-medium text-[#1448b0]">{note.title}</span>
+                <span className="block text-[14px] text-[#586478]">{note.topic}, {note.subject}</span>
+              </span>
+              {note.isWeak ? <span className="rounded-full bg-[#ffeed3] px-3 text-[13px] text-[#8a5200]">{isUrdu ? "اس کی مشق کریں" : "Practise this"}</span> : null}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // On a phone the cards are one column. From a tablet up there are two columns.
 const COLUMN = "contents md:flex md:flex-col md:gap-4";
 
@@ -163,6 +210,8 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
           ) : null}
         </div>
       </div>
+      <ClassNotices notices={data.notices} language={language} />
+      <NotesForChild notes={data.notes} language={language} />
       {key ? <AlertSwitch token={token} alertKey={key} language={language} /> : null}
     </ParentMain>
   );

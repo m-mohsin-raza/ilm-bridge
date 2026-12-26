@@ -1,3 +1,4 @@
+import type { Notice, StudyNote } from "./share";
 import type { Subject } from "./subjects";
 
 export type Lang = "ur" | "en";
@@ -93,4 +94,6 @@ export type ParentPage = {
   attendancePercent: number | null; average: number | null;
   topics: Topic[]; days: Day[];
   updates: ParentUpdate[]; // newest first
+  notices: Notice[];       // for the whole class
+  notes: (StudyNote & { isWeak: boolean })[]; // for weak topics first
 };

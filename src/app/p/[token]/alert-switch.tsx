@@ -5,11 +5,13 @@ import { turnAlertsOff, turnAlertsOn } from "@/lib/parent-actions";
 import type { Lang } from "@/lib/types";
 
 const TEXT = {
-  en: { title: "Alerts on this phone", off: "Get an alert when the teacher writes. It is free.", on: "Alerts are on.", turnOn: "Turn on alerts", turnOff: "Turn off", blocked: "Alerts are blocked in this browser. Allow notifications for this page in the browser settings.", failed: "It did not work. Please try again." },
-  ur: { title: "اس فون پر اطلاع", off: "ٹیچر کا پیغام آئے تو فون پر مفت اطلاع ملے گی۔", on: "اطلاع آن ہے۔", turnOn: "اطلاع آن کریں", turnOff: "بند کریں", blocked: "اس براؤزر میں اطلاع بند ہے۔ براؤزر کی سیٹنگز میں اس صفحے کو اجازت دیں۔", failed: "یہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔" },
+  en: { title: "Alerts on this phone", off: "Get an alert when the teacher writes. It is free.", on: "Alerts are on.", turnOn: "Turn on alerts", wait: "Please wait. This can take half a minute.", turnOff: "Turn off", blocked: "Alerts are blocked in this browser. Allow notifications for this page in the browser settings.", failed: "It did not work. Please try again." },
+  ur: { title: "اس فون پر اطلاع", off: "ٹیچر کا پیغام آئے تو فون پر مفت اطلاع ملے گی۔", on: "اطلاع آن ہے۔", turnOn: "اطلاع آن کریں", wait: "انتظار کریں، آدھا منٹ لگ سکتا ہے۔", turnOff: "بند کریں", blocked: "اس براؤزر میں اطلاع بند ہے۔ براؤزر کی سیٹنگز میں اس صفحے کو اجازت دیں۔", failed: "یہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔" },
 };
 
 type State = "hidden" | "off" | "on" | "working" | "blocked" | "failed";
+
+const LONGEST_WAIT_MS = 60_000; // the first time, the browser asks its alert service for an address
 
 const keyBytes = (key: string) => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
@@ -38,7 +40,10 @@ export function AlertSwitch({ token, alertKey, language }: { token: string; aler
       const registration = await navigator.serviceWorker.getRegistration("/p/");
       if (!registration) throw new Error("No registration");
       await ready(registration);
-      const phone = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(alertKey) });
+      const phone = await Promise.race([
+        registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(alertKey) }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("The alert service did not answer")), LONGEST_WAIT_MS)),
+      ]);
       const { endpoint, keys } = phone.toJSON();
       if (!(await turnAlertsOn(token, { endpoint: endpoint!, p256dh: keys!.p256dh, auth: keys!.auth }))) throw new Error("Not saved");
       localStorage.setItem(saved, "on");
@@ -66,7 +71,7 @@ export function AlertSwitch({ token, alertKey, language }: { token: string; aler
     <section className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#e2e6ee] p-5">
       <div className="min-w-0 flex-1 basis-52">
         <h2 className="text-[18px] font-bold">{text.title}</h2>
-        <p role="status" className="text-[15px] text-[#586478]">{state === "on" ? text.on : state === "blocked" ? text.blocked : state === "failed" ? text.failed : text.off}</p>
+        <p role="status" className="text-[15px] text-[#586478]">{state === "on" ? text.on : state === "working" ? text.wait : state === "blocked" ? text.blocked : state === "failed" ? text.failed : text.off}</p>
       </div>
       {state === "on" ? (
         <button type="button" onClick={() => void turnOff()} className="min-h-[46px] text-[15px] font-medium text-[#1448b0]">{text.turnOff}</button>

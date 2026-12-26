@@ -11,6 +11,8 @@ import { readClassList, readScanForm, toScanForm } from "./scan-data";
 import type { School } from "./school";
 import { readSchool } from "./school-data";
 import { readAllStudents, readProfile, readSchoolClass, toProfile } from "./school-students";
+import type { SharePage } from "./share";
+import { readNotesLink, readSharePage } from "./share-data";
 import type { SchoolStudent } from "./student-profile";
 import type { ClassPage, Message, ParentPage, ScanForm, StudentPage } from "./types";
 
@@ -96,6 +98,19 @@ export async function getParentPage(token: string): Promise<ParentPage | null> {
     return toParentPage(student, "Class 6-A", latest("progress"), latest("absence"), links);
   }
   return readParentPage(token);
+}
+
+/** Notices and study notes of the open class, for its teachers. */
+export async function getSharePage(): Promise<SharePage> {
+  const teacher = await requireTeacher();
+  if (!sampleMode) return readSharePage(teacher);
+  return { className: teacher.className, isClassTeacher: true, subjects: teacher.subjects, topics: [], notices: [], notes: [], notesPath: null };
+}
+
+/** For the tuition teacher's link. Null if it is wrong. */
+export async function getNotesLink(token: string) {
+  await connection();
+  return sampleMode ? null : readNotesLink(token);
 }
 
 const SAMPLE_CLASS = "00000000-0000-4000-8000-000000000001";

@@ -1,10 +1,12 @@
 import "server-only";
-import { DAYS_SHOWN } from "./calculate";
+import { DAYS_SHOWN, topicKey, WEAK_BELOW } from "./calculate";
 import { results, STUDENT_COLUMNS, WEEK_MS, type StudentRecord } from "./class-data";
 import type { MessageRow } from "./messages";
 import { todayInPakistan } from "./register";
+import type { Notice, StudyNote } from "./share";
+import { readNotes, readNotices } from "./share-data";
 import { createDb } from "./supabase/server";
-import type { ParentPage, ParentUpdate } from "./types";
+import type { ParentPage, ParentUpdate, Topic } from "./types";
 import { storedVoices } from "./voice";
 
 // Nothing here checks who is reading, so only call it after parentAccess() in parent-access.ts.
@@ -33,6 +35,12 @@ function latestUpdates(student: StudentRecord, older: ApprovedMessage[], alertDa
   return updates.sort((a, b) => b.date.localeCompare(a.date)).slice(0, UPDATES_SHOWN);
 }
 
+/** The notes for this child's weak topics come first. */
+function notesFor(notes: StudyNote[], topics: Topic[]): ParentPage["notes"] {
+  const weak = new Set(topics.filter((t) => t.percent < WEAK_BELOW).map(topicKey));
+  return notes.map((note) => ({ ...note, isWeak: weak.has(topicKey(note)) })).sort((a, b) => Number(b.isWeak) - Number(a.isWeak));
+}
+
 export function toParentPage(
   student: StudentRecord,
   className: string,
@@ -40,6 +48,7 @@ export function toParentPage(
   alert: ApprovedMessage | null = null,
   links: Map<string, string> = new Map(),
   older: ApprovedMessage[] = [],
+  shared: { notices: Notice[]; notes: StudyNote[] } = { notices: [], notes: [] },
 ): ParentPage {
   const absence = alert && isCurrent(alert, student) ? alert : null;
   const voiceUrl = (m: ApprovedMessage) => (m.audio_url && links.get(m.audio_url)) || null;
@@ -55,6 +64,8 @@ export function toParentPage(
     average,
     topics,
     days,
+    notices: shared.notices,
+    notes: notesFor(shared.notes, topics),
     updates: latestUpdates(student, older, absence?.absence_date ?? null),
   };
 }
@@ -66,13 +77,13 @@ export async function readParentPage(token: string): Promise<ParentPage | null> 
 
   const { data: student, error } = await db
     .from("students")
-    .select(`${STUDENT_COLUMNS}, classes!inner(name)`)
+    .select(`${STUDENT_COLUMNS}, classes!inner(id, name)`)
     .eq("parent_token", token)
     .eq("status", "active")
     .order("date", { referencedTable: "attendance", ascending: false })
     .limit(DAYS_SHOWN, { referencedTable: "attendance" })
     .maybeSingle()
-    .overrideTypes<StudentRecord & { classes: { name: string } }, { merge: false }>();
+    .overrideTypes<StudentRecord & { classes: { id: string; name: string } }, { merge: false }>();
   if (error) throw new Error(`Could not read the parent page: ${error.message}`);
   if (!student) return null;
 
@@ -90,8 +101,13 @@ export async function readParentPage(token: string): Promise<ParentPage | null> 
     if (messageError) throw new Error(`Could not read the teacher's message: ${messageError.message}`);
     return data ?? [];
   };
-  const [[message = null, ...older], [alert = null]] = await Promise.all([newest("progress", 1 + UPDATES_SHOWN), newest("absence", 1)]);
+  const [[message = null, ...older], [alert = null], notices, notes] = await Promise.all([
+    newest("progress", 1 + UPDATES_SHOWN),
+    newest("absence", 1),
+    readNotices(student.classes.id),
+    readNotes(student.classes.id),
+  ]);
 
   const links = await storedVoices().links([message, alert].flatMap((m) => m?.audio_url ?? []));
-  return toParentPage(student, student.classes.name, message, alert, links, older);
+  return toParentPage(student, student.classes.name, message, alert, links, older, { notices, notes });
 }
