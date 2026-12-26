@@ -213,7 +213,7 @@ async function main() {
     assert.deepEqual([page.studentName, page.attendancePercent, page.average, page.days.length], ["Ayesha Siddiqui", 84, 68, 25]);
     assert.deepEqual(page.message, { id: "m1", reply: "talk", summary: "Text", tip: "Tip", voiceUrl: null, approvedAt: null });
     assert.deepEqual(Object.keys(page).sort(), [
-      "absence", "attendancePercent", "average", "className", "days", "fees", "language", "message", "notes", "notices", "studentName", "topics", "updates",
+      "absence", "attendancePercent", "average", "className", "days", "fees", "language", "message", "notes", "notices", "studentName", "timetable", "topics", "updates",
     ]);
     assert.equal(toParentPage(students[0], "Class 6-A", null).message, null);
   });

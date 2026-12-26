@@ -102,7 +102,7 @@ check("saving attendance needs every student", () => {
 });
 check("details: bad dates, subjects and totals are refused", () => {
   assert.ok(scanDetails.safeParse({ ...marks, date: todayInPakistan() }).success);
-  for (const wrong of [{ date: "2099-01-01" }, { date: "2026-02-30" }, { subject: "Art" }, { topic: " " }, { total: 0 }]) {
+  for (const wrong of [{ date: "2099-01-01" }, { date: "2026-02-30" }, { subject: "Cooking" }, { topic: " " }, { total: 0 }]) {
     assert.ok(!scanDetails.safeParse({ ...marks, ...wrong }).success, JSON.stringify(wrong));
   }
   assert.equal(todayInPakistan(new Date("2026-12-19T20:00:00Z")), "2026-12-20");

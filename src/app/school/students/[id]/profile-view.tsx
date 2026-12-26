@@ -17,6 +17,8 @@ import { StudentStatusTag } from "../student-status-tag";
 const showDay = (day: string) =>
   new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 
+const capital = (word: string) => word && word[0].toUpperCase() + word.slice(1);
+
 type Asking = "struck_off" | "left" | "delete";
 const QUESTION: Record<Asking, { title: (name: string) => string; text: string; button: string }> = {
   struck_off: {
@@ -45,12 +47,17 @@ export function ProfileView({ profile, page }: { profile: StudentProfile; page: 
 
   const facts: [string, string][] = [
     ["Class", `${profile.className}, roll ${form.rollNo}`],
-    ["Parent", form.parentName],
+    ["Girl or boy", capital(form.gender)],
+    [form.relation ? `Parent (${form.relation})` : "Parent", form.parentName],
     ["WhatsApp", form.parentPhone],
+    ["Second number", form.otherPhone],
     ["Language", form.language === "ur" ? "Urdu" : "English"],
     ["Admission number", form.admissionNo],
     ["Admission date", form.admissionDate && showDay(form.admissionDate)],
     ["Date of birth", form.dateOfBirth && showDay(form.dateOfBirth)],
+    ["Previous school", form.previousSchool],
+    ["Blood group", form.bloodGroup],
+    ["Health note", form.medicalNote],
     ["Address", form.address],
   ];
 
@@ -77,7 +84,10 @@ export function ProfileView({ profile, page }: { profile: StudentProfile; page: 
           <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">{form.name}</h1>
           <StudentStatusTag status={status} />
         </div>
-        <Link href={`/school/students/${profile.id}/edit`} className={BUTTON_LINK}>Edit details</Link>
+        <div className="flex flex-wrap items-center gap-5">
+          <Link href={`/school/students/${profile.id}/report`} className={TEXT_BUTTON}>Report card</Link>
+          <Link href={`/school/students/${profile.id}/edit`} className={BUTTON_LINK}>Edit details</Link>
+        </div>
       </div>
 
       {status !== "active" ? (

@@ -42,6 +42,7 @@ export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
           </div>
         </div>
       </header>
+      <div className="border-b border-[#e2e6ee] px-[14px] md:hidden"><Suspense fallback={<TeacherTabs pathname="" />}><Nav /></Suspense></div>
       {children}
     </div>
   );

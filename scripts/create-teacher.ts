@@ -1,7 +1,7 @@
 // Creates the demo teacher login and gives it the sample class with all subjects.
 // Run the files in db/ in Supabase first, then: npm run teacher:create
 
-import { SUBJECTS } from "../src/lib/subjects";
+import { USUAL_SUBJECTS } from "../src/lib/subjects";
 import { checkDatabase, db, makeLogin, stop, testLogin } from "./demo-login";
 
 const CLASS_NAME = "Class 6-A";
@@ -18,7 +18,7 @@ async function main() {
   const login = await makeLogin("TEACHER", { email: "ayesha@ilmbridge.example", name: TEACHER_NAME, role: "teacher" });
   const linked = await db.from("classes").update({ teacher_id: login.id, teacher_name: TEACHER_NAME }).eq("id", classId);
   if (linked.error) stop(`Could not link the class: ${linked.error.message}`);
-  const taught = await db.from("class_subjects").upsert(SUBJECTS.map((subject) => ({ class_id: classId, subject, teacher_id: login.id })));
+  const taught = await db.from("class_subjects").upsert(USUAL_SUBJECTS.map((subject) => ({ class_id: classId, subject, teacher_id: login.id })));
   if (taught.error) stop(`Could not link the subjects: ${taught.error.message}`);
 
   await testLogin(login);

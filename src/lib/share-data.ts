@@ -14,7 +14,7 @@ const BUCKET = "study-notes";
 const LINK_SECONDS = 24 * 60 * 60;
 const ENDINGS: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-type NoticeRow = { id: string; kind: NoticeKind; body: string; due_date: string | null; created_at: string };
+type NoticeRow = { id: string; kind: NoticeKind; body: string; due_date: string | null; created_at: string; from_school: boolean };
 type NoteRow = { id: string; subject: Subject; topic: string; title: string; url: string | null; file_path: string | null };
 
 function check(step: string, error: { message: string } | null) {
@@ -25,13 +25,13 @@ function check(step: string, error: { message: string } | null) {
 export async function readNotices(classId: string): Promise<Notice[]> {
   const { data, error } = await createDb()
     .from("notices")
-    .select("id, kind, body, due_date, created_at")
+    .select("id, kind, body, due_date, created_at, from_school")
     .eq("class_id", classId)
     .or(`due_date.gte.${todayInPakistan()},and(due_date.is.null,created_at.gte.${new Date(Date.now() - WEEK_MS).toISOString()})`)
     .order("created_at", { ascending: false })
     .overrideTypes<NoticeRow[], { merge: false }>();
   check("read the notices", error);
-  return data!.map((n) => ({ id: n.id, kind: n.kind, body: n.body, dueDate: n.due_date, date: todayInPakistan(new Date(n.created_at)) }));
+  return data!.map((n) => ({ id: n.id, kind: n.kind, body: n.body, dueDate: n.due_date, date: todayInPakistan(new Date(n.created_at)), fromSchool: n.from_school }));
 }
 
 export async function readNotes(classId: string): Promise<StudyNote[]> {
@@ -79,8 +79,9 @@ export async function insertNotice(classId: string, notice: { kind: NoticeKind; 
   check("save the notice", error);
 }
 
+/** Not a notice of the school office. Only the school deletes those. */
 export async function removeNotice(classId: string, id: string): Promise<void> {
-  const { error } = await createDb().from("notices").delete().eq("id", id).eq("class_id", classId);
+  const { error } = await createDb().from("notices").delete().eq("id", id).eq("class_id", classId).eq("from_school", false);
   check("delete the notice", error);
 }
 

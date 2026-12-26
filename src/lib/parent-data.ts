@@ -8,6 +8,7 @@ import { todayInPakistan } from "./register";
 import type { Notice, StudyNote } from "./share";
 import { readNotes, readNotices } from "./share-data";
 import { createDb } from "./supabase/server";
+import { toTimetable, type Timetable } from "./timetable";
 import type { ParentPage, ParentUpdate, Topic } from "./types";
 import { storedVoices } from "./voice";
 
@@ -50,7 +51,7 @@ export function toParentPage(
   alert: ApprovedMessage | null = null,
   links: Map<string, string> = new Map(),
   older: ApprovedMessage[] = [],
-  shared: { notices: Notice[]; notes: StudyNote[]; fees: ParentFee[] } = { notices: [], notes: [], fees: [] },
+  shared: { notices: Notice[]; notes: StudyNote[]; fees: ParentFee[]; timetable: Timetable } = { notices: [], notes: [], fees: [], timetable: [] },
 ): ParentPage {
   const absence = alert && isCurrent(alert, student) ? alert : null;
   const voiceUrl = (m: ApprovedMessage) => (m.audio_url && links.get(m.audio_url)) || null;
@@ -67,6 +68,7 @@ export function toParentPage(
     topics,
     days,
     notices: shared.notices,
+    timetable: shared.timetable,
     fees: shared.fees,
     notes: notesFor(shared.notes, topics),
     updates: latestUpdates(student, older, absence?.absence_date ?? null),
@@ -80,13 +82,13 @@ export async function readParentPage(token: string): Promise<ParentPage | null> 
 
   const { data: student, error } = await db
     .from("students")
-    .select(`${STUDENT_COLUMNS}, classes!inner(id, name)`)
+    .select(`${STUDENT_COLUMNS}, classes!inner(id, name, timetable)`)
     .eq("parent_token", token)
     .eq("status", "active")
     .order("date", { referencedTable: "attendance", ascending: false })
     .limit(DAYS_SHOWN, { referencedTable: "attendance" })
     .maybeSingle()
-    .overrideTypes<StudentRecord & { classes: { id: string; name: string } }, { merge: false }>();
+    .overrideTypes<StudentRecord & { classes: { id: string; name: string; timetable: unknown } }, { merge: false }>();
   if (error) throw new Error(`Could not read the parent page: ${error.message}`);
   if (!student) return null;
 
@@ -113,5 +115,5 @@ export async function readParentPage(token: string): Promise<ParentPage | null> 
   ]);
 
   const links = await storedVoices().links([message, alert].flatMap((m) => m?.audio_url ?? []));
-  return toParentPage(student, student.classes.name, message, alert, links, older, { notices, notes, fees });
+  return toParentPage(student, student.classes.name, message, alert, links, older, { notices, notes, fees, timetable: toTimetable(student.classes.timetable) });
 }

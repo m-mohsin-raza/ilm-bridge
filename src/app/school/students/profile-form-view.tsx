@@ -1,19 +1,21 @@
 "use client";
 
 import { useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
 import type { School } from "@/lib/school";
 import { saveStudent } from "@/lib/school-actions";
-import { checkProfile, STATUS_LABEL, type ProfileForm, type SchoolStudent } from "@/lib/student-profile";
+import { BLOOD_GROUPS, checkProfile, GENDERS, RELATIONS, STATUS_LABEL, type ProfileForm, type SchoolStudent } from "@/lib/student-profile";
 import type { Lang } from "@/lib/types";
 import { BOX, ErrorText, Field, Select } from "../form-parts";
 import { useSave } from "../use-save";
 
 type Errors = Partial<Record<keyof ProfileForm, string>>;
-type TextBox = Exclude<keyof ProfileForm, "classId" | "language">;
+type TextBox = Exclude<keyof ProfileForm, "classId" | "language" | ChoiceBox>;
+type ChoiceBox = "gender" | "relation" | "bloodGroup";
 
 function Section({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
   return (
@@ -75,9 +77,21 @@ export function ProfileFormView({ id, form: saved, classes, students }: { id: st
     );
   }
 
+  function choice(box: ChoiceBox, label: string, options: readonly string[]) {
+    return (
+      <Field id={box} label={label}>
+        <Select id={box} value={form[box]} onChange={(e) => change(box, e.target.value)}>
+          <option value="">Not given</option>
+          {options.map((o) => <option key={o} value={o}>{o[0].toUpperCase() + o.slice(1)}</option>)}
+        </Select>
+      </Field>
+    );
+  }
+
   return (
     <main className="mx-auto max-w-[860px] px-[22px] py-6 md:py-8">
       <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">{id ? `Edit ${saved.name}` : "Add a student"}</h1>
+      {id ? null : <p className="mt-2 text-sm text-[#586478]">Adding a whole class? <Link href={`/school/students/import?class=${form.classId}`} className="font-medium text-[#1957d2] hover:underline">Add many students from a file</Link></p>}
       <form ref={formRef} onSubmit={submit} noValidate className="mt-6">
         <fieldset disabled={isPending} className="space-y-5">
           <Section title="Student">
@@ -89,11 +103,15 @@ export function ProfileFormView({ id, form: saved, classes, students }: { id: st
               </Select>
               {id && form.classId !== first.classId ? <p className="text-sm text-[#586478]">The marks, attendance and messages move with the student.</p> : null}
             </Field>
+            {choice("gender", "Girl or boy (optional)", GENDERS)}
+            {text("dateOfBirth", "Date of birth (optional)", { type: "date" })}
           </Section>
           <Section title="Parent" text="This is the person who gets the messages about the child.">
             {text("parentName", "Parent's name", { maxLength: 60 })}
+            {choice("relation", "Relation to the student (optional)", RELATIONS)}
             {text("parentPhone", "WhatsApp number", { type: "tel", inputMode: "tel", placeholder: "0300 1234567", maxLength: 20 })}
             {id && form.parentPhone !== first.parentPhone ? <p className="text-sm text-[#586478] md:self-end">With a new number, the old parent link stops. The next message brings a new one.</p> : null}
+            {text("otherPhone", "Second number (optional)", { type: "tel", inputMode: "tel", placeholder: "0300 7654321", maxLength: 20 })}
             <Field id="language" label="Language for messages">
               <Select id="language" value={form.language} onChange={(e) => change("language", e.target.value as Lang)}>
                 <option value="ur">Urdu</option>
@@ -104,8 +122,10 @@ export function ProfileFormView({ id, form: saved, classes, students }: { id: st
           <Section title="School record" text="You can leave these empty. Only the school sees them.">
             {text("admissionNo", "Admission number", { maxLength: 30 })}
             {text("admissionDate", "Admission date", { type: "date" })}
-            {text("dateOfBirth", "Date of birth", { type: "date" })}
+            {text("previousSchool", "Previous school", { maxLength: 100 })}
             {text("address", "Address", { maxLength: 200 })}
+            {choice("bloodGroup", "Blood group", BLOOD_GROUPS)}
+            {text("medicalNote", "Health note, like an allergy", { maxLength: 300 })}
           </Section>
         </fieldset>
         <ErrorText>{error}</ErrorText>

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getAllStudents } from "@/lib/data";
+import { EMPTY_RECORD } from "@/lib/student-profile";
 import { LoadingCards } from "../../loading-cards";
 import { ProfileFormView } from "../profile-form-view";
 
@@ -12,7 +13,7 @@ async function NewStudentData({ searchParams }: Props) {
   if (!chosen) redirect("/school"); // a student needs a class
   const form = {
     classId: chosen.id, name: "", rollNo: "", parentName: "", parentPhone: "", language: "ur" as const,
-    admissionNo: "", admissionDate: "", dateOfBirth: "", address: "",
+    ...EMPTY_RECORD,
   };
   return <ProfileFormView id={null} form={form} classes={classes} students={students} />;
 }

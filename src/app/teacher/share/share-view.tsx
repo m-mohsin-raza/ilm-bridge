@@ -41,7 +41,7 @@ function Notices({ className, notices }: { className: string; notices: Notice[] 
         <fieldset disabled={isPending} className="grid gap-4 sm:grid-cols-2">
           <Field id="notice-kind" label="Type">
             <Select id="notice-kind" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as NoticeForm["kind"] })}>
-              {Object.entries(NOTICE_LABEL).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+              {Object.entries(NOTICE_LABEL).filter(([kind]) => kind !== "holiday").map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
             </Select>
           </Field>
           <Field id="notice-date" label="Date (you can leave it empty)">
@@ -60,11 +60,11 @@ function Notices({ className, notices }: { className: string; notices: Notice[] 
         <ul className="mt-6 divide-y divide-[#e2e6ee] border-t border-[#e2e6ee]">
           {notices.map((notice) => (
             <li key={notice.id} className="py-4">
-              <p className="text-sm text-[#586478]">{NOTICE_LABEL[notice.kind]}{notice.dueDate ? `, for ${shortDate(notice.dueDate)}` : `, ${shortDate(notice.date)}`}</p>
+              <p className="text-sm text-[#586478]">{notice.fromSchool ? "From the school: " : ""}{NOTICE_LABEL[notice.kind]}{notice.dueDate ? `, for ${shortDate(notice.dueDate)}` : `, ${shortDate(notice.date)}`}</p>
               <p dir="auto" className="mt-1 whitespace-pre-line text-[15px] text-[#131f35] [overflow-wrap:anywhere]">{notice.body}</p>
               <div className="mt-2 flex gap-5">
                 <button type="button" onClick={() => share(notice)} className={TEXT_BUTTON}>Share in WhatsApp group</button>
-                <button type="button" disabled={isPending} onClick={() => save(() => deleteNotice(notice.id), "Notice deleted")} className={DELETE}>Delete</button>
+                {notice.fromSchool ? null : <button type="button" disabled={isPending} onClick={() => save(() => deleteNotice(notice.id), "Notice deleted")} className={DELETE}>Delete</button>}
               </div>
             </li>
           ))}

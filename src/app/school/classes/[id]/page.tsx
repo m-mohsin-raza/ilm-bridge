@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { TimetableView } from "@/components/timetable-view";
 import { StatusTag } from "@/components/status-tag";
 import { attendancePercent } from "@/lib/calculate";
 import { getSchoolClass } from "@/lib/data";
-import { BUTTON_LINK } from "../../form-parts";
+import { BUTTON_LINK, TEXT_BUTTON } from "../../form-parts";
 import { LoadingCards } from "../../loading-cards";
 
 async function ClassData({ params }: { params: Promise<{ id: string }> }) {
@@ -20,10 +21,14 @@ async function ClassData({ params }: { params: Promise<{ id: string }> }) {
         <div>
           <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">{item.name}</h1>
           <p className="mt-2 text-sm text-[#586478]">
-            Class teacher: {item.teacherName ?? "nobody yet"}. {item.lastDate ? `${item.presentCount} of ${marked} present on ${item.lastDate.split("-").reverse().join("/")}.` : "No attendance yet."}
+            Class teacher: {item.teacherName ?? "nobody yet"}.{item.room ? ` Room: ${item.room}.` : ""} {item.lastDate ? `${item.presentCount} of ${marked} present on ${item.lastDate.split("-").reverse().join("/")}.` : "No attendance yet."}
           </p>
         </div>
-        <Link href={`/school/students/new?class=${id}`} className={BUTTON_LINK}>Add student</Link>
+        <div className="flex flex-wrap items-center gap-5">
+          <Link href={`/school/classes/${id}/attendance`} className={TEXT_BUTTON}>Monthly attendance</Link>
+          <Link href={`/school/students/import?class=${id}`} className={TEXT_BUTTON}>Add many from a file</Link>
+          <Link href={`/school/students/new?class=${id}`} className={BUTTON_LINK}>Add student</Link>
+        </div>
       </div>
 
       {item.students.length === 0 ? <p className="rounded-[16px] border border-[#e2e6ee] p-6 text-[15px] text-[#586478]">No students in this class yet.</p> : (
@@ -56,6 +61,10 @@ async function ClassData({ params }: { params: Promise<{ id: string }> }) {
           </section>
         </div>
       )}
+      <section className="mt-10">
+        <h2 className="mb-3 text-[19px] font-semibold text-[#131f35]">Timetable</h2>
+        <TimetableView timetable={item.timetable} />
+      </section>
     </main>
   );
 }

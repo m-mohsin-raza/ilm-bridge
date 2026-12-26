@@ -4,9 +4,11 @@ import { SUBJECTS, type Subject } from "./subjects";
 
 // What teachers share with the whole class: notices and study notes.
 
-export const NOTICE_LABEL = { homework: "Homework", test: "Test", notice: "Notice" } as const;
+export const NOTICE_LABEL = { homework: "Homework", test: "Test", notice: "Notice", holiday: "Holiday" } as const;
 export type NoticeKind = keyof typeof NOTICE_LABEL;
-export type Notice = { id: string; kind: NoticeKind; body: string; dueDate: string | null; date: string };
+export type Notice = { id: string; kind: NoticeKind; body: string; dueDate: string | null; date: string; fromSchool: boolean };
+/** One notice of the school office, for one or many classes. */
+export type SchoolNotice = { batch: string; kind: NoticeKind; body: string; dueDate: string | null; date: string; classes: string[] };
 
 /** href opens the web page or the file. A link to a file works for one day. */
 export type StudyNote = { id: string; subject: Subject; topic: string; title: string; href: string; isFile: boolean };
@@ -22,7 +24,7 @@ export type SharePage = {
 };
 
 export const noticeForm = z.object({
-  kind: z.enum(["homework", "test", "notice"]),
+  kind: z.enum(["homework", "test", "notice", "holiday"]),
   body: z.string().trim().min(1, "Write the notice first.").max(500, "Use 500 letters or fewer."),
   dueDate: z
     .string()

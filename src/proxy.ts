@@ -33,8 +33,8 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith("/p/")) return response; // parents have no login, only the teacher's own is renewed
 
   const target = pathname === "/" ? (loggedIn ? "/teacher" : "/login")
-    : pathname === "/login" ? (loggedIn ? "/teacher" : null)
-    : loggedIn ? null : "/login";
+    : pathname.startsWith("/login") ? (loggedIn ? "/teacher" : null)
+    : loggedIn ? null : pathname.startsWith("/school") ? "/login/school" : "/login/teacher";
   if (!target) return response;
 
   const redirect = NextResponse.redirect(new URL(target, request.url));
@@ -45,5 +45,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/login", "/teacher/:path*", "/school/:path*", "/new-password", "/p/:path*"],
+  matcher: ["/", "/login/:path*", "/teacher/:path*", "/school/:path*", "/new-password", "/p/:path*"],
 };

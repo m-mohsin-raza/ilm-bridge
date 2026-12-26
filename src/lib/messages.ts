@@ -33,6 +33,9 @@ export function shortDate(date: string): string {
   return `${d.getUTCDate()} ${d.toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" })}`;
 }
 
+/** "2026-12-18" as "18 December 2026". */
+export const fullDate = (date: string): string => `${shortDate(date)} ${date.slice(0, 4)}`;
+
 /** "2026-12-18" as "Friday 18 December" or "جمعہ 18 دسمبر". */
 export function longDate(date: string, language: Lang): string {
   const d = new Date(`${date}T00:00:00Z`);

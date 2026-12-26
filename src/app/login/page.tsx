@@ -1,54 +1,31 @@
+import Link from "next/link";
 import { Brand } from "@/components/brand";
-import { LoginForm } from "@/app/login/login-form";
 
-function RegisterCard() {
+const portals = [
+  { href: "/login/school", title: "School", text: "Classes, teachers, students, fees and notices" },
+  { href: "/login/teacher", title: "Teacher", text: "Register, marks, attendance and messages to parents" },
+];
+
+/** For someone who opens the site without knowing which login is theirs. */
+export default function ChooseLoginPage() {
   return (
-    <div
-      aria-hidden="true"
-      className="w-52 rotate-[-7deg] rounded-[14px] border border-[#e2e6ee] bg-white p-5 shadow-[0_18px_50px_rgba(19,31,53,0.12)]"
-    >
-      <div className="mb-5 flex items-center gap-2">
-        <span className="size-3 rounded-full bg-[#1957d2]" />
-        <span className="h-2 w-20 rounded-full bg-[#e2e6ee]" />
+    <main className="min-h-svh bg-white px-[22px] py-12 md:py-16">
+      <div className="mx-auto max-w-[760px]">
+        <Brand />
+        <h1 className="mt-12 text-[32px] font-bold leading-tight text-[#0c2d6f]">Welcome back</h1>
+        <p className="mt-2 text-base text-[#586478]">Choose your login.</p>
+        <ul className="mt-8 grid gap-4 md:grid-cols-2">
+          {portals.map((portal) => (
+            <li key={portal.href}>
+              <Link href={portal.href} className="block h-full rounded-[16px] bg-[#e6efff] p-6 hover:bg-[#d7e5ff]">
+                <span className="block text-xl font-bold text-[#0c2d6f]">{portal.title}</span>
+                <span className="mt-2 block text-[15px] leading-6 text-[#131f35]">{portal.text}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-8 text-[15px] text-[#586478]">Parents do not need a login. Open the link in the message from the teacher.</p>
       </div>
-      <div className="space-y-3">
-        {["w-full", "w-4/5", "w-full", "w-3/4"].map((width, index) => (
-          <div key={index} className="flex items-center gap-3">
-            <span className="size-5 rounded border border-[#c4d8fd] bg-[#e6efff]" />
-            <span className={`h-2 rounded-full bg-[#e2e6ee] ${width}`} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export default function LoginPage() {
-  return (
-    <main className="grid min-h-svh bg-white lg:grid-cols-2">
-      <section className="relative flex min-h-svh items-center justify-center px-[22px] py-16 sm:px-10 lg:px-16">
-        <div className="absolute left-[22px] top-7 sm:left-10 lg:left-16">
-          <Brand />
-        </div>
-        <div className="w-full max-w-[400px]">
-          <h1 className="text-[32px] font-bold leading-tight text-[#0c2d6f]">Welcome back</h1>
-          <p className="mt-2 text-base text-[#586478]">One login for teachers and the school office.</p>
-          <LoginForm />
-          <p className="mt-6 text-sm leading-6 text-[#586478]">
-            <span className="block">Your school gives you your login.</span>
-            <span className="block">Forgot your password? Ask the school office for a new one.</span>
-          </p>
-        </div>
-      </section>
-
-      <aside className="hidden items-center justify-center bg-[#e6efff] px-12 lg:flex">
-        <div className="flex max-w-[420px] flex-col items-center gap-12 text-center">
-          <RegisterCard />
-          <p className="text-[28px] font-semibold leading-[1.3] text-[#131f35]">
-            From your register to a message every parent understands
-          </p>
-        </div>
-      </aside>
     </main>
   );
 }

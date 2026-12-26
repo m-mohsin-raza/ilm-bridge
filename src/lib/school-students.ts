@@ -7,13 +7,15 @@ import type { SchoolResult } from "./school";
 import { removeStudent, rollTaken } from "./student-data";
 import type { Profile, SchoolStudent, StudentProfile, StudentStatus } from "./student-profile";
 import { createDb } from "./supabase/server";
-import type { StudentPage } from "./types";
+import { toTimetable } from "./timetable";
+import type { NewStudentRow } from "./student-list";
+import type { Lang, StudentPage } from "./types";
 
 // Nothing here checks the login, so only call it after requireAdmin().
 
 const PAGE = 1000; // Supabase gives back at most this many rows at a time
 const LIST_COLUMNS = "id, name, roll_no, parent_name, parent_phone, admission_no, status, class_id, classes!inner(name)";
-const PROFILE_COLUMNS = `${STUDENT_COLUMNS}, class_id, status, status_date, status_note, admission_no, admission_date, date_of_birth, address, classes!inner(name)`;
+const PROFILE_COLUMNS = `${STUDENT_COLUMNS}, class_id, status, status_date, status_note, admission_no, admission_date, date_of_birth, address, gender, parent_relation, other_phone, blood_group, medical_note, previous_school, classes!inner(name)`;
 
 type ListRow = Pick<StudentRecord, "id" | "name" | "roll_no" | "parent_name" | "parent_phone"> & {
   admission_no: string | null; status: StudentStatus; class_id: string; classes: { name: string };
@@ -21,6 +23,8 @@ type ListRow = Pick<StudentRecord, "id" | "name" | "roll_no" | "parent_name" | "
 type ProfileRow = StudentRecord & ListRow & {
   status_date: string | null; status_note: string | null;
   admission_date: string | null; date_of_birth: string | null; address: string | null;
+  gender: string | null; parent_relation: string | null; other_phone: string | null;
+  blood_group: string | null; medical_note: string | null; previous_school: string | null;
 };
 
 function check(step: string, error: { message: string } | null) {
@@ -59,11 +63,11 @@ export async function readAllStudents(): Promise<SchoolStudent[]> {
 /** One class as the class teacher sees it. Null if there is no such class. */
 export async function readSchoolClass(id: string) {
   const [found, records] = await Promise.all([
-    createDb().from("classes").select("name, teacher_name").eq("id", id).maybeSingle(),
+    createDb().from("classes").select("name, teacher_name, room, timetable").eq("id", id).maybeSingle(),
     readStudents(id),
   ]);
   check("read the class", found.error);
-  return found.data && { name: found.data.name as string, teacherName: found.data.teacher_name as string | null, ...toClassPart(records) };
+  return found.data && { name: found.data.name as string, teacherName: found.data.teacher_name as string | null, room: (found.data.room as string | null) ?? "", timetable: toTimetable(found.data.timetable), ...toClassPart(records) };
 }
 
 export function toProfile(row: ProfileRow): { profile: StudentProfile; page: StudentPage } {
@@ -87,6 +91,12 @@ export function toProfile(row: ProfileRow): { profile: StudentProfile; page: Stu
         admissionDate: row.admission_date ?? "",
         dateOfBirth: row.date_of_birth ?? "",
         address: row.address ?? "",
+        gender: row.gender ?? "",
+        relation: row.parent_relation ?? "",
+        otherPhone: showPhone(row.other_phone),
+        bloodGroup: row.blood_group ?? "",
+        medicalNote: row.medical_note ?? "",
+        previousSchool: row.previous_school ?? "",
       },
     },
   };
@@ -122,6 +132,12 @@ export async function saveProfile(id: string | null, p: Profile): Promise<School
     admission_date: p.admissionDate,
     date_of_birth: p.dateOfBirth,
     address: p.address,
+    gender: p.gender,
+    parent_relation: p.relation,
+    other_phone: p.otherPhone,
+    blood_group: p.bloodGroup,
+    medical_note: p.medicalNote,
+    previous_school: p.previousSchool,
   };
   const table = () => createDb().from("students");
   // Another number may be another person, so the link of the old number stops.
@@ -134,6 +150,18 @@ export async function saveProfile(id: string | null, p: Profile): Promise<School
   check("save the student", error);
   if (data!.length === 0) return { ok: false, error: "This student no longer exists." };
   return { ok: true, id: data![0].id };
+}
+
+/** Adds all of them or, if one does not fit, none. */
+export async function insertStudents(classId: string, rows: NewStudentRow[], language: Lang): Promise<SchoolResult<{ added: number }>> {
+  const { error } = await createDb().from("students").insert(rows.map((r) => ({
+    class_id: classId, roll_no: r.rollNo, name: r.name, parent_name: r.parentName, parent_phone: r.parentPhone, preferred_language: language,
+    admission_no: r.admissionNo, date_of_birth: r.dateOfBirth, gender: r.gender, address: r.address,
+  })));
+  if (error?.code === DUPLICATE) return { ok: false, error: "One of these roll numbers is already used in this class. No student was added." };
+  if (error?.code === NO_SUCH_CLASS) return { ok: false, error: "This class no longer exists. Open the page again." };
+  check("add the students", error);
+  return { ok: true, added: rows.length };
 }
 
 export async function saveStatus(id: string, status: StudentStatus, note: string | null): Promise<SchoolResult> {

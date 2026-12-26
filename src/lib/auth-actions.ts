@@ -13,13 +13,13 @@ const FAILED = "Something went wrong. Check your internet and try again.";
 const LOGIN_TIMEOUT_MS = 8_000; // per try, so a bad connection never leaves the teacher waiting
 const details = z.object({ email: z.string().trim().min(1).max(254), password: z.string().min(1).max(200) });
 
-/** Logs in a teacher or the school and opens the right portal. If it fails, gives back the text to show. */
-export async function login(email: string, password: string): Promise<string> {
+/** Logs in on the page of one portal. An account of the other portal is refused. If it fails, gives back the text to show. */
+export async function login(page: "school" | "teacher", email: string, password: string): Promise<string> {
   const input = details.safeParse({ email, password });
   if (!input.success) return WRONG;
   if (sampleMode) {
     if (input.data.password === "wrong") return WRONG; // to see the red message
-    redirect(input.data.email.startsWith("school") ? "/school" : "/teacher"); // to see both portals
+    redirect(page === "school" ? "/school" : "/teacher");
   }
 
   let portal = "/teacher";
@@ -37,6 +37,8 @@ export async function login(email: string, password: string): Promise<string> {
     }
     const staff = data.user ? await findStaff(data.user.id) : null;
     const problem = !staff?.active ? "This account is turned off. Ask your school office."
+      : staff.role === "admin" && page !== "school" ? "This is a school account. Please use the school login page."
+      : staff.role === "teacher" && page !== "teacher" ? "This is a teacher account. Please use the teacher login page."
       : staff.role === "teacher" && (await findClasses(staff.id)).length === 0 ? "No class is linked to this account. Ask your school office."
       : null;
     if (problem) {
@@ -80,14 +82,23 @@ export async function saveFirstPassword(password: string): Promise<string> {
   }
   // A new login, because the old one still says that the password must be changed.
   const login = await auth.signInWithPassword({ email, password: checked.data });
-  redirect(login.error ? "/login" : "/teacher");
+  redirect(login.error ? "/login/teacher" : "/teacher");
 }
 
-/** Logs out on this device and opens /login. */
-export async function logout(): Promise<void> {
+async function signOut(): Promise<void> {
   if (!sampleMode) {
     const { auth } = await createAuthClient();
     await auth.signOut({ scope: "local" });
   }
-  redirect("/login");
+}
+
+/** Logs out on this device and opens the teacher login. */
+export async function logout(): Promise<void> {
+  await signOut();
+  redirect("/login/teacher");
+}
+
+export async function logoutSchool(): Promise<void> {
+  await signOut();
+  redirect("/login/school");
 }

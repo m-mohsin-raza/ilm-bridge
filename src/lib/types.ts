@@ -1,6 +1,7 @@
 import type { ParentFee } from "./fees";
 import type { Notice, StudyNote } from "./share";
 import type { Subject } from "./subjects";
+import type { Timetable } from "./timetable";
 
 export type Lang = "ur" | "en";
 export type Attendance = "present" | "absent" | "leave";
@@ -103,6 +104,7 @@ export type ParentPage = {
   topics: Topic[]; days: Day[];
   updates: ParentUpdate[]; // newest first
   notices: Notice[];       // for the whole class
+  timetable: Timetable;    // empty if the school has not made one
   fees: ParentFee[];       // not paid yet
   notes: (StudyNote & { isWeak: boolean })[]; // for weak topics first
 };

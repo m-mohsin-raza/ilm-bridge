@@ -13,13 +13,13 @@ import { useSave } from "../use-save";
 
 type Login = { name: string; email: string; phone: string; password: string };
 
-/** What the teacher gets. Everyone uses the same login page. */
+/** What the teacher gets. */
 const loginMessage = ({ name, email, password }: Login) =>
   `Assalam-o-Alaikum ${name},
 
 Your ilm-Bridge login is ready.
 
-1. Open: ${window.location.origin}/login
+1. Open: ${window.location.origin}/login/teacher
 2. Email: ${email}
 3. First password: ${password}
 

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { AttendanceCalendar, dayMonth } from "@/components/attendance-calendar";
+import { TimetableView } from "@/components/timetable-view";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
 import { VoicePlayer } from "@/components/voice-player";
 import { getParentPage } from "@/lib/data";
@@ -92,7 +93,7 @@ function ParentUpdates({ updates, language }: { updates: ParentUpdate[]; languag
   );
 }
 
-const NOTICE_TITLE = { en: { homework: "Homework", test: "Test", notice: "Notice" }, ur: { homework: "ہوم ورک", test: "ٹیسٹ", notice: "نوٹس" } };
+const NOTICE_TITLE = { en: { homework: "Homework", test: "Test", notice: "Notice", holiday: "Holiday" }, ur: { homework: "ہوم ورک", test: "ٹیسٹ", notice: "نوٹس", holiday: "چھٹی" } };
 
 function ClassNotices({ notices, language }: { notices: ParentPage["notices"]; language: Lang }) {
   if (notices.length === 0) return null;
@@ -103,7 +104,7 @@ function ClassNotices({ notices, language }: { notices: ParentPage["notices"]; l
         {notices.map((notice) => (
           <li key={notice.id} className="py-3 last:pb-0">
             <div className="flex flex-wrap items-center justify-between gap-x-3">
-              <span className="text-[16px] font-medium">{NOTICE_TITLE[language][notice.kind]}</span>
+              <span className="text-[16px] font-medium">{NOTICE_TITLE[language][notice.kind]}{notice.fromSchool ? <span className="text-[14px] font-normal text-[#586478]"> {language === "ur" ? "(اسکول کی طرف سے)" : "(from the school)"}</span> : null}</span>
               <span className="text-[14px] text-[#586478]">{longDate(notice.dueDate ?? notice.date, language)}</span>
             </div>
             <p dir="auto" className="whitespace-pre-line text-[15px] text-[#3b475c] [overflow-wrap:anywhere]">{notice.body}</p>
@@ -237,6 +238,12 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
       </div>
       <ClassNotices notices={data.notices} language={language} />
       <UnpaidFees fees={data.fees} language={language} />
+      {data.timetable.length > 0 ? (
+        <details className="mt-4 rounded-[16px] border border-[#e2e6ee] p-5">
+          <summary className="cursor-pointer text-[18px] font-bold">{isUrdu ? "ٹائم ٹیبل" : "Timetable"}</summary>
+          <div className="mt-3"><TimetableView timetable={data.timetable} language={language} /></div>
+        </details>
+      ) : null}
       <NotesForChild notes={data.notes} language={language} />
       {key ? <AlertSwitch token={token} alertKey={key} language={language} /> : null}
     </ParentMain>

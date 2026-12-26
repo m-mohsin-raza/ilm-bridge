@@ -4,9 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { downloadCsv } from "@/lib/csv";
 import type { School } from "@/lib/school";
 import { STATUS_LABEL, type SchoolStudent, type StudentStatus } from "@/lib/student-profile";
-import { BOX, BUTTON_LINK, Field, Select } from "../form-parts";
+import { BOX, BUTTON_LINK, Field, Select, TEXT_BUTTON } from "../form-parts";
 import { StudentStatusTag } from "./student-status-tag";
 
 const STEP = 50; // rows shown at a time
@@ -28,11 +29,21 @@ export function StudentsView({ students, classes }: { students: SchoolStudent[];
   const [shown, setShown] = useState(STEP);
   const found = students.filter((s) => (status === "all" || s.status === status) && (!classId || s.classId === classId) && matches(s, search));
 
+  const download = () => downloadCsv("students.csv", [
+    ["Class", "Roll No", "Name", "Parent", "WhatsApp Number", "Admission No", "Status"],
+    ...found.map((s) => [s.className, s.rollNo, s.name, s.parentName, s.phone, s.admissionNo, STATUS_LABEL[s.status]]),
+  ]);
+
   return (
     <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Students</h1>
-        {classes.length > 0 ? <Link href="/school/students/new" className={BUTTON_LINK}>Add student</Link> : null}
+        {classes.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-5">
+            <Link href="/school/students/import" className={TEXT_BUTTON}>Add many from a file</Link>
+            <Link href="/school/students/new" className={BUTTON_LINK}>Add student</Link>
+          </div>
+        ) : null}
       </div>
       {classes.length === 0 ? <p className="mt-2 text-sm text-[#586478]">Add a class first, on the Classes page.</p> : null}
 
@@ -56,7 +67,10 @@ export function StudentsView({ students, classes }: { students: SchoolStudent[];
         </Field>
       </div>
 
-      <p aria-live="polite" className="mb-3 mt-5 text-sm text-[#586478]">{found.length} {found.length === 1 ? "student" : "students"}</p>
+      <div className="mb-3 mt-5 flex flex-wrap items-baseline justify-between gap-3">
+        <p aria-live="polite" className="text-sm text-[#586478]">{found.length} {found.length === 1 ? "student" : "students"}</p>
+        {found.length > 0 ? <button type="button" onClick={download} className={TEXT_BUTTON}>Download this list for Excel</button> : null}
+      </div>
       {found.length === 0 ? <p className="rounded-[16px] border border-[#e2e6ee] p-6 text-[15px] text-[#586478]">No student matches this search.</p> : (
         <ul className="divide-y divide-[#e2e6ee] rounded-[16px] border border-[#e2e6ee]">
           {found.slice(0, shown).map((s) => (

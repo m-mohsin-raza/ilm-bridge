@@ -6,6 +6,7 @@ import { NavTabs } from "@/components/nav-tabs";
 const tabs = [
   { label: "Class", href: "/teacher" },
   { label: "Scan register", href: "/teacher/scan" },
+  { label: "Timetable", href: "/teacher/timetable" },
   { label: "Share", href: "/teacher/share" },
 ];
 const messages = { label: "Messages", href: "/teacher/messages" }; // only for the class teacher

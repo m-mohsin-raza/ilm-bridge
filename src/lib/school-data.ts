@@ -2,7 +2,11 @@ import "server-only";
 import { isAuthApiError } from "@supabase/supabase-js";
 import { randomInt } from "node:crypto";
 import { SUBJECTS, type Subject } from "./subjects";
-import type { Assignment, School, SchoolResult, TeacherDetails } from "./school";
+import type { Assignment, CheckedClass, School, SchoolResult, TeacherDetails } from "./school";
+import { insertStudents } from "./school-students";
+import type { NewStudentRow } from "./student-list";
+import { toTimetable } from "./timetable";
+import type { Lang } from "./types";
 import { showPhone } from "./messages";
 import { createDb } from "./supabase/server";
 
@@ -24,7 +28,7 @@ function newPassword(): string {
 export async function readSchool(): Promise<School> {
   const db = createDb();
   const [classes, subjects, teachers] = await Promise.all([
-    db.from("classes").select("id, name, teacher_id, students(count)").eq("students.status", "active"),
+    db.from("classes").select("id, name, teacher_id, room, subjects, timetable, students(count)").eq("students.status", "active"),
     db.from("class_subjects").select("class_id, subject, teacher_id"),
     db.from("staff").select("user_id, name, email, phone, active, qualification, experience_years, joining_date, date_of_birth, address, emergency_phone").eq("role", "teacher").order("name"),
   ]);
@@ -38,6 +42,9 @@ export async function readSchool(): Promise<School> {
         id: c.id as string,
         name: c.name as string,
         students: c.students[0]?.count ?? 0,
+        room: c.room ?? "",
+        taught: SUBJECTS.filter((s) => (c.subjects as string[]).includes(s)),
+        timetable: toTimetable(c.timetable),
         classTeacher: c.teacher_id as string | null,
         subjects: Object.fromEntries(
           SUBJECTS.map((s) => [s, subjects.data!.find((x) => x.class_id === c.id && x.subject === s)?.teacher_id ?? null]),
@@ -61,18 +68,32 @@ export async function readSchool(): Promise<School> {
   };
 }
 
-export async function insertClass(name: string): Promise<SchoolResult> {
-  const { error } = await createDb().from("classes").insert({ name });
-  if (error?.code === DUPLICATE) return { ok: false, error: `${name} already exists.` };
+const classColumns = ({ name, room, taught, timetable }: CheckedClass) => ({ name, room: room || null, subjects: taught, timetable });
+
+/** A new class with its teachers and students. If a part fails, the class is taken back, so it can be tried again. */
+export async function insertClass(details: CheckedClass, students: NewStudentRow[], language: Lang): Promise<SchoolResult<{ added: number }>> {
+  const db = createDb();
+  const { data, error } = await db.from("classes").insert(classColumns(details)).select("id").single();
+  if (error?.code === DUPLICATE) return { ok: false, error: `${details.name} already exists. Choose another section.` };
   check("add the class", error);
-  return { ok: true };
+  const id = data!.id as string;
+  const undo = async () => check("take back the class", (await db.from("classes").delete().eq("id", id)).error);
+  try {
+    const assigned = await saveAssignment(id, details);
+    const saved = assigned.ok && students.length > 0 ? await insertStudents(id, students, language) : assigned;
+    if (!saved.ok) await undo();
+    return saved.ok ? { ok: true, added: students.length } : saved;
+  } catch (problem) {
+    await undo();
+    throw problem;
+  }
 }
 
-export async function updateClassName(id: string, name: string): Promise<SchoolResult> {
-  const { error } = await createDb().from("classes").update({ name }).eq("id", id);
-  if (error?.code === DUPLICATE) return { ok: false, error: `${name} already exists.` };
-  check("rename the class", error);
-  return { ok: true };
+export async function updateClass(id: string, details: CheckedClass): Promise<SchoolResult> {
+  const { error } = await createDb().from("classes").update(classColumns(details)).eq("id", id);
+  if (error?.code === DUPLICATE) return { ok: false, error: `${details.name} already exists. Choose another section.` };
+  check("save the class", error);
+  return saveAssignment(id, details);
 }
 
 /** Only an empty class, because deleting a class also deletes its students, marks and messages. */

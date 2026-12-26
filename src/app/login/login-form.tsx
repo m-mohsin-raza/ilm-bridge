@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { login } from "@/lib/auth-actions";
 
-export function LoginForm() {
+export function LoginForm({ page }: { page: "school" | "teacher" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -19,7 +19,7 @@ export function LoginForm() {
     setError("");
     startTransition(async () => {
       try {
-        setError(await login(email, password));
+        setError(await login(page, email, password));
       } catch (error) {
         unstable_rethrow(error); // the redirect after a correct login
         setError("Something went wrong. Check your internet and try again.");
@@ -36,7 +36,7 @@ export function LoginForm() {
           name="email"
           type="email"
           autoComplete="username"
-          placeholder="ayesha@school.example"
+          placeholder={page === "school" ? "office@school.example" : "ayesha@school.example"}
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           required

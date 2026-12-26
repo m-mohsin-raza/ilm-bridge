@@ -13,8 +13,13 @@ import { readOverview } from "./overview-data";
 import { todayInPakistan } from "./register";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readScanForm, toScanForm } from "./scan-data";
-import type { School } from "./school";
+import { NO_TEACHERS, type School } from "./school";
+import { USUAL_SUBJECTS } from "./subjects";
 import { readSchool } from "./school-data";
+import { isMonth, yearStart } from "./report";
+import { NO_DETAILS, readMonth, readReport, readSchoolDetails } from "./report-data";
+import { readSchoolNotices } from "./school-notices";
+import { readTeacherWeek } from "./timetable-data";
 import { readAllStudents, readProfile, readSchoolClass, toProfile } from "./school-students";
 import type { SharePage } from "./share";
 import { readNotesLink, readSharePage } from "./share-data";
@@ -126,12 +131,13 @@ export async function getSchool(): Promise<School> {
   await requireAdmin();
   if (!sampleMode) return readSchool();
   const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
-  const all = (teacher: string | null) => ({ Maths: teacher, English: teacher, Urdu: teacher, Science: teacher });
+  const all = (teacher: string | null) => ({ ...NO_TEACHERS, Maths: teacher, English: teacher, Urdu: teacher, Science: teacher });
+  const more = { room: "", taught: USUAL_SUBJECTS, timetable: [] };
   const details = { phone: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", address: "", emergencyPhone: "" };
   return {
     classes: [
-      { id: SAMPLE_CLASS, name: "Class 6-A", students: 20, classTeacher: id(3), subjects: { ...all(id(3)), Maths: id(4) } },
-      { id: id(2), name: "Class 6-B", students: 0, classTeacher: null, subjects: all(null) },
+      { id: SAMPLE_CLASS, name: "Class 6-A", students: 20, classTeacher: id(3), subjects: { ...all(id(3)), Maths: id(4) }, ...more },
+      { id: id(2), name: "Class 6-B", students: 0, classTeacher: null, subjects: all(null), ...more },
     ],
     teachers: [
       { id: id(3), name: "Miss Ayesha", email: "ayesha@school.example", active: true, ...details },
@@ -147,6 +153,7 @@ async function sampleProfiles() {
     toProfile({
       ...s, class_id: SAMPLE_CLASS, classes: { name: "Class 6-A" }, status: "active", status_date: null, status_note: null,
       admission_no: null, admission_date: null, date_of_birth: null, address: null,
+      gender: null, parent_relation: null, other_phone: null, blood_group: null, medical_note: null, previous_school: null,
     }),
   );
 }
@@ -184,12 +191,53 @@ export async function getFees(): Promise<FeesPage> {
   return { fees: sampleMode ? [] : await readFees(), today: todayInPakistan() };
 }
 
+const day = z.iso.date();
+
+/** A report card. Without correct dates it covers the school year until today. Null if there is no such student. */
+export async function getReport(id: string, from: unknown, to: unknown) {
+  await requireAdmin();
+  await connection();
+  const today = todayInPakistan();
+  const last = day.safeParse(to).data ?? today;
+  const first = day.safeParse(from).data ?? yearStart(last);
+  if (sampleMode || !z.guid().safeParse(id).success) return null;
+  const report = await readReport(id, first, last);
+  return report && { ...report, from: first, to: last };
+}
+
+/** The attendance of a class in one month, this month if none is given. Null if there is no such class. */
+export async function getMonth(id: string, wanted: unknown) {
+  await requireAdmin();
+  await connection();
+  const month = isMonth(wanted) ? wanted : todayInPakistan().slice(0, 7);
+  if (sampleMode || !z.guid().safeParse(id).success) return null;
+  const page = await readMonth(id, month);
+  return page && { ...page, month };
+}
+
+export async function getSchoolDetails() {
+  await requireAdmin();
+  return sampleMode ? NO_DETAILS : readSchoolDetails();
+}
+
+/** Notices of the school office, and the classes to choose from. */
+export async function getSchoolNotices() {
+  const { classes } = await getSchool();
+  return { classes: classes.map(({ id, name }) => ({ id, name })), notices: sampleMode ? [] : await readSchoolNotices() };
+}
+
+/** The lessons of the logged-in teacher, and the week of the open class. */
+export async function getTeacherWeek() {
+  const teacher = await requireTeacher();
+  return { className: teacher.className, ...(sampleMode ? { lessons: [], timetable: [] } : await readTeacherWeek(teacher)) };
+}
+
 /** One class for the school, or null. Then call notFound(). */
 export async function getSchoolClass(id: string) {
   await requireAdmin();
   if (sampleMode) {
     const { sampleRecords } = await import("./sample-class");
-    return { name: "Class 6-A", teacherName: "Miss Ayesha", ...toClassPart(id === SAMPLE_CLASS ? sampleRecords() : []) };
+    return { name: "Class 6-A", teacherName: "Miss Ayesha", room: "", timetable: [], ...toClassPart(id === SAMPLE_CLASS ? sampleRecords() : []) };
   }
   return z.guid().safeParse(id).success ? readSchoolClass(id) : null;
 }

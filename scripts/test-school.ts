@@ -1,0 +1,93 @@
+// Checks the school's rules: class details, timetable, student lists, report card and monthly attendance.
+// Needs no keys, internet or database. Run: npm run test:school
+import assert from "node:assert/strict";
+import { toCsv } from "../src/lib/csv";
+import { countDays, gradeOf, monthEnds, monthTable, reportResults, yearStart } from "../src/lib/report";
+import { classDetails, className, NO_TEACHERS, splitName, type ClassDetails } from "../src/lib/school";
+import { EMPTY_DRAFT, fillRolls, findStudents, LIST_HEADINGS, newStudentRow, rowProblems, toDay, toDraft } from "../src/lib/student-list";
+import { clashes, emptyPeriod, lessonsOf, showTime, timetableForm, toTimetable, usualDay, type Period } from "../src/lib/timetable";
+
+let count = 0;
+function check(name: string, run: () => void) {
+  run();
+  count += 1;
+  console.log(`ok  ${name}`);
+}
+
+const A = "00000000-0000-4000-8000-00000000000a";
+const maths = (start: string): Period => ({ ...emptyPeriod(start), subjects: ["Maths", null, null, null, null, null] });
+const form: ClassDetails = { grade: "6", section: "B", room: " 12 ", taught: ["Science", "Maths"], classTeacher: null, subjects: { ...NO_TEACHERS, Maths: A, Urdu: A }, timetable: [{ ...maths("08:00"), subjects: ["Maths", "Urdu", null, null, null, null] }] };
+
+check("class names go both ways", () => {
+  for (const name of ["Class 6-A", "Class 10-F", "KG-B", "Nursery-A"]) assert.equal(className(splitName(name)), name);
+});
+check("a subject that is not taught loses its teacher and lessons", () => {
+  const c = classDetails.parse(form);
+  assert.deepEqual([c.name, c.room, c.taught, c.subjects.Maths, c.subjects.Urdu, c.timetable[0].subjects.slice(0, 2)], ["Class 6-B", "12", ["Maths", "Science"], A, null, ["Maths", null]]);
+  assert.equal(classDetails.safeParse({ ...form, taught: [] }).success, false);
+});
+check("timetable: usual day is correct, wrong times are refused", () => {
+  assert.equal(timetableForm.safeParse(usualDay()).success, true);
+  assert.equal(timetableForm.safeParse([{ ...maths("09:00"), end: "08:30" }]).success, false);
+  assert.equal(timetableForm.safeParse([maths("08:00"), maths("08:20")]).success, false);
+  assert.deepEqual(toTimetable("broken"), []);
+  assert.deepEqual([showTime("00:05"), showTime("12:00"), showTime("14:05")], ["12:05 AM", "12:00 PM", "2:05 PM"]);
+});
+check("timetable: a teacher in two classes at once is found", () => {
+  const mine = { name: "Class 6-A", subjects: { Maths: A }, timetable: [maths("08:00")] };
+  const at = (start: string) => ({ name: "Class 6-B", subjects: { Maths: A }, timetable: [maths(start)] });
+  assert.equal(clashes(mine, [at("08:30")])[0].className, "Class 6-B");
+  assert.equal(clashes(mine, [at("08:40")]).length, 0);
+  assert.deepEqual(lessonsOf(A, [at("09:00"), mine]).map((l) => l.start), ["08:00", "09:00"]);
+});
+check("student list: title rows, other headings, numbers and dates are read", () => {
+  const found = findStudents([["Green Valley School"], ["Sr", "R.No", "Student Name", "Father's Name", "Contact No", "DOB", "Gender"], [1, "05", "Ali  Hassan", "Imran Khan", 3001234567, "5/3/2015", "M"], [2, null, "Sara Khan", null, null, new Date("2014-12-01T00:00:00Z"), "Girl"], [null, null, "Total 2"], [null, null, null]])!;
+  assert.equal(found.length, 2);
+  assert.deepEqual(found[0], { ...EMPTY_DRAFT, rollNo: "5", name: "Ali Hassan", parentName: "Imran Khan", parentPhone: "0300 1234567", dateOfBirth: "2015-03-05", gender: "boy" });
+  assert.deepEqual([found[1].dateOfBirth, found[1].gender], ["2014-12-01", "girl"]);
+  assert.equal(findStudents([["a", "b"], [1, 2]]), null);
+});
+check("student list: our own empty sheet is understood", () => {
+  const [draft] = findStudents([LIST_HEADINGS, ["1", "Ali", "Imran", "0300 1234567", "A-9", "2015-01-02", "boy", "Street 4"]])!;
+  assert.deepEqual(draft, { rollNo: "1", name: "Ali", parentName: "Imran", parentPhone: "0300 1234567", admissionNo: "A-9", dateOfBirth: "2015-01-02", gender: "boy", address: "Street 4" });
+});
+check("student list: impossible and future dates are left empty", () => {
+  assert.deepEqual(["31/2/2015", "2999-01-01", "2015", "13/13/2015"].map(toDay), ["", "", "", ""]);
+});
+check("student list: missing roll numbers are filled around the used ones", () => {
+  const rows = fillRolls(["", "2", ""].map((rollNo) => ({ ...EMPTY_DRAFT, rollNo })), [1]);
+  assert.deepEqual(rows.map((r) => r.rollNo), ["3", "2", "4"]);
+});
+check("student list: wrong rows are named, a missing parent is allowed", () => {
+  const row = (part: object) => ({ ...EMPTY_DRAFT, name: "Ali Hassan", ...part });
+  const problems = rowProblems([row({ rollNo: "1" }), row({ rollNo: "2" }), row({ rollNo: "2" }), row({ rollNo: "3", parentPhone: "123" }), row({ rollNo: "4", name: "" }), row({ rollNo: "9" })], new Map([[9, "Sara"]]));
+  assert.equal(problems[0], null);
+  assert.match(problems[1]!, /twice/);
+  assert.match(problems[3]!, /mobile number/);
+  assert.ok(problems[4]);
+  assert.match(problems[5]!, /already Sara/);
+  assert.equal(newStudentRow.parse(row({ rollNo: "1" })).parentPhone, null);
+  assert.equal(toDraft({ name: "A", gender: "unknown" }).gender, "");
+});
+check("report card: marks are added, not averaged, and graded", () => {
+  const { subjects, total } = reportResults([{ subject: "Maths", obtained: 4.1, total: 10 }, { subject: "Maths", obtained: 18.2, total: 20 }, { subject: "English", obtained: 8, total: 10 }]);
+  assert.deepEqual(subjects.map((s) => [s.subject, s.obtained, s.total, s.percent, s.grade]), [["English", 8, 10, 80, "A+"], ["Maths", 22.3, 30, 74, "A"]]);
+  assert.equal(total?.percent, 76);
+  assert.equal(reportResults([]).total, null);
+  assert.deepEqual([39, 40, 79].map(gradeOf), ["F", "D", "A"]);
+});
+check("school year and months", () => {
+  assert.deepEqual([yearStart("2026-12-27"), yearStart("2027-03-31"), yearStart("2027-04-01")], ["2026-04-01", "2026-04-01", "2027-04-01"]);
+  assert.deepEqual([monthEnds("2028-02").to, monthEnds("2026-12").to], ["2028-02-29", "2026-12-31"]);
+});
+check("monthly attendance: only this month, with totals", () => {
+  const days = [{ date: "2026-11-30", status: "absent" as const }, { date: "2026-12-01", status: "present" as const }, { date: "2026-12-02", status: "leave" as const }];
+  const { dates, rows } = monthTable([{ id: "1", rollNo: 1, name: "Ali", days }, { id: "2", rollNo: 2, name: "Sara", days: [] }], "2026-12");
+  assert.deepEqual(dates, ["2026-12-01", "2026-12-02"]);
+  assert.deepEqual([rows[0].cells, rows[0].count.percent, rows[1].cells, rows[1].count.percent], [["present", "leave"], 50, [null, null], null]);
+  assert.equal(countDays([]).percent, null);
+});
+check("Excel download: quotes are kept and formulas are made harmless", () => {
+  assert.equal(toCsv([["=1+1", 'Ali "A"', "+92 300", -5]]), "\uFEFF\"'=1+1\",\"Ali \"\"A\"\"\",\"+92 300\",\"-5\"\r\n");
+});
+console.log(`${count} checks passed`);
