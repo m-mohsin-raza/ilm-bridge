@@ -1,11 +1,13 @@
+import { PageTitle } from "@/components/icon-tile";
 import { Suspense } from "react";
 import Link from "next/link";
-import { CalendarCheck, GraduationCap, IdCard, LifeBuoy, TrendingUp, Wallet } from "lucide-react";
+import { BookOpen, CalendarCheck, Clock, GraduationCap, IdCard, LayoutDashboard, LifeBuoy, ListTodo, School, TrendingUp, TriangleAlert, Users, Wallet } from "lucide-react";
 import { ColumnChart, TrendChart, type ChartPoint } from "@/components/charts";
 import { AsTable, BarList, Card, Empty, StatTiles, StatusBar, StatusLegend, type Stat } from "@/components/dashboard";
-import { initials } from "@/components/side-shell";
+import { Avatar } from "@/components/avatar";
+import { ComingUp } from "@/components/coming-up";
 import { requireAdmin } from "@/lib/auth";
-import { getFees, getOverview, getSchool } from "@/lib/data";
+import { getCalendar, getFees, getOverview, getRequestCount, getSchool } from "@/lib/data";
 import { rupees } from "@/lib/fees";
 import { longDate, shortDate } from "@/lib/messages";
 import { ABOUT_POSITION, POSITIONS } from "@/lib/positions";
@@ -19,7 +21,7 @@ const short = (name: string) => name.replace(/^Class /, "");
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 async function OverviewData() {
-  const [me, overview, school, { fees, today: date }] = await Promise.all([requireAdmin(), getOverview(), getSchool(), getFees()]);
+  const [me, overview, school, { fees, today: date }, requests, { events }] = await Promise.all([requireAdmin(), getOverview(), getSchool(), getFees(), getRequestCount(), getCalendar("school")]);
   const { students, today, average, needHelp, classes, atRisk, weakTopics, trend, subjects } = overview;
   const staff = staffRows(school);
   const active = staff.filter((s) => s.active);
@@ -27,22 +29,23 @@ async function OverviewData() {
   const lastDay = trend.at(-1);
 
   const stats: Stat[] = [
-    { label: "Students", value: String(students), note: `in ${count(classes.length, "class", "classes")}`, icon: GraduationCap, href: "/school/students" },
-    { label: "Staff", value: String(active.length), note: `${active.filter((s) => s.jobs.length > 0).length} have a class or subject`, icon: IdCard, href: "/school/teachers" },
+    { label: "Students", value: String(students), note: `in ${count(classes.length, "class", "classes")}`, icon: GraduationCap, tone: "navy", href: "/school/students" },
+    { label: "Staff", value: String(active.length), note: `${active.filter((s) => s.jobs.length > 0).length} have a class or subject`, icon: IdCard, tone: "amber", href: "/school/teachers" },
     {
-      label: "Present today", icon: CalendarCheck,
+      label: "Present today", icon: CalendarCheck, tone: "green",
       value: today.classesMarked > 0 ? `${today.present} of ${today.marked}` : "—",
       note: today.classesMarked > 0 ? `${today.classesMarked} of ${classes.length} classes took attendance` : lastDay ? `${lastDay.percent}% on ${shortDate(lastDay.date)}, the last day taken` : "No attendance yet",
     },
-    { label: "Average marks", value: average === null ? "—" : `${average}%`, note: "of all students", icon: TrendingUp },
-    { label: "Need help", value: String(needHelp), note: "low attendance or a weak topic", icon: LifeBuoy },
-    { label: "Unpaid fees", value: unpaid.length === 0 ? "None" : `Rs ${rupees(unpaid.reduce((sum, f) => sum + f.amount, 0))}`, note: unpaid.length === 0 ? "Nothing to collect" : `${unpaid.length} unpaid, ${unpaid.filter((f) => f.dueDate < date).length} late`, icon: Wallet, href: "/school/fees" },
+    { label: "Average marks", value: average === null ? "—" : `${average}%`, note: "of all students", icon: TrendingUp, tone: "blue" },
+    { label: "Need help", value: String(needHelp), note: "low attendance or a weak topic", icon: LifeBuoy, tone: "red" },
+    { label: "Unpaid fees", value: unpaid.length === 0 ? "None" : `Rs ${rupees(unpaid.reduce((sum, f) => sum + f.amount, 0))}`, note: unpaid.length === 0 ? "Nothing to collect" : `${unpaid.length} unpaid, ${unpaid.filter((f) => f.dueDate < date).length} late`, icon: Wallet, tone: "amber", href: "/school/fees" },
   ];
 
   const drafts = classes.reduce((sum, c) => sum + c.drafts, 0);
   const toTalk = classes.reduce((sum, c) => sum + c.toTalk, 0);
   const noTeacher = school.classes.filter((c) => !c.classTeacher);
   const todo = [
+    ...(requests > 0 ? [{ text: `${count(requests, "request", "requests")} from teachers about students`, href: "/school/requests" }] : []),
     ...(today.classesMarked < classes.length ? [{ text: `${count(classes.length - today.classesMarked, "class has", "classes have")} no attendance today`, href: "/school" }] : []),
     ...(noTeacher.length > 0 ? [{ text: `${noTeacher.map((c) => c.name).join(", ")} ${noTeacher.length === 1 ? "has" : "have"} no class teacher`, href: "/school" }] : []),
     ...(toTalk > 0 ? [{ text: `${count(toTalk, "parent wants", "parents want")} to talk to a teacher`, href: null }] : []),
@@ -63,7 +66,7 @@ async function OverviewData() {
       <div className="mx-auto max-w-[1400px] space-y-4 md:space-y-5">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Dashboard</h1>
+            <PageTitle icon={LayoutDashboard} tone="blue">Dashboard</PageTitle>
             <p className="mt-1 text-[15px] text-[#586478]">Assalam-o-Alaikum, {me.name}. {longDate(date, "en")}.</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -76,18 +79,21 @@ async function OverviewData() {
         <StatTiles stats={stats} />
 
         <div className="grid gap-4 md:gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <Card title="Attendance" note={`Students present on the last ${days.length || ""} school days, all classes`}>
-            {days.length < 2 ? <Empty>The line appears after two days of attendance.</Empty> : <><TrendChart data={days} label="Attendance" /><AsTable data={days} unit="%" head={["Day", "Present"]} /></>}
+          <div className="min-w-0 space-y-4 md:space-y-5">
+          <Card title="Attendance" icon={CalendarCheck} tone="green" note={`Students present on the last ${days.length || ""} school days, all classes`}>
+            {days.length < 2 ? <Empty>The line appears after two days of attendance.</Empty> : <><TrendChart data={days} label="Attendance" tone="green" /><AsTable data={days} unit="%" head={["Day", "Present"]} /></>}
           </Card>
+          <ComingUp events={events} today={date} href="/school/calendar" />
+          </div>
           <div className="space-y-4 md:space-y-5">
-            <Card title="To do">
+            <Card title="To do" icon={ListTodo} tone="amber">
               {todo.length === 0 ? <Empty>Nothing is waiting. Every class took attendance today.</Empty> : (
                 <ul className="divide-y divide-[#e2e6ee]">
                   {todo.map((t) => <li key={t.text} className="flex items-start justify-between gap-3 py-3 text-[15px] text-[#131f35] first:pt-0">{t.text}{t.href ? <Link href={t.href} className={LINK}>Open</Link> : null}</li>)}
                 </ul>
               )}
             </Card>
-            <Card title="Students at risk" note="Low attendance and a weak topic">
+            <Card title="Students at risk" icon={TriangleAlert} tone="red" note="Low attendance and a weak topic">
               {atRisk.length === 0 ? <Empty>None</Empty> : (
                 <ul className="divide-y divide-[#e2e6ee]">
                   {atRisk.slice(0, AT_RISK_SHOWN).map((s) => (
@@ -104,16 +110,16 @@ async function OverviewData() {
         </div>
 
         <div className="grid gap-4 md:gap-5 xl:grid-cols-2">
-          <Card title="Students in each class" action={<Link href="/school" className={LINK}>All classes</Link>}>
-            {classes.length === 0 ? <Empty>Add your first class on the Classes page.</Empty> : <><ColumnChart data={sizes} label="Students in each class" /><AsTable data={sizes} head={["Class", "Students"]} /></>}
+          <Card title="Students in each class" icon={GraduationCap} tone="navy" action={<Link href="/school" className={LINK}>All classes</Link>}>
+            {classes.length === 0 ? <Empty>Add your first class on the Classes page.</Empty> : <><ColumnChart data={sizes} label="Students in each class" tone="navy" /><AsTable data={sizes} head={["Class", "Students"]} /></>}
           </Card>
-          <Card title="Average marks of each class" note="Out of 100%">
+          <Card title="Average marks of each class" icon={TrendingUp} note="Out of 100%">
             {marks.length === 0 ? <Empty>No marks yet.</Empty> : <><ColumnChart data={marks} label="Average marks of each class" unit="%" max={100} height={208} /><AsTable data={marks} unit="%" head={["Class", "Average"]} /></>}
           </Card>
         </div>
 
         <div className="grid gap-4 md:gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <Card title="How the classes are doing" action={<StatusLegend />}>
+          <Card title="How the classes are doing" icon={School} tone="green" action={<StatusLegend />}>
             {classes.length === 0 ? <Empty>No classes yet.</Empty> : (
               <ul className="divide-y divide-[#e2e6ee]">
                 {classes.map((c) => (
@@ -129,26 +135,26 @@ async function OverviewData() {
             )}
           </Card>
           <div className="space-y-4 md:space-y-5">
-            <Card title="Marks by subject" note="All classes together">
+            <Card title="Marks by subject" icon={BookOpen} note="All classes together">
               {subjects.length === 0 ? <Empty>No marks yet.</Empty> : <BarList data={subjects.map((s) => ({ label: s.subject, value: s.percent }))} unit="%" max={100} />}
             </Card>
-            <Card title="Weakest topics" note="Students below 50%">
-              {weakTopics.length === 0 ? <Empty>None</Empty> : <BarList data={weakTopics.map((t) => ({ label: `${t.topic}, ${t.subject} (${t.classes.map(short).join(", ")})`, value: t.students }))} />}
+            <Card title="Weakest topics" icon={LifeBuoy} tone="red" note="Students below 50%">
+              {weakTopics.length === 0 ? <Empty>None</Empty> : <BarList data={weakTopics.map((t) => ({ label: `${t.topic}, ${t.subject} (${t.classes.map(short).join(", ")})`, value: t.students }))} tone="red" />}
             </Card>
           </div>
         </div>
 
         <div className="grid gap-4 md:gap-5 xl:grid-cols-2">
-          <Card title="Staff by position">{roles.length === 0 ? <Empty>No staff yet.</Empty> : <BarList data={roles} />}</Card>
-          <Card title="Lessons in a week" note={active.filter((s) => s.lessons > 0).length > 10 ? "The 10 teachers with the most lessons" : "From the timetables"}>{lessons.length === 0 ? <Empty>Add a timetable to a class to see who teaches how much.</Empty> : <BarList data={lessons} />}</Card>
+          <Card title="Staff by position" icon={Users} tone="amber">{roles.length === 0 ? <Empty>No staff yet.</Empty> : <BarList data={roles} tone="amber" />}</Card>
+          <Card title="Lessons in a week" icon={Clock} tone="navy" note={active.filter((s) => s.lessons > 0).length > 10 ? "The 10 teachers with the most lessons" : "From the timetables"}>{lessons.length === 0 ? <Empty>Add a timetable to a class to see who teaches how much.</Empty> : <BarList data={lessons} tone="navy" />}</Card>
         </div>
 
-        <Card title="Staff and responsibilities" action={<Link href="/school/teachers" className={LINK}>Manage staff</Link>}>
+        <Card title="Staff and responsibilities" icon={IdCard} tone="amber" action={<Link href="/school/teachers" className={LINK}>Manage staff</Link>}>
           {staff.length === 0 ? <Empty>Add the first person on the Staff page.</Empty> : (
             <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
               {staff.map((s) => (
                 <li key={s.id} className="flex gap-3 rounded-[12px] bg-[#f7f9fd] p-4">
-                  <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#0c2d6f] text-sm font-semibold text-white">{initials(s.name)}</span>
+                  <Avatar name={s.name} photo={s.photo} className="size-12 bg-[#ffeed3] text-sm text-[#8d5406]" />
                   <span className="min-w-0 text-sm">
                     <span className="block font-semibold text-[#131f35]">{s.name}{s.active ? "" : " (turned off)"}</span>
                     <span className="block font-medium text-[#1448b0]">{s.title}</span>

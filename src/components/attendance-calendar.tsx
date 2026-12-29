@@ -9,7 +9,7 @@ const STATUS = {
   ur: { present: "حاضر", absent: "غیر حاضر", leave: "چھٹی" },
 };
 const DAY_COLOUR = {
-  present: "bg-[#e6efff] text-[#1448b0]",
+  present: "bg-[#e1f7e7] text-[#1b683e]",
   absent: "bg-[#b02a2d] text-white",
   leave: "bg-[#e9b45c] text-[#131f35]",
 };
@@ -59,7 +59,7 @@ export function AttendanceCalendar({ days, language = "en", showDateRange = fals
         ))}
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#586478]">
-        {([["present", "bg-[#c4d8fd]"], ["absent", "bg-[#b02a2d]"], ["leave", "bg-[#e9b45c]"]] as const).map(([status, colour]) => (
+        {([["present", "bg-[#9fdcb4]"], ["absent", "bg-[#b02a2d]"], ["leave", "bg-[#e9b45c]"]] as const).map(([status, colour]) => (
           <span key={status} className="inline-flex items-center gap-1.5">
             <i aria-hidden="true" className={`size-2.5 rounded-[2px] ${colour}`} />
             {STATUS[language][status]}

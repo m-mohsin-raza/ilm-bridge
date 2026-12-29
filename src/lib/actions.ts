@@ -6,12 +6,15 @@ import { z } from "zod";
 import { CLASS_COOKIE, requireClassTeacher, requireSubject, requireTeacher } from "./auth";
 import { messageContext } from "./message-context";
 import { approve, approveMany, editMessage, makeVoiceNote, opened, rewriteIn, sendMany, skip, talked, writeProgress } from "./message-data";
-import { checkStudent, type AddStudentResult, type StudentForm } from "./new-student";
 import { resetLink } from "./parent-access";
 import { checkRows, scanDetails, toScanRows } from "./register";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readRegister, saveRegister, saveStudentDay, saveStudentMark } from "./scan-data";
-import { insertStudent, removeStudent } from "./student-data";
+import { insertRequest, withdrawRequest } from "./request-data";
+import { ownDetails, type OwnForm, type SchoolResult } from "./school";
+import { checkPhoto, WRONG_PHOTO } from "./check-photo";
+import { saveOwnProfile, savePhoto } from "./staff-profile-data";
+import { checkRequest, type RequestErrors, type RequestForm } from "./student-request";
 import type { Subject } from "./subjects";
 import type { Attendance, Lang, Message, ScanDetails, ScanResult, ScanRow, WeeklyCheck } from "./types";
 import { checkClass, saveCheckTime } from "./weekly-check";
@@ -100,28 +103,48 @@ export async function addAttendance(studentId: string, date: string, status: Att
   return null;
 }
 
-/** Adds a student to a class this teacher leads. If a box is wrong, gives back what to fix. Throws if it could not save. */
-export async function addStudent(form: StudentForm): Promise<AddStudentResult> {
+// ---- The student list ----
+// Teachers cannot change it. They ask the school.
+
+/** Sends a request about a student to the school. If a box is wrong, gives back what to fix. */
+export async function askForStudent(form: RequestForm): Promise<{ ok: true } | { ok: false; errors: RequestErrors; error?: string }> {
   const teacher = await requireTeacher();
-  const checked = checkStudent(form);
+  const checked = checkRequest(form);
   if (!checked.ok) return checked;
-  if (sampleMode) return { ok: true, id: null };
-  const { student } = checked;
-  if (!teacher.classes.some((c) => c.id === student.classId && c.isClassTeacher)) {
-    throw new Error("Only the class teacher can add students.");
-  }
-  const result = await insertStudent(student.classId, student);
-  await rememberClass(student.classId); // so the new student's class is the one that is open
+  if (sampleMode) return { ok: true };
+  if (!teacher.classes.some((c) => c.id === checked.request.classId)) throw new Error("This is not a class of this teacher.");
+  const result = await insertRequest(teacher, checked.request);
+  if (!result.ok) return { ok: false, errors: {}, error: result.error };
   revalidatePath("/teacher", "layout");
-  return result;
+  return { ok: true };
 }
 
-/** Deletes a student with all marks, attendance and messages. It cannot be undone, so ask the teacher first. */
-export async function deleteStudent(id: string): Promise<void> {
-  const teacher = await requireClassTeacher();
-  if (sampleMode) return;
-  await removeStudent(teacher.classId, z.guid().parse(id));
+export async function takeBackRequest(id: string): Promise<SchoolResult> {
+  const teacher = await requireTeacher();
+  if (!sampleMode) await withdrawRequest(teacher.id, z.guid().parse(id));
   revalidatePath("/teacher", "layout");
+  return { ok: true };
+}
+
+// ---- The teacher's own profile ----
+
+export async function saveProfile(form: OwnForm): Promise<SchoolResult> {
+  const teacher = await requireTeacher();
+  const checked = ownDetails.safeParse(form);
+  if (!checked.success) return { ok: false, error: checked.error.issues[0].message };
+  if (!sampleMode) await saveOwnProfile(teacher.id, checked.data);
+  revalidatePath("/teacher", "layout");
+  return { ok: true };
+}
+
+/** The box is photo, a small square JPEG. Without it, the photo is removed. */
+export async function changeOwnPhoto(input: FormData): Promise<SchoolResult> {
+  const teacher = await requireTeacher();
+  const photo = await checkPhoto(input);
+  if (photo === "wrong") return WRONG_PHOTO;
+  if (!sampleMode) await savePhoto(teacher.id, photo);
+  revalidatePath("/teacher", "layout");
+  return { ok: true };
 }
 
 // ---- Messages ----

@@ -9,6 +9,8 @@ import type { NewStudentRow } from "./student-list";
 import { toTimetable } from "./timetable";
 import type { Lang } from "./types";
 import { showPhone } from "./messages";
+import { photoUrl } from "./staff-photo";
+import { removePhotoFile } from "./staff-profile-data";
 import { createDb } from "./supabase/server";
 
 // Nothing here checks the login, so only call it after requireAdmin().
@@ -32,7 +34,7 @@ export async function readSchool(): Promise<School> {
   const [classes, subjects, teachers] = await Promise.all([
     db.from("classes").select("id, name, teacher_id, room, subjects, timetable, students(count)").eq("students.status", "active"),
     db.from("class_subjects").select("class_id, subject, teacher_id"),
-    db.from("staff").select("user_id, name, email, phone, active, qualification, experience_years, joining_date, date_of_birth, address, emergency_phone, position, department, responsibilities").neq("position", OFFICE).order("name"),
+    db.from("staff").select("user_id, name, email, phone, active, qualification, experience_years, joining_date, date_of_birth, address, emergency_phone, position, department, responsibilities, photo_path").neq("position", OFFICE).order("name"),
   ]);
   check("read the classes", classes.error);
   check("read the subjects", subjects.error);
@@ -57,6 +59,7 @@ export async function readSchool(): Promise<School> {
     teachers: teachers.data!.map((t) => ({
       id: t.user_id,
       active: t.active,
+      photo: photoUrl(t.photo_path),
       name: t.name,
       email: t.email,
       phone: showPhone(t.phone),
@@ -203,7 +206,7 @@ async function readWork(id: string): Promise<{ leads: number; teaches: number }>
 export async function removeTeacher(id: string): Promise<SchoolResult> {
   const db = createDb();
   const [person, work] = await Promise.all([
-    db.from("staff").select("user_id").eq("user_id", id).neq("position", OFFICE).maybeSingle(),
+    db.from("staff").select("user_id, photo_path").eq("user_id", id).neq("position", OFFICE).maybeSingle(),
     readWork(id),
   ]);
   check("read the teacher", person.error);
@@ -211,6 +214,7 @@ export async function removeTeacher(id: string): Promise<SchoolResult> {
   if (work.leads + work.teaches > 0) return { ok: false, error: "Give this teacher's classes and subjects to someone else first." };
   const { error } = await db.auth.admin.deleteUser(id); // the database deletes the staff row with it
   check("delete the teacher", error);
+  await removePhotoFile(person.data.photo_path);
   return { ok: true };
 }
 

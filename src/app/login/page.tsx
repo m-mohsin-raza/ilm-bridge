@@ -1,9 +1,11 @@
+import { IconTile } from "@/components/icon-tile";
+import { GraduationCap, School } from "lucide-react";
 import Link from "next/link";
 import { Brand } from "@/components/brand";
 
 const portals = [
-  { href: "/login/school", title: "School", text: "Classes, teachers, students, fees and notices" },
-  { href: "/login/teacher", title: "Teacher", text: "Register, marks, attendance and messages to parents" },
+  { href: "/login/school", title: "School", icon: School, tone: "navy" as const, text: "Classes, teachers, students, fees and notices" },
+  { href: "/login/teacher", title: "Teacher", icon: GraduationCap, tone: "amber" as const, text: "Register, marks, attendance and messages to parents" },
 ];
 
 /** For someone who opens the site without knowing which login is theirs. */
@@ -18,7 +20,8 @@ export default function ChooseLoginPage() {
           {portals.map((portal) => (
             <li key={portal.href}>
               <Link href={portal.href} className="block h-full rounded-[16px] bg-[#e6efff] p-6 hover:bg-[#d7e5ff]">
-                <span className="block text-xl font-bold text-[#0c2d6f]">{portal.title}</span>
+                <IconTile icon={portal.icon} tone={portal.tone} size="size-11" />
+                <span className="mt-4 block text-xl font-bold text-[#0c2d6f]">{portal.title}</span>
                 <span className="mt-2 block text-[15px] leading-6 text-[#131f35]">{portal.text}</span>
               </Link>
             </li>

@@ -1,5 +1,7 @@
 "use client";
 
+import { PageTitle } from "@/components/icon-tile";
+import { GraduationCap } from "lucide-react";
 import { useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,7 +30,7 @@ function Section({ title, text, children }: { title: string; text?: string; chil
 }
 
 /** Adds a student (id is null) or changes one. */
-export function ProfileFormView({ id, form: saved, classes, students }: { id: string | null; form: ProfileForm; classes: School["classes"]; students: SchoolStudent[] }) {
+export function ProfileFormView({ id, form: saved, classes, students, request = null }: { id: string | null; form: ProfileForm; classes: School["classes"]; students: SchoolStudent[]; request?: { id: string; teacherName: string } | null }) {
   const router = useRouter();
   const nextRoll = (classId: string) => String(Math.max(0, ...students.filter((s) => s.classId === classId).map((s) => s.rollNo)) + 1);
   const [first] = useState<ProfileForm>(() => ({ ...saved, rollNo: saved.rollNo || nextRoll(saved.classId) }));
@@ -39,7 +41,7 @@ export function ProfileFormView({ id, form: saved, classes, students }: { id: st
   const formRef = useRef<HTMLFormElement>(null);
   const changed = (Object.keys(form) as (keyof ProfileForm)[]).some((box) => form[box] !== first[box]);
   useWarnBeforeLeaving(changed && !isPending && !done);
-  const back = id ? `/school/students/${id}` : "/school/students";
+  const back = request ? "/school/requests" : id ? `/school/students/${id}` : "/school/students";
 
   function change(box: keyof ProfileForm, value: string) {
     setForm((current) => ({ ...current, [box]: value }));
@@ -62,7 +64,7 @@ export function ProfileFormView({ id, form: saved, classes, students }: { id: st
     setError(null);
     const [wrong] = Object.keys(found);
     if (wrong) return formRef.current?.querySelector<HTMLElement>(`#${wrong}`)?.focus();
-    save(() => saveStudent(id, form), id ? "Changes saved" : `${form.name.trim()} was added`, (result) => {
+    save(() => saveStudent(id, form, request?.id), id ? "Changes saved" : `${form.name.trim()} was added`, (result) => {
       setDone(true);
       router.push(`/school/students/${result.id}`);
     });
@@ -90,8 +92,8 @@ export function ProfileFormView({ id, form: saved, classes, students }: { id: st
 
   return (
     <main className="mx-auto max-w-[860px] px-[22px] py-6 md:py-8">
-      <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">{id ? `Edit ${saved.name}` : "Add a student"}</h1>
-      {id ? null : <p className="mt-2 text-sm text-[#586478]">Adding a whole class? <Link href={`/school/students/import?class=${form.classId}`} className="font-medium text-[#1957d2] hover:underline">Add many students from a file</Link></p>}
+      <PageTitle icon={GraduationCap} tone="navy">{id ? `Edit ${saved.name}` : "Add a student"}</PageTitle>
+      {request ? <p className="mt-2 text-sm text-[#586478]">{request.teacherName} asked for this student. Check the details with your admission register, then add the student.</p> : id ? null : <p className="mt-2 text-sm text-[#586478]">Adding a whole class? <Link href={`/school/students/import?class=${form.classId}`} className="font-medium text-[#1957d2] hover:underline">Add many students from a file</Link></p>}
       <form ref={formRef} onSubmit={submit} noValidate className="mt-6">
         <fieldset disabled={isPending} className="space-y-5">
           <Section title="Student">

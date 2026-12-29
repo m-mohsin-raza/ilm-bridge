@@ -11,7 +11,13 @@ import { resetLink } from "./parent-access";
 import { deleteForever, insertStudents, saveProfile, saveStatus } from "./school-students";
 import { LIST_PROMPT, listSchema, MAX_STUDENTS, newStudentRow, toDraft, type StudentDraft } from "./student-list";
 import { alertClass } from "./phone-alerts";
-import { saveSchoolDetails, type SchoolDetails } from "./report-data";
+import { saveSchoolDetails } from "./school-details-data";
+import { schoolDetails, type SchoolDetails } from "./school-details";
+import { eventForm, type EventForm } from "./calendar";
+import { removeEvent, saveEvent } from "./calendar-data";
+import { checkPhoto, WRONG_PHOTO } from "./check-photo";
+import { ALREADY_ANSWERED, answerRequest, readRequest } from "./request-data";
+import { savePhoto } from "./staff-profile-data";
 import { insertSchoolNotice, removeSchoolNotice } from "./school-notices";
 import { noticeForm, type NoticeForm } from "./share";
 import type { Lang } from "./types";
@@ -129,14 +135,17 @@ export async function deleteTeacher(id: string): Promise<SchoolResult> {
 
 // ---- Students ----
 
-/** Adds a student (id is null) or changes one. */
-export async function saveStudent(id: string | null, form: ProfileForm): Promise<SchoolResult<{ id: string }>> {
+/** Adds a student (id is null) or changes one. requestId: the teacher's request that this answers. */
+export async function saveStudent(id: string | null, form: ProfileForm, requestId: string | null = null): Promise<SchoolResult<{ id: string }>> {
   await requireAdmin();
   const checked = checkProfile(form);
   if (!checked.ok) return { ok: false, error: Object.values(checked.errors)[0] ?? "Please check the form." };
   if (sampleMode) return { ok: true, id: id ?? "sample-1" };
   guid.parse(checked.student.classId);
+  const request = guid.nullable().parse(requestId);
+  if (request && (await readRequest(request))?.status !== "pending") return ALREADY_ANSWERED;
   const result = await saveProfile(guid.nullable().parse(id), checked.student);
+  if (request && result.ok) await answerRequest(request, "done", "Added to the class list.");
   refresh();
   return result;
 }
@@ -181,16 +190,56 @@ export async function deleteSchoolNotice(batch: string): Promise<SchoolResult> {
   return change(() => removeSchoolNotice(guid.parse(batch)));
 }
 
-const schoolDetails = z.object({
-  name: z.string().trim().min(2, "Type the school's name.").max(100),
-  address: z.string().trim().max(200),
-  phone: z.string().trim().regex(/^[\d\s+()-]*$/, "Use only numbers in the phone number.").max(30),
-  head: z.string().trim().max(60),
-});
-
 export async function saveDetails(form: SchoolDetails): Promise<SchoolResult> {
   await requireAdmin();
   const checked = schoolDetails.safeParse(form);
   if (!checked.success) return { ok: false, error: checked.error.issues[0].message };
   return change(() => saveSchoolDetails(checked.data));
+}
+
+// ---- Requests from teachers ----
+
+const answerText = z.string().trim().max(200, "Use 200 letters or fewer.");
+
+/** done: the school changed the list itself. declined needs a reason, so the teacher knows why. */
+export async function answerStudentRequest(id: string, status: "done" | "declined", text: string): Promise<SchoolResult> {
+  await requireAdmin();
+  const answer = answerText.safeParse(text);
+  if (!answer.success) return { ok: false, error: answer.error.issues[0].message };
+  const wanted = z.enum(["done", "declined"]).parse(status);
+  if (wanted === "declined" && !answer.data) return { ok: false, error: "Write the reason, so the teacher knows what to do." };
+  return change(() => answerRequest(guid.parse(id), wanted, answer.data || null));
+}
+
+/** Brings back a student who was struck off or left, with all old records, and answers the request. */
+export async function bringBackForRequest(id: string, studentId: string): Promise<SchoolResult> {
+  await requireAdmin();
+  return change(async () => {
+    if ((await readRequest(guid.parse(id)))?.status !== "pending") return ALREADY_ANSWERED;
+    const saved = await saveStatus(guid.parse(studentId), "active", null);
+    return saved.ok ? answerRequest(id, "done", "Back in the class list, with all old records.") : saved;
+  });
+}
+
+// ---- Academic calendar ----
+
+/** Adds a day or several days (id is null), or changes them. */
+export async function saveCalendarEvent(id: string | null, form: EventForm): Promise<SchoolResult> {
+  await requireAdmin();
+  const checked = eventForm.safeParse(form);
+  if (!checked.success) return { ok: false, error: checked.error.issues[0].message };
+  return change(() => saveEvent(guid.nullable().parse(id), checked.data));
+}
+
+export async function deleteCalendarEvent(id: string): Promise<SchoolResult> {
+  await requireAdmin();
+  return change(() => removeEvent(guid.parse(id)));
+}
+
+/** The box is photo, a small square JPEG. Without it, the photo is removed. */
+export async function changeStaffPhoto(id: string, input: FormData): Promise<SchoolResult> {
+  await requireAdmin();
+  const photo = await checkPhoto(input);
+  if (photo === "wrong") return WRONG_PHOTO;
+  return change(() => savePhoto(guid.parse(id), photo));
 }

@@ -1,11 +1,15 @@
 "use client";
 
+import { PhotoPicker } from "@/components/photo-picker";
+import { Avatar } from "@/components/avatar";
+import { PageTitle } from "@/components/icon-tile";
+import { IdCard } from "lucide-react";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { School, SchoolTeacher, TeacherForm } from "@/lib/school";
-import { addTeacher, deleteTeacher, editTeacher, newTeacherPassword, setTeacherActive } from "@/lib/school-actions";
+import { addTeacher, changeStaffPhoto, deleteTeacher, editTeacher, newTeacherPassword, setTeacherActive } from "@/lib/school-actions";
 import { mobileNumber } from "@/lib/new-student";
 import { ABOUT_POSITION, POSITIONS, positionLabel, type Position } from "@/lib/positions";
 import { staffRows } from "@/lib/staff";
@@ -149,7 +153,9 @@ function TeacherRow({ teacher, work }: { teacher: SchoolTeacher; work: string[] 
   return (
     <li className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
+        <div className="flex min-w-0 gap-4">
+          <Avatar name={teacher.name} photo={teacher.photo} className="size-14 bg-[#ffeed3] text-[#8d5406]" />
+          <div className="min-w-0">
           <h3 className="font-semibold text-[#131f35]">
             {teacher.name}
             <span className="ml-2 rounded-full bg-[#e6efff] px-2.5 py-1 text-xs font-medium text-[#1448b0]">{positionLabel(teacher.position, teacher.department)}</span>
@@ -159,6 +165,7 @@ function TeacherRow({ teacher, work }: { teacher: SchoolTeacher; work: string[] 
           {about ? <p className="mt-1 text-sm text-[#586478]">{about}</p> : null}
           {teacher.responsibilities ? <p className="mt-1 text-sm text-[#131f35]">Responsible for: {teacher.responsibilities}</p> : null}
           <p className="mt-1 text-sm text-[#131f35]">{work.length > 0 ? work.join(". ") : ABOUT_POSITION[teacher.position].portal === "school" ? "Works in the school portal." : "No class yet. Choose one on the Classes page."}</p>
+          </div>
         </div>
         <div className="flex flex-wrap gap-5">
           <button type="button" disabled={isPending} onClick={() => show({ edit: teacher })} className={TEXT_BUTTON}>Edit</button>
@@ -172,6 +179,7 @@ function TeacherRow({ teacher, work }: { teacher: SchoolTeacher; work: string[] 
 
       {edit ? (
         <form onSubmit={(event) => { event.preventDefault(); save(() => editTeacher(teacher.id, edit), "Changes saved", () => setEdit(null)); }} noValidate className="mt-4 rounded-[12px] bg-[#f7f9fd] p-4">
+          <div className="mb-5"><PhotoPicker name={teacher.name} photo={teacher.photo} save={(form) => changeStaffPhoto(teacher.id, form)} /></div>
           <fieldset disabled={isPending}>
             <TeacherFields id={`t-${teacher.id}`} form={edit} onChange={setEdit} />
             <div className="mt-4 flex gap-3">
@@ -207,7 +215,7 @@ export function TeachersView({ school }: { school: School }) {
   const staff = staffRows(school); // the principal first, interns last
   return (
     <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
-      <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Staff</h1>
+      <PageTitle icon={IdCard} tone="amber">Staff</PageTitle>
       <p className="mb-6 mt-2 text-sm leading-6 text-[#586478]">Add everyone who works here, from the principal to interns, and send them their login on WhatsApp. Teachers then get a class or subject on the Classes page.</p>
       <AddTeacher />
       {staff.length === 0 ? <p className="mt-6 text-[15px] text-[#586478]">No staff yet. Add the first person above.</p> : (

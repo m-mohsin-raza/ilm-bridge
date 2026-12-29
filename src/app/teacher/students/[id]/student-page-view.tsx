@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ErrorCard } from "@/components/error-card";
 import { StudentResults } from "@/components/student-results";
-import { deleteStudent, writeMessages } from "@/lib/actions";
+import { writeMessages } from "@/lib/actions";
 import { shortName, WEAK_BELOW } from "@/lib/calculate";
 import type { ScanForm, StudentPage } from "@/lib/types";
 import { AddRecord } from "./add-record";
@@ -16,40 +16,6 @@ function BackArrow() {
     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5">
       <path d="m12.5 4.5-6 5.5 6 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
-  );
-}
-
-function DeleteStudent({ student }: { student: StudentPage }) {
-  const router = useRouter();
-  const [asking, setAsking] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [isPending, startTransition] = useTransition();
-
-  function remove() {
-    setFailed(false);
-    startTransition(async () => {
-      try {
-        await deleteStudent(student.id);
-        router.replace("/teacher");
-      } catch {
-        setFailed(true);
-      }
-    });
-  }
-
-  if (!asking) {
-    return <button type="button" onClick={() => setAsking(true)} className="mt-10 text-[15px] font-medium text-[#b02a2d] hover:underline">Delete student</button>;
-  }
-  return (
-    <section aria-labelledby="delete-student" className="mt-10 max-w-[560px] rounded-[16px] border border-[#f0c4c2] p-5">
-      <h2 id="delete-student" className="text-lg font-semibold text-[#131f35]">Delete {student.name}?</h2>
-      <p className="mt-1 text-[15px] leading-6 text-[#586478]">This deletes all marks, attendance and messages of this student, and the parent&apos;s link stops working. It cannot be undone.</p>
-      {failed ? <p role="alert" className="mt-3 text-[15px] text-[#b02a2d]">The student was not deleted. Check your internet and try again.</p> : null}
-      <div className="mt-4 flex flex-wrap gap-3">
-        <Button type="button" variant="outline" autoFocus disabled={isPending} onClick={() => setAsking(false)} className="h-[46px] rounded-[10px] px-5">Cancel</Button>
-        <Button type="button" disabled={isPending} onClick={remove} className="h-[46px] rounded-[10px] bg-[#b02a2d] px-5 text-white hover:bg-[#8f2023]">{isPending ? "Deleting..." : "Delete student"}</Button>
-      </div>
-    </section>
   );
 }
 
@@ -119,7 +85,7 @@ export function StudentPageView({ student, className, scanForm, isClassTeacher }
         ) : null}
 
         <StudentResults student={student} />
-        {isClassTeacher ? <DeleteStudent student={student} /> : null}
+        <p className="mt-10 text-sm text-[#586478]">Is something wrong with this student&apos;s details, or has the student left? <Link href="/teacher/requests" className="font-medium text-[#1957d2] hover:underline">Ask the school</Link></p>
       </div>
 
       {isClassTeacher ? (

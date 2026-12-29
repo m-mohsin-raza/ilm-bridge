@@ -13,6 +13,7 @@
     "data:school": "tsx scripts/add-sample-school.ts",
     "school:create": "tsx scripts/create-school.ts",
     "alerts:keys": "tsx scripts/create-alert-keys.ts",
+    "data:photos": "tsx scripts/add-sample-photos.ts",
     "test:numbers": "tsx --conditions=react-server scripts/test-numbers.ts",
     "test:scan": "tsx --conditions=react-server scripts/test-scan.ts",
     "test:school": "tsx scripts/test-school.ts",

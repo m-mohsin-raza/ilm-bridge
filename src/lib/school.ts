@@ -28,7 +28,10 @@ export type TeacherForm = {
   dateOfBirth: string; emergencyPhone: string; address: string;
 };
 /** Everyone who works here: the principal, the teachers and the interns. */
-export type SchoolTeacher = { id: string; active: boolean } & TeacherForm;
+/** photo is a web address. */
+export type SchoolTeacher = { id: string; active: boolean; photo: string | null } & TeacherForm;
+/** What teachers may change about themselves. The rest belongs to the school. */
+export type OwnForm = Pick<TeacherForm, "phone" | "emergencyPhone" | "dateOfBirth" | "address">;
 export type School = { classes: SchoolClass[]; teachers: SchoolTeacher[] };
 
 /** error is ready to show to the school. */
@@ -94,6 +97,8 @@ export const teacherDetails = z.object({
   address: optionalText(200, "address"),
 });
 export type TeacherDetails = z.output<typeof teacherDetails>;
+export const ownDetails = teacherDetails.pick({ phone: true, emergencyPhone: true, dateOfBirth: true, address: true });
+export type OwnDetails = z.output<typeof ownDetails>;
 export const teacherForm = teacherDetails.extend({
   email: z.string().trim().toLowerCase().pipe(z.email("Type a correct email address.").max(254)),
 });

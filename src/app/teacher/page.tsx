@@ -1,16 +1,16 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { requireTeacher } from "@/lib/auth";
-import { getClassPage, getTeacherWeek } from "@/lib/data";
+import { getCalendar, getClassPage, getTeacherWeek } from "@/lib/data";
 import { todayInPakistan } from "@/lib/register";
 import { ClassPageView } from "@/app/teacher/class-page-view";
 
 async function ClassPageData() {
-  const [classPage, teacher, { lessons }] = await Promise.all([getClassPage(), requireTeacher(), getTeacherWeek()]);
+  const [classPage, teacher, { lessons }, { events }] = await Promise.all([getClassPage(), requireTeacher(), getTeacherWeek(), getCalendar("teacher")]);
   await connection();
   const today = todayInPakistan();
   const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday is 0, as in the timetable
-  return <ClassPageView key={teacher.classId} classPage={classPage} teacher={teacher} today={today} lessons={lessons.filter((l) => l.day === weekday)} hasTimetable={lessons.length > 0} />;
+  return <ClassPageView key={teacher.classId} classPage={classPage} teacher={teacher} today={today} lessons={lessons.filter((l) => l.day === weekday)} hasTimetable={lessons.length > 0} events={events} />;
 }
 
 function ClassPageLoading() {

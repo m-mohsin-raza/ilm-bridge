@@ -1,5 +1,4 @@
 import "server-only";
-import type { AddStudentResult, NewStudent } from "./new-student";
 import { createDb } from "./supabase/server";
 import { storedVoices } from "./voice";
 
@@ -8,26 +7,6 @@ export async function rollTaken(classId: string, rollNo: number): Promise<string
   const { data } = await createDb().from("students").select("name, status").eq("class_id", classId).eq("roll_no", rollNo).maybeSingle();
   const left = data && data.status !== "active" ? ", who is no longer in the class" : "";
   return `Roll ${rollNo} is ${data?.name ?? "already taken"}${left}. Choose another number.`;
-}
-
-/** Adds a student to this class. The database makes the parent's private link. */
-export async function insertStudent(classId: string, student: NewStudent): Promise<AddStudentResult> {
-  const { data, error } = await createDb()
-    .from("students")
-    .insert({
-      class_id: classId,
-      roll_no: student.rollNo,
-      name: student.name,
-      parent_name: student.parentName,
-      parent_phone: student.parentPhone,
-      preferred_language: student.language,
-    })
-    .select("id")
-    .single();
-  // 23505: the database allows each roll number only once in a class.
-  if (error?.code === "23505") return { ok: false, errors: { rollNo: await rollTaken(classId, student.rollNo) } };
-  if (error) throw new Error(`Could not add the student: ${error.message}`);
-  return { ok: true, id: data.id };
 }
 
 /**

@@ -1,3 +1,5 @@
+import { PageTitle } from "@/components/icon-tile";
+import { Clock } from "lucide-react";
 import { Suspense } from "react";
 import { TimetableView } from "@/components/timetable-view";
 import { getTeacherWeek } from "@/lib/data";
@@ -36,7 +38,7 @@ async function WeekData() {
 export default function TimetablePage() {
   return (
     <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
-      <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Timetable</h1>
+      <PageTitle icon={Clock} tone="navy">Timetable</PageTitle>
       <Suspense fallback={<div aria-hidden="true" className="mt-6 h-48 animate-pulse rounded-[16px] bg-[#f7f9fd]" />}><WeekData /></Suspense>
     </main>
   );

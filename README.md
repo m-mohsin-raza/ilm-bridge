@@ -13,7 +13,11 @@ Small schools struggle to keep parents informed. School software is expensive, a
 - **Class setup in one popup:** class, section, room, subjects, teachers, weekly timetable and students. It warns if a teacher would be in two classes at once.
 - **Many students from one file:** Excel, CSV and Word tables are read exactly. AI reads a PDF or a photo. The school checks every row before saving.
 - **School office:** notices and holidays for all classes, printable report cards, monthly attendance, and lists for Excel.
-- **Class list:** the class teacher adds students with a short form: class, name, roll number, parent, WhatsApp number and language. Marks and attendance can also be typed for one student.
+- **Class list:** only the school adds students, after admission. If a name is missing or wrong, the teacher sends a request with the details, and the school adds the student, brings an old one back, or answers why not. Marks and attendance can also be typed for one student.
+- **More than one class:** a teacher sees all their classes in the side menu and opens any of them with one tap.
+- **Teacher profile:** every teacher has a photo and can update their own contact details.
+- **Academic calendar:** the school adds terms, exams, holidays and meetings, and every teacher sees them.
+- **School profile and public page:** contact details, website, school hours and the people who manage the school. The page at `/about` stays closed until the school turns it on.
 - **Register photo to data:** the teacher photographs a handwritten attendance or marks register and AI reads it.
 - **Excel upload:** marks or attendance from an Excel or CSV sheet. The app matches each student, and the teacher checks the table before saving.
 - **Dashboards:** the school sees attendance, class sizes, marks, staff and lessons as charts. The teacher sees the same for one class. The parent sees one simple chart of the child's test marks.
@@ -42,8 +46,8 @@ Open http://localhost:3000/login. Without keys the app runs in sample mode, with
 
 To use a real database and AI:
 1. Copy `.env.example` to `.env.local` and fill in the keys.
-2. In the Supabase SQL Editor, run the files in `db/`: `schema.sql`, then `002-teacher-login.sql`, then `003-voice-notes.sql`, then `004-school-portal.sql`, then `005-student-records.sql`, then `006-parent-link-and-replies.sql`, then `007-phone-alerts.sql`, then `008-notices-and-notes.sql`, then `009-teacher-details.sql`, then `010-weekly-check.sql`, then `011-fees.sql`, then `012-school-details.sql`, then `013-positions-and-whatsapp.sql`.
-3. Run `npm run data:seed`, then `npm run teacher:create` and `npm run school:create`. For more classes and staff, run `npm run data:school`.
+2. In the Supabase SQL Editor, run the files in `db/`: `schema.sql`, then `002-teacher-login.sql`, then `003-voice-notes.sql`, then `004-school-portal.sql`, then `005-student-records.sql`, then `006-parent-link-and-replies.sql`, then `007-phone-alerts.sql`, then `008-notices-and-notes.sql`, then `009-teacher-details.sql`, then `010-weekly-check.sql`, then `011-fees.sql`, then `012-school-details.sql`, then `013-positions-and-whatsapp.sql`, then `014-requests-calendar-photos.sql`.
+3. Run `npm run data:seed`, then `npm run teacher:create` and `npm run school:create`. For more classes and staff, run `npm run data:school`. For drawn staff pictures and a sample calendar, run `npm run data:photos`.
 
 Automatic WhatsApp is optional. In Meta's WhatsApp Manager, make a template named `ilm_student_update` in English (`en`) and Urdu (`ur`) with four values: teacher, class, message and link, for example "Assalam-o-Alaikum. This is {{1}}, the teacher of {{2}}. {{3}} See marks and attendance here: {{4}} Thank you." Then fill in the `WHATSAPP_` keys, and set the webhook address to `/api/whatsapp` with the `messages` field on.
 

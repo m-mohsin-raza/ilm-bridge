@@ -1,8 +1,11 @@
 "use client";
 
+import type { CalendarEvent } from "@/lib/calendar";
+import { ComingUp } from "@/components/coming-up";
+import { PageTitle } from "@/components/icon-tile";
 import { useState } from "react";
 import Link from "next/link";
-import { CalendarCheck, ClipboardCheck, GraduationCap, MessageSquareText, TrendingUp, TriangleAlert } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardCheck, Clock, GraduationCap, LayoutDashboard, LifeBuoy, MessageSquareText, TrendingUp, TriangleAlert, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { ClassPicker } from "@/app/teacher/class-picker";
 import { WeeklyCheckPanel } from "@/app/teacher/weekly-check-panel";
@@ -38,14 +41,14 @@ function ScanLink({ className = "" }: { className?: string }) {
   );
 }
 
-function AddStudentLink({ className = "" }: { className?: string }) {
+function RequestLink({ className = "" }: { className?: string }) {
   return (
     <Link
-      href="/teacher/students/new"
+      href="/teacher/requests"
       className={`inline-flex h-[46px] items-center justify-center gap-2 rounded-[10px] border border-[#cdd3df] bg-white px-5 text-sm font-semibold text-[#131f35] hover:bg-[#f7f9fd] ${className}`}
     >
-      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5"><path d="M10 4.5v11M4.5 10h11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-      Add student
+      <UserPlus aria-hidden="true" className="size-[18px] text-[#8d5406]" />
+      Request a student
     </Link>
   );
 }
@@ -60,7 +63,7 @@ function AttendanceBars({ days }: { days: ClassPage["students"][number]["days"] 
   return (
     <div className="flex items-center gap-[3px] whitespace-nowrap" role="img" aria-label={`${days.filter((day) => day.status === "present").length} of ${days.length} days present`}>
       {days.map((day) => {
-        const color = day.status === "present" ? "bg-[#c4d8fd]" : day.status === "absent" ? "bg-[#b02a2d]" : "bg-[#e9b45c]";
+        const color = day.status === "present" ? "bg-[#9fdcb4]" : day.status === "absent" ? "bg-[#b02a2d]" : "bg-[#e9b45c]";
         return <span key={day.date} title={`${day.date}: ${day.status}`} className={`h-[22px] w-[4px] shrink-0 rounded-[2px] ${color}`} />;
       })}
     </div>
@@ -105,7 +108,7 @@ function StudentTable({ students }: { students: ClassPage["students"] }) {
 
 function AttendanceLegend() {
   const items = [
-    { label: "Present", color: "bg-[#c4d8fd]" },
+    { label: "Present", color: "bg-[#9fdcb4]" },
     { label: "Absent", color: "bg-[#b02a2d]" },
     { label: "Leave", color: "bg-[#e9b45c]" },
   ];
@@ -118,10 +121,8 @@ function AttendanceLegend() {
 
 function WeakestTopics({ classPage }: { classPage: ClassPage }) {
   return (
-    <section className="rounded-[16px] border border-[#e2e6ee] bg-white p-5">
-      <h2 className="text-[17px] font-semibold text-[#131f35]">Weakest topics</h2>
-      <p className="mt-1 text-sm text-[#586478]">Students below 50%</p>
-      <ul className="mt-4 divide-y divide-[#e2e6ee]">
+    <Card title="Weakest topics" note="Students below 50%" icon={LifeBuoy} tone="red">
+      <ul className="divide-y divide-[#e2e6ee]">
         {classPage.weakestTopics.length === 0 ? <li className="text-sm text-[#586478]">None</li> : null}
         {classPage.weakestTopics.map((item) => (
           <li key={`${item.subject}-${item.topic}`} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
@@ -129,11 +130,11 @@ function WeakestTopics({ classPage }: { classPage: ClassPage }) {
               <p className="text-sm font-medium text-[#131f35]">{item.topic}</p>
               <p className="mt-1 text-xs text-[#586478]">{item.students.join(", ")}</p>
             </div>
-            <span className="text-sm font-semibold text-[#8d5406]">{item.students.length}</span>
+            <span className="text-sm font-semibold text-[#b02a2d]">{item.students.length}</span>
           </li>
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 
@@ -198,9 +199,10 @@ type Props = {
   today: string;
   lessons: Lesson[]; // only today's
   hasTimetable: boolean;
+  events: CalendarEvent[];
 };
 
-export function ClassPageView({ classPage, teacher: { name, classId, classes, isClassTeacher, subjects }, today, lessons, hasTimetable }: Props) {
+export function ClassPageView({ classPage, teacher: { name, classId, classes, isClassTeacher, subjects }, today, lessons, hasTimetable, events }: Props) {
   const canScan = isClassTeacher || subjects.length > 0;
   const [showAllStudents, setShowAllStudents] = useState(false);
   const { students } = classPage;
@@ -218,12 +220,12 @@ export function ClassPageView({ classPage, teacher: { name, classId, classes, is
   const marks = classPage.subjects.map((s) => ({ label: s.subject, value: s.percent }));
 
   const stats: Stat[] = [
-    { label: "Students", value: String(students.length), note: classPage.className, icon: GraduationCap },
-    { label: "Last attendance", value: classPage.lastDate ? `${classPage.presentCount} of ${markedCount}` : "—", note: classPage.lastDate ? `present on ${shortDate(classPage.lastDate)}` : "Not taken yet", icon: CalendarCheck },
-    { label: "Attendance", value: attendance === null ? "—" : `${attendance}%`, note: "in the last 25 school days", icon: ClipboardCheck },
-    { label: "Average marks", value: average === null ? "—" : `${average}%`, note: isClassTeacher ? "in all subjects" : "in your subjects", icon: TrendingUp },
-    { label: "Need attention", value: String(needAttention.length), note: atRisk > 0 ? `${atRisk} at risk` : "Nobody is at risk", icon: TriangleAlert },
-    ...(isClassTeacher ? [{ label: "To review", value: String(classPage.messagesToReview), note: classPage.messagesToReview === 1 ? "message for a parent" : "messages for parents", icon: MessageSquareText, href: "/teacher/messages" }] : []),
+    { label: "Students", value: String(students.length), note: classPage.className, icon: GraduationCap, tone: "navy" },
+    { label: "Last attendance", value: classPage.lastDate ? `${classPage.presentCount} of ${markedCount}` : "—", note: classPage.lastDate ? `present on ${shortDate(classPage.lastDate)}` : "Not taken yet", icon: CalendarCheck, tone: "green" },
+    { label: "Attendance", value: attendance === null ? "—" : `${attendance}%`, note: "in the last 25 school days", icon: ClipboardCheck, tone: "green" },
+    { label: "Average marks", value: average === null ? "—" : `${average}%`, note: isClassTeacher ? "in all subjects" : "in your subjects", icon: TrendingUp, tone: "blue" },
+    { label: "Need attention", value: String(needAttention.length), note: atRisk > 0 ? `${atRisk} at risk` : "Nobody is at risk", icon: TriangleAlert, tone: "red" },
+    ...(isClassTeacher ? [{ label: "To review", value: String(classPage.messagesToReview), note: classPage.messagesToReview === 1 ? "message for a parent" : "messages for parents", icon: MessageSquareText, tone: "amber" as const, href: "/teacher/messages" }] : []),
   ];
 
   return (
@@ -231,21 +233,21 @@ export function ClassPageView({ classPage, teacher: { name, classId, classes, is
       <div className="mx-auto max-w-[1400px] space-y-4 md:space-y-5">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">{classPage.className}</h1>
+            <PageTitle icon={LayoutDashboard} tone="blue">{classPage.className}</PageTitle>
             <p className="mt-1 text-[15px] text-[#586478]">Assalam-o-Alaikum, {name}. {longDate(today, "en")}.</p>
             {!isClassTeacher ? <p className="mt-1 text-sm text-[#586478]">You teach {subjects.join(", ")}. Averages show only your subjects.</p> : null}
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <ClassPicker classId={classId} classes={classes} />
-            <div className="hidden gap-3 md:flex">{isClassTeacher ? <AddStudentLink /> : null}{canScan ? <ScanLink /> : null}</div>
+            <div className="hidden gap-3 md:flex"><RequestLink />{canScan ? <ScanLink /> : null}</div>
           </div>
         </header>
 
         {isEmpty ? (
           <section className="rounded-[16px] border border-[#e2e6ee] bg-white px-6 py-12 text-center md:py-16">
             <h2 className="text-xl font-semibold text-[#131f35]">No students in {classPage.className} yet</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">{isClassTeacher ? "Add the students first. Then you can scan attendance and quizzes." : "The class teacher adds the students. Then you can enter marks."}</p>
-            {isClassTeacher ? <div className="mt-6 flex flex-wrap justify-center gap-3"><AddStudentLink /><ScanLink /></div> : null}
+            <p className="mx-auto mt-2 max-w-md text-sm text-[#586478]">The school adds the students after admission. Is a name missing? Send the school a request.</p>
+            <div className="mt-6 flex justify-center"><RequestLink /></div>
           </section>
         ) : (
           <>
@@ -253,15 +255,15 @@ export function ClassPageView({ classPage, teacher: { name, classId, classes, is
 
             <div className="grid gap-4 md:gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
               <div className="min-w-0 space-y-4 md:space-y-5">
-                <Card title="Attendance" note="Students present on the last school days">
-                  {trend.length < 2 ? <Empty>The line appears after two days of attendance.</Empty> : <><TrendChart data={trend} label="Attendance" height={210} /><AsTable data={trend} unit="%" head={["Day", "Present"]} /></>}
+                <Card title="Attendance" icon={CalendarCheck} tone="green" note="Students present on the last school days">
+                  {trend.length < 2 ? <Empty>The line appears after two days of attendance.</Empty> : <><TrendChart data={trend} label="Attendance" height={210} tone="green" /><AsTable data={trend} unit="%" head={["Day", "Present"]} /></>}
                 </Card>
                 <div className="grid items-start gap-4 md:grid-cols-2 md:gap-5">
                   <div className="space-y-4 md:space-y-5">
-                    <Card title="Marks by subject" note="Average of the class">
+                    <Card title="Marks by subject" icon={BookOpen} note="Average of the class">
                       {marks.length === 0 ? <Empty>No marks yet.</Empty> : <BarList data={marks} unit="%" max={100} />}
                     </Card>
-                    <Card title="How the class is doing">
+                    <Card title="How the class is doing" icon={TrendingUp} tone="green">
                       <StatusBar counts={{ atRisk, needHelp: needAttention.length - atRisk, onTrack: students.length - needAttention.length }} />
                       <p className="mb-2 mt-3 text-[15px] text-[#131f35]">{students.length - needAttention.length} of {students.length} students are on track.</p>
                       <StatusLegend />
@@ -272,13 +274,14 @@ export function ClassPageView({ classPage, teacher: { name, classId, classes, is
               </div>
               <aside className="min-w-0 space-y-4 md:space-y-5">
                 {isClassTeacher ? <MessagesPanel classPage={classPage} /> : null}
-                <Card title="Your lessons today" action={<Link href="/teacher/timetable" className="shrink-0 text-sm font-medium text-[#1957d2] hover:underline">Timetable</Link>}>
+                <Card title="Your lessons today" icon={Clock} tone="navy" action={<Link href="/teacher/timetable" className="shrink-0 text-sm font-medium text-[#1957d2] hover:underline">Timetable</Link>}>
                   {lessons.length === 0 ? <Empty>{hasTimetable ? "No lessons today." : "The school has not put your lessons in a timetable yet."}</Empty> : (
                     <ul className="space-y-2.5 text-[15px]">
                       {lessons.map((l) => <li key={`${l.start}-${l.className}`} className="flex justify-between gap-3"><span className="text-[#131f35]">{l.subject}, {l.className}</span><span className="shrink-0 text-[#586478]">{showTime(l.start)}</span></li>)}
                     </ul>
                   )}
                 </Card>
+                <ComingUp events={events} today={today} href="/teacher/calendar" count={3} />
               </aside>
             </div>
 
@@ -296,7 +299,7 @@ export function ClassPageView({ classPage, teacher: { name, classId, classes, is
               {phoneStudents.length === 0 ? <p className="mt-2 text-sm text-[#586478]">Every student is on track.</p> : null}
               <PhoneStudentList students={phoneStudents} />
               <Button variant="link" type="button" aria-expanded={showAllStudents} onClick={() => setShowAllStudents((current) => !current)} className="mt-2 h-auto p-0 text-sm text-[#1957d2]">{showAllLabel}</Button>
-              {isClassTeacher ? <AddStudentLink className="mt-4 w-full" /> : null}
+              <RequestLink className="mt-4 w-full" />
             </section>
           </>
         )}

@@ -1,5 +1,7 @@
 "use client";
 
+import { PageTitle } from "@/components/icon-tile";
+import { Wallet } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -78,9 +80,9 @@ export function FeesView({ fees, today, classes, students }: Props) {
   const total = (some: Fee[]) => `Rs ${rupees(some.reduce((sum, f) => sum + f.amount, 0))}`;
   const toRemind = list.filter((f) => !f.paidOn && f.status === "active");
   const cards = [
-    { label: "Not paid", value: total(chosen.filter((f) => !f.paidOn)) },
-    { label: "Late", value: total(chosen.filter(isLate)) },
-    { label: "Paid", value: total(chosen.filter((f) => f.paidOn)) },
+    { label: "Not paid", colour: "bg-[#ffeed3]", value: total(chosen.filter((f) => !f.paidOn)) },
+    { label: "Late", colour: "bg-[#feebe9]", value: total(chosen.filter(isLate)) },
+    { label: "Paid", colour: "bg-[#e1f7e7]", value: total(chosen.filter((f) => f.paidOn)) },
   ];
   const filter = (change: () => void) => { change(); setShown(STEP); };
 
@@ -103,7 +105,7 @@ export function FeesView({ fees, today, classes, students }: Props) {
   return (
     <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Fees</h1>
+        <PageTitle icon={Wallet} tone="amber">Fees</PageTitle>
         {!adding && students.length > 0 ? <Button type="button" onClick={() => setAdding(true)} className="h-[46px] rounded-[10px] px-5">Add a fee</Button> : null}
       </div>
       {adding ? <AddFee classes={classes} students={students} close={() => setAdding(false)} /> : null}
@@ -112,7 +114,7 @@ export function FeesView({ fees, today, classes, students }: Props) {
         <>
           <dl className="mt-6 grid gap-3 sm:grid-cols-3 md:gap-4">
             {cards.map((card) => (
-              <div key={card.label} className="flex items-baseline justify-between gap-3 rounded-[16px] bg-[#e6efff] px-5 py-4 sm:block">
+              <div key={card.label} className={`flex items-baseline justify-between gap-3 rounded-[16px] px-5 py-4 sm:block ${card.colour}`}>
                 <dt className="text-sm text-[#131f35]">{card.label}</dt>
                 <dd className="text-[22px] font-bold leading-tight text-[#0c2d6f] sm:mt-1">{card.value}</dd>
               </div>

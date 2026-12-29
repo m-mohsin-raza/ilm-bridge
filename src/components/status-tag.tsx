@@ -3,7 +3,7 @@ import type { Status } from "@/lib/types";
 const statusStyle: Record<Status, string> = {
   at_risk: "bg-[#feebe9] text-[#b02a2d]",
   needs_help: "bg-[#ffeed3] text-[#8d5406]",
-  on_track: "bg-[#e6efff] text-[#1448b0]",
+  on_track: "bg-[#e1f7e7] text-[#1b683e]",
 };
 
 const statusText: Record<Status, string> = {

@@ -6,7 +6,6 @@ import type { Lang } from "./types";
 /** What the teacher types. Everything is text until it is checked. */
 export type StudentForm = { classId: string; name: string; rollNo: string; parentName: string; parentPhone: string; language: Lang };
 export type StudentErrors = Partial<Record<keyof StudentForm, string>>;
-export type AddStudentResult = { ok: true; id: string | null } | { ok: false; errors: StudentErrors };
 
 /** "0300 1234567", "+92 300 1234567" and "3001234567" all become "923001234567". Null if it is not a Pakistani mobile number. */
 export function mobileNumber(typed: string): string | null {

@@ -32,7 +32,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname.startsWith("/p/")) return response; // parents have no login, only the teacher's own is renewed
 
-  const target = pathname === "/" ? (loggedIn ? "/teacher" : "/login")
+  const target = pathname === "/" ? (loggedIn ? "/teacher" : "/about") // the school's own page, or the login if it has none
     : pathname.startsWith("/login") ? (loggedIn ? "/teacher" : null)
     : loggedIn ? null : pathname.startsWith("/school") ? "/login/school" : "/login/teacher";
   if (!target) return response;

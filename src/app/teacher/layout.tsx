@@ -14,12 +14,12 @@ async function me(): Promise<Teacher | null> {
 }
 
 async function Nav() {
-  return <TeacherNav withMessages={(await me())?.isClassTeacher ?? false} />;
+  return <TeacherNav teacher={await me()} />;
 }
 
 async function Me() {
   const teacher = await me();
-  return teacher ? <Person name={teacher.name} title={teacher.title} /> : null;
+  return teacher ? <Person name={teacher.name} title={teacher.title} photo={teacher.photo} href="/teacher/profile" /> : null;
 }
 
 export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {

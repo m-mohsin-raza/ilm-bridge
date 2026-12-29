@@ -1,3 +1,5 @@
+import { PageTitle } from "@/components/icon-tile";
+import { School } from "lucide-react";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -19,7 +21,7 @@ async function ClassData({ params }: { params: Promise<{ id: string }> }) {
       <Link href="/school" className="text-[15px] font-medium text-[#1957d2] hover:underline">All classes</Link>
       <div className="mb-6 mt-2 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">{item.name}</h1>
+          <PageTitle icon={School} tone="green">{item.name}</PageTitle>
           <p className="mt-2 text-sm text-[#586478]">
             Class teacher: {item.teacherName ?? "nobody yet"}.{item.room ? ` Room: ${item.room}.` : ""} {item.lastDate ? `${item.presentCount} of ${marked} present on ${item.lastDate.split("-").reverse().join("/")}.` : "No attendance yet."}
           </p>

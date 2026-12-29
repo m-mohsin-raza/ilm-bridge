@@ -2,16 +2,21 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import type { ChartPoint } from "./charts";
+import { IconTile } from "./icon-tile";
+import { TONES, type Tone } from "./tones";
 
 // The parts that the school and teacher dashboards share.
 
-export function Card({ title, note, action, className = "", children }: { title: string; note?: string; action?: ReactNode; className?: string; children: ReactNode }) {
+export function Card({ title, note, icon, tone = "blue", action, className = "", children }: { title: string; note?: string; icon?: LucideIcon; tone?: Tone; action?: ReactNode; className?: string; children: ReactNode }) {
   return (
     <section className={`min-w-0 rounded-[16px] border border-[#e2e6ee] bg-white p-5 ${className}`}>
       <div className="mb-4 flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-[17px] font-semibold text-[#131f35]">{title}</h2>
-          {note ? <p className="mt-0.5 text-sm text-[#586478]">{note}</p> : null}
+        <div className="flex min-w-0 items-center gap-3">
+          {icon ? <IconTile icon={icon} tone={tone} /> : null}
+          <div className="min-w-0">
+            <h2 className="text-[17px] font-semibold leading-snug text-[#131f35]">{title}</h2>
+            {note ? <p className="mt-0.5 text-sm text-[#586478]">{note}</p> : null}
+          </div>
         </div>
         {action}
       </div>
@@ -24,17 +29,17 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="text-sm text-[#586478]">{children}</p>;
 }
 
-export type Stat = { label: string; value: string; note: string; icon: LucideIcon; href?: string };
+export type Stat = { label: string; value: string; note: string; icon: LucideIcon; tone: Tone; href?: string };
 
 export function StatTiles({ stats }: { stats: Stat[] }) {
   return (
     <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 2xl:grid-cols-6">
-      {stats.map(({ label, value, note, icon: Icon, href }) => {
+      {stats.map(({ label, value, note, icon, tone, href }) => {
         const inside = (
           <>
             <span className="flex items-center justify-between gap-2">
               <span className="text-sm text-[#586478]">{label}</span>
-              <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[#e6efff] text-[#1957d2]"><Icon className="size-[18px]" /></span>
+              <IconTile icon={icon} tone={tone} />
             </span>
             <span className="mt-2 block text-[26px] font-bold leading-tight text-[#0c2d6f]">{value}</span>
             <span className="mt-1 block text-[13px] leading-5 text-[#586478]">{note}</span>
@@ -48,7 +53,7 @@ export function StatTiles({ stats }: { stats: Stat[] }) {
 }
 
 /** Side by side bars that always show their number. */
-export function BarList({ data, unit = "", max }: { data: ChartPoint[]; unit?: string; max?: number }) {
+export function BarList({ data, unit = "", max, tone = "blue" }: { data: ChartPoint[]; unit?: string; max?: number; tone?: Tone }) {
   const top = max ?? Math.max(1, ...data.map((d) => d.value));
   return (
     <ul className="space-y-3">
@@ -58,7 +63,7 @@ export function BarList({ data, unit = "", max }: { data: ChartPoint[]; unit?: s
             <span className="min-w-0 truncate text-[#131f35]">{d.label}</span>
             <span className="shrink-0 font-semibold text-[#131f35]">{d.value}{unit}</span>
           </div>
-          <div className="mt-1.5 h-2.5 rounded-r-[4px] bg-[#edf1f8]"><div className="h-full rounded-r-[4px] bg-[#1957d2]" style={{ width: `${(d.value / top) * 100}%` }} /></div>
+          <div className="mt-1.5 h-2.5 rounded-r-[4px] bg-[#edf1f8]"><div className="h-full rounded-r-[4px]" style={{ width: `${(d.value / top) * 100}%`, backgroundColor: TONES[tone].line }} /></div>
         </li>
       ))}
     </ul>
@@ -68,7 +73,7 @@ export function BarList({ data, unit = "", max }: { data: ChartPoint[]; unit?: s
 const PARTS = [
   { key: "atRisk", label: "At risk", color: "bg-[#b02a2d]" },
   { key: "needHelp", label: "Need help", color: "bg-[#e9b45c]" },
-  { key: "onTrack", label: "On track", color: "bg-[#1957d2]" },
+  { key: "onTrack", label: "On track", color: "bg-[#2e8b57]" },
 ] as const;
 export type StatusCounts = Record<(typeof PARTS)[number]["key"], number>;
 

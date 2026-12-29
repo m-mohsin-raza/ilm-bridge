@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { Sparkles } from "lucide-react";
+import { IconTile } from "@/components/icon-tile";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/spinner";
 import { runWeeklyCheck } from "@/lib/actions";
@@ -53,7 +55,7 @@ export function WeeklyCheckPanel({ weeklyCheck: { last, isAutomatic } }: Pick<Cl
 
   return (
     <section className="rounded-[16px] border border-[#e2e6ee] bg-white p-5">
-      <h2 className="font-semibold text-[#131f35]">Weekly AI check</h2>
+      <h2 className="flex items-center gap-3 font-semibold text-[#131f35]"><IconTile icon={Sparkles} tone="amber" />Weekly AI check</h2>
       <p className="mt-1 text-sm leading-6 text-[#586478]">
         {isAutomatic ? "Every Saturday it finds" : "Finds"} repeated absences and falling marks, and writes a message for you to check.
         {last ? ` Last check: ${momentInPakistan(last, "en").day}.` : ""}

@@ -1,5 +1,7 @@
 "use client";
 
+import { PageTitle } from "@/components/icon-tile";
+import { GraduationCap } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -37,7 +39,7 @@ export function StudentsView({ students, classes }: { students: SchoolStudent[];
   return (
     <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Students</h1>
+        <PageTitle icon={GraduationCap} tone="navy">Students</PageTitle>
         {classes.length > 0 ? (
           <div className="flex flex-wrap items-center gap-5">
             <Link href="/school/students/import" className={TEXT_BUTTON}>Add many from a file</Link>

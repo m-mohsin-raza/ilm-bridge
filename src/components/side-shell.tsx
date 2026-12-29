@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { LogOut } from "lucide-react";
+import { Avatar } from "./avatar";
 import { Brand } from "./brand";
 import { PhoneMenu } from "./phone-menu";
 
@@ -40,20 +41,17 @@ export function SideShell({ home, nav, person, logout, children }: Props) {
   );
 }
 
-export function Person({ name, title }: { name: string; title: string }) {
-  return (
-    <div className="flex items-center gap-3 px-1">
-      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-semibold text-white">{initials(name)}</span>
+/** href: their own profile. */
+export function Person({ name, title, photo, href }: { name: string; title: string; photo: string | null; href?: string }) {
+  const inside = (
+    <>
+      <Avatar name={name} photo={photo} className="size-10 bg-white/15 text-sm text-white" />
       <span className="min-w-0">
         <span className="block truncate text-[15px] font-medium text-white">{name}</span>
-        <span className="block truncate text-[13px] text-[#c4d3f0]">{title}</span>
+        <span className="block truncate text-[13px] text-[#c4d3f0]">{href ? "See my profile" : title}</span>
       </span>
-    </div>
+    </>
   );
-}
-
-/** "Miss Ayesha Khan" as "AK". */
-export function initials(name: string): string {
-  const words = name.replace(/^(mr|mrs|ms|miss|sir|madam|dr)\.?\s+/i, "").split(/\s+/).filter(Boolean);
-  return [words[0], words.length > 1 ? words.at(-1) : ""].map((w) => w?.[0]?.toUpperCase() ?? "").join("");
+  const box = "flex items-center gap-3 rounded-[10px] px-1 py-1";
+  return href ? <Link href={href} className={`${box} hover:bg-white/10`}>{inside}</Link> : <div className={box}>{inside}</div>;
 }

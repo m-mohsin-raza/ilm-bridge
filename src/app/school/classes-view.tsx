@@ -1,5 +1,7 @@
 "use client";
 
+import { PageTitle } from "@/components/icon-tile";
+import { School as SchoolIcon } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -59,7 +61,7 @@ export function ClassesView({ school }: { school: School }) {
   return (
     <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Classes</h1>
+        <PageTitle icon={SchoolIcon} tone="green">Classes</PageTitle>
         <Button type="button" onClick={() => setOpen("new")} className="h-[46px] rounded-[10px] px-6">Add class</Button>
       </div>
       <p className="mb-6 mt-2 max-w-2xl text-sm leading-6 text-[#586478]">

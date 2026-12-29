@@ -1,7 +1,7 @@
 import "server-only";
 import { connection } from "next/server";
 import { z } from "zod";
-import { requireAdmin, requireTeacher } from "./auth";
+import { requireAdmin, requireTeacher, type Teacher } from "./auth";
 import { readClassPage, readStudentPage, results, toClassPart, toStudentPage } from "./class-data";
 import { messageContext } from "./message-context";
 import { listMessages } from "./message-data";
@@ -13,12 +13,19 @@ import { schoolOverview } from "./overview";
 import { readOverview, type SchoolNumbers } from "./overview-data";
 import { todayInPakistan } from "./register";
 import { sampleMode } from "./sample-mode";
-import { readClassList, readScanForm, toScanForm } from "./scan-data";
+import { readScanForm, toScanForm } from "./scan-data";
 import { NO_TEACHERS, type School } from "./school";
 import { USUAL_SUBJECTS } from "./subjects";
 import { readSchool } from "./school-data";
 import { isMonth, yearStart } from "./report";
-import { NO_DETAILS, readMonth, readReport, readSchoolDetails } from "./report-data";
+import { readMonth, readReport } from "./report-data";
+import { countRequests, readOwnRequests, readRequest, readRequests } from "./request-data";
+import { NO_DETAILS } from "./school-details";
+import { readSchoolDetails } from "./school-details-data";
+import { upcoming, type CalendarEvent } from "./calendar";
+import { readCalendar } from "./calendar-data";
+import { readOwnProfile, type OwnProfile } from "./staff-profile-data";
+import { sameStudents, type StudentRequest } from "./student-request";
 import { readSchoolNotices } from "./school-notices";
 import { readTeacherWeek } from "./timetable-data";
 import { readAllStudents, readProfile, readSchoolClass, toProfile } from "./school-students";
@@ -64,18 +71,55 @@ export async function getStudent(id: string): Promise<StudentPage | null> {
   return z.guid().safeParse(id).success ? readStudentPage(teacher, id) : null;
 }
 
-/** For the new student form: every class this teacher leads, with its students. */
-export async function getClassLists() {
+/** The classes and requests of the logged-in teacher, for the page that asks the school about a student. */
+export async function getOwnRequests() {
+  const { classId, classes, id } = await requireTeacher();
+  return { classId, classes: classes.map((c) => ({ id: c.id, name: c.name })), requests: sampleMode ? [] : await readOwnRequests(id) };
+}
+
+/** The logged-in teacher's own details. */
+export async function getOwnProfile(): Promise<{ teacher: Teacher; profile: OwnProfile }> {
   const teacher = await requireTeacher();
-  const { sampleClassList } = sampleMode ? await import("./sample-class") : {};
-  const classes = await Promise.all(
-    teacher.classes.filter((c) => c.isClassTeacher).map(async ({ id, name }) => ({
-      id,
-      name,
-      students: (sampleClassList ? sampleClassList() : await readClassList(id)).map((s) => ({ rollNo: s.rollNo, name: s.name })),
-    })),
-  );
-  return { classId: teacher.isClassTeacher ? teacher.classId : classes[0]?.id, classes };
+  const empty: OwnProfile = { email: "ayesha@school.example", department: "", responsibilities: "", qualification: "", experience: "", joiningDate: "", form: { phone: "", emergencyPhone: "", dateOfBirth: "", address: "" } };
+  return { teacher, profile: sampleMode ? empty : await readOwnProfile(teacher.id) };
+}
+
+/** The academic calendar, for the teachers and the school. */
+export async function getCalendar(portal: "school" | "teacher"): Promise<{ events: CalendarEvent[]; today: string }> {
+  await (portal === "school" ? requireAdmin() : requireTeacher());
+  await connection(); // "today" must be fresh
+  return { events: sampleMode ? [] : await readCalendar(), today: todayInPakistan() };
+}
+
+/** Requests from teachers. similar: students who may already be in the records. */
+export async function getRequests() {
+  const { students } = await getAllStudents();
+  const { waiting, answered } = sampleMode ? { waiting: [], answered: [] } : await readRequests();
+  return { waiting: waiting.map((r) => ({ ...r, similar: sameStudents(r, students) })), answered };
+}
+
+/** One waiting request, to fill in the form of a new student. */
+export async function getRequest(id: string): Promise<StudentRequest | null> {
+  await requireAdmin();
+  if (sampleMode || !z.guid().safeParse(id).success) return null;
+  const request = await readRequest(id);
+  return request?.status === "pending" ? request : null;
+}
+
+/** How many teachers' requests wait, for the menu and the dashboard. */
+export async function getRequestCount(): Promise<number> {
+  await requireAdmin();
+  return sampleMode ? 0 : countRequests();
+}
+
+/** The school's public page, for everyone. Null if the school has not switched it on. */
+export async function getPublicSchool() {
+  await connection();
+  if (sampleMode) return null;
+  const details = await readSchoolDetails();
+  if (!details.isPublic || !details.name) return null;
+  const today = todayInPakistan();
+  return { details, today, events: upcoming((await readCalendar()).filter((e) => e.kind !== "meeting"), today, 5) };
 }
 
 /** For the scan page: old topics to suggest, and empty rows for typing by hand. */
@@ -135,7 +179,7 @@ export async function getSchool(): Promise<School> {
   const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
   const all = (teacher: string | null) => ({ ...NO_TEACHERS, Maths: teacher, English: teacher, Urdu: teacher, Science: teacher });
   const more = { room: "", taught: USUAL_SUBJECTS, timetable: [] };
-  const details = { phone: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", address: "", emergencyPhone: "", department: "", responsibilities: "" };
+  const details = { photo: null, phone: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", address: "", emergencyPhone: "", department: "", responsibilities: "" };
   return {
     classes: [
       { id: SAMPLE_CLASS, name: "Class 6-A", students: 20, classTeacher: id(3), subjects: { ...all(id(3)), Maths: id(4) }, ...more },

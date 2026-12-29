@@ -1,5 +1,7 @@
 "use client";
 
+import { PageTitle } from "@/components/icon-tile";
+import { Share2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { BOX, ErrorText, Field, Select, TEXT_BUTTON } from "@/app/school/form-parts";
@@ -160,7 +162,7 @@ function Notes({ subjects, topics, notes, notesPath, isClassTeacher }: SharePage
 export function ShareView(page: SharePage) {
   return (
     <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
-      <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Share with {page.className}</h1>
+      <PageTitle icon={Share2} tone="red">Share with {page.className}</PageTitle>
       <div className={`mt-6 grid gap-6 ${page.isClassTeacher ? "lg:grid-cols-2" : "max-w-[760px]"}`}>
         {page.isClassTeacher ? <Notices className={page.className} notices={page.notices} /> : null}
         <Notes {...page} />

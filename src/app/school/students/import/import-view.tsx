@@ -1,5 +1,7 @@
 "use client";
 
+import { PageTitle } from "@/components/icon-tile";
+import { GraduationCap } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -29,7 +31,7 @@ export function ImportView({ classes, students, first }: { classes: School["clas
 
   return (
     <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
-      <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Add many students</h1>
+      <PageTitle icon={GraduationCap} tone="navy">Add many students</PageTitle>
       <p className="mb-6 mt-2 max-w-2xl text-sm leading-6 text-[#586478]">Choose a file with the class list. Check the table, then save. Nothing is saved before that.</p>
       <fieldset disabled={isPending} className="min-w-0 rounded-[16px] border border-[#e2e6ee] p-5 md:p-6">
         <div className="mb-5 max-w-[320px]">

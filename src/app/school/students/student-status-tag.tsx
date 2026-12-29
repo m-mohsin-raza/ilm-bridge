@@ -1,7 +1,7 @@
 import { STATUS_LABEL, type StudentStatus } from "@/lib/student-profile";
 
 const style: Record<StudentStatus, string> = {
-  active: "bg-[#e6efff] text-[#1448b0]",
+  active: "bg-[#e1f7e7] text-[#1b683e]",
   struck_off: "bg-[#feebe9] text-[#b02a2d]",
   left: "bg-[#f1f3f6] text-[#586478]",
 };

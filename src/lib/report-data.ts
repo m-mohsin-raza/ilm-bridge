@@ -1,26 +1,13 @@
 import "server-only";
 import { countDays, monthEnds, monthTable, reportResults } from "./report";
+import { readSchoolDetails } from "./school-details-data";
 import { createDb } from "./supabase/server";
 import type { Attendance } from "./types";
 
 // Nothing here checks the login, so only call it after requireAdmin().
 
-export type SchoolDetails = { name: string; address: string; phone: string; head: string };
-export const NO_DETAILS: SchoolDetails = { name: "", address: "", phone: "", head: "" };
-
 function check(step: string, error: { message: string } | null) {
   if (error) throw new Error(`Could not ${step}: ${error.message}`);
-}
-
-export async function readSchoolDetails(): Promise<SchoolDetails> {
-  const { data, error } = await createDb().from("school_details").select("name, address, phone, head").maybeSingle();
-  check("read the school details", error);
-  return data ? { name: data.name, address: data.address ?? "", phone: data.phone ?? "", head: data.head ?? "" } : NO_DETAILS;
-}
-
-export async function saveSchoolDetails({ name, address, phone, head }: SchoolDetails): Promise<void> {
-  const { error } = await createDb().from("school_details").upsert({ id: true, name, address: address || null, phone: phone || null, head: head || null });
-  check("save the school details", error);
 }
 
 type ReportRow = {

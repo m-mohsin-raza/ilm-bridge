@@ -1,5 +1,8 @@
 // Checks the school's rules: class details, timetable, student lists, report card and monthly attendance.
 // Needs no keys, internet or database. Run: npm run test:school
+import { eventForm, eventsOn, monthWeeks, moveMonth, upcoming, type CalendarEvent } from "../src/lib/calendar";
+import { NO_DETAILS, schoolDetails } from "../src/lib/school-details";
+import { checkRequest, sameStudents, type RequestForm } from "../src/lib/student-request";
 import assert from "node:assert/strict";
 import { roleOf, type Position } from "../src/lib/positions";
 import { staffRows } from "../src/lib/staff";
@@ -94,7 +97,7 @@ check("Excel download: quotes are kept and formulas are made harmless", () => {
   assert.equal(toCsv([["=1+1", 'Ali "A"', "+92 300", -5]]), "\uFEFF\"'=1+1\",\"Ali \"\"A\"\"\",\"+92 300\",\"-5\"\r\n");
 });
 check("staff: the principal first, interns last, with their jobs and lessons", () => {
-  const person = (id: string, name: string, position: Position): SchoolTeacher => ({ id, name, position, email: "", phone: "", department: position === "hod" ? "Sciences" : "", responsibilities: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", address: "", emergencyPhone: "", active: true });
+  const person = (id: string, name: string, position: Position): SchoolTeacher => ({ id, name, position, email: "", phone: "", department: position === "hod" ? "Sciences" : "", responsibilities: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", address: "", emergencyPhone: "", active: true, photo: null });
   const period = { start: "08:00", end: "08:40", isBreak: false, subjects: ["Maths", "Maths", null, null, null, null] as (Subject | null)[] };
   const rows = staffRows({
     classes: [{ id: "c", name: "Class 6-A", students: 3, classTeacher: "2", subjects: { ...NO_TEACHERS, Maths: "3" }, room: "", taught: ["Maths"], timetable: [period] }],
@@ -104,5 +107,44 @@ check("staff: the principal first, interns last, with their jobs and lessons", (
     ["Shaheen", "Principal", [], 0], ["Nadia", "Head of department, Sciences", ["Class teacher of Class 6-A"], 0], ["Zoya", "Intern", ["Maths in Class 6-A"], 2],
   ]);
   assert.deepEqual([roleOf("vice_principal"), roleOf("hod"), roleOf("intern")], ["admin", "teacher", "teacher"]);
+});
+check("calendar: weeks start on Monday and months move over the new year", () => {
+  assert.deepEqual([moveMonth("2026-12", 1), moveMonth("2027-01", -1)], ["2027-01", "2026-12"]);
+  const weeks = monthWeeks("2027-02"); // starts on a Monday and has 28 days
+  assert.deepEqual([weeks.length, weeks[0][0], weeks[3][6]], [4, "2027-02-01", "2027-02-28"]);
+  assert.deepEqual(monthWeeks("2026-12")[0].slice(0, 2), [null, "2026-12-01"]);
+});
+check("calendar: one day if the last day is empty, and never backwards", () => {
+  const form = { title: " Eid ", kind: "holiday", from: "2027-03-10", to: "", note: "" };
+  assert.deepEqual(eventForm.parse(form), { title: "Eid", kind: "holiday", from: "2027-03-10", to: "2027-03-10", note: "" });
+  for (const wrong of [{ ...form, to: "2027-03-09" }, { ...form, to: "soon" }, { ...form, from: "" }, { ...form, title: "" }]) assert.equal(eventForm.safeParse(wrong).success, false);
+});
+check("calendar: what is on now and what comes next", () => {
+  const e = (id: string, from: string, to: string): CalendarEvent => ({ id, title: id, kind: "event", from, to, note: "" });
+  const events = [e("past", "2026-12-01", "2026-12-02"), e("later", "2027-02-01", "2027-02-01"), e("now", "2026-12-20", "2027-01-05")];
+  assert.deepEqual(upcoming(events, "2026-12-29", 5).map((x) => x.id), ["now", "later"]);
+  assert.deepEqual(eventsOn(events, "2027-01-05").map((x) => x.id), ["now"]);
+});
+check("student request: a new admission needs the admission number and the parent", () => {
+  const form: RequestForm = { classId: "00000000-0000-4000-8000-000000000001", reason: "not_in_list", name: "Sara Khan", parentName: "", parentPhone: "", rollNo: "", admissionNo: "", gender: "", dateOfBirth: "", note: "" };
+  const checked = checkRequest(form);
+  assert.deepEqual(checked.ok ? [] : Object.keys(checked.errors), ["admissionNo", "parentName", "parentPhone"]);
+  assert.equal(checkRequest({ ...form, admissionNo: "A-12", parentName: "Imran", parentPhone: "0300 0000001" }).ok, true);
+  assert.equal(checkRequest({ ...form, reason: "struck_off" }).ok, true);
+  assert.equal(checkRequest({ ...form, reason: "take_off" }).ok, false);
+  assert.equal(checkRequest({ ...form, reason: "other", note: "Wrong spelling" }).ok, true);
+});
+check("student request: finds the same child by name or admission number", () => {
+  const s = (name: string, admissionNo: string) => ({ name, admissionNo, className: "", classId: "", status: "left" as const });
+  const all = [s("Ali Hassan", ""), s("Sara", "A-12"), s("Bilal", "")];
+  assert.deepEqual(sameStudents({ name: "ali  hassan", admissionNo: "" }, all), [all[0]]);
+  assert.deepEqual(sameStudents({ name: "Someone", admissionNo: "a 12" }, all), [all[1]]);
+});
+check("school profile: only real web addresses, and no manager without a name", () => {
+  const form = { ...NO_DETAILS, name: "Green Valley" };
+  assert.equal(schoolDetails.parse({ ...form, website: "www.school.edu.pk" }).website, "https://www.school.edu.pk/");
+  for (const website of ["javascript:alert(1)", "data:text/html,x", "school", "https://a:b@school.pk"]) assert.equal(schoolDetails.safeParse({ ...form, website }).success, false, website);
+  assert.deepEqual(schoolDetails.parse({ ...form, managers: [{ name: "", role: "" }, { name: "Mrs Khalid", role: "Owner" }] }).managers, [{ name: "Mrs Khalid", role: "Owner" }]);
+  assert.equal(schoolDetails.safeParse({ ...form, managers: [{ name: "", role: "Owner" }] }).success, false);
 });
 console.log(`${count} checks passed`);

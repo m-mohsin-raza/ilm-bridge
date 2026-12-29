@@ -1,18 +1,20 @@
 "use client";
 
-import { CalendarOff, GraduationCap, IdCard, LayoutDashboard, School, Settings, Wallet } from "lucide-react";
+import { CalendarDays, GraduationCap, IdCard, LayoutDashboard, Megaphone, School, Settings, UserPlus, Wallet } from "lucide-react";
 import { SideNav, type NavItem } from "@/components/side-nav";
 
-const items: NavItem[] = [
-  { label: "Dashboard", href: "/school/overview", icon: LayoutDashboard },
-  { label: "Classes", href: "/school", icon: School },
-  { label: "Students", href: "/school/students", icon: GraduationCap },
-  { label: "Staff", href: "/school/teachers", icon: IdCard },
-  { label: "Notices and holidays", href: "/school/notices", icon: CalendarOff },
-  { label: "Fees", href: "/school/fees", icon: Wallet },
-  { label: "School details", href: "/school/details", icon: Settings },
+const items = (requests: number): NavItem[] => [
+  { label: "Dashboard", href: "/school/overview", icon: LayoutDashboard, tone: "blue" },
+  { label: "Classes", href: "/school", icon: School, tone: "green" },
+  { label: "Students", href: "/school/students", icon: GraduationCap, tone: "navy" },
+  { label: "Teacher requests", href: "/school/requests", icon: UserPlus, tone: "red", count: requests },
+  { label: "Staff", href: "/school/teachers", icon: IdCard, tone: "amber" },
+  { label: "Notices and holidays", href: "/school/notices", icon: Megaphone, tone: "red" },
+  { label: "Academic calendar", href: "/school/calendar", icon: CalendarDays, tone: "green" },
+  { label: "Fees", href: "/school/fees", icon: Wallet, tone: "amber" },
+  { label: "School profile", href: "/school/details", icon: Settings, tone: "blue" },
 ];
 
-export function SchoolNav() {
-  return <SideNav label="School menu" items={items} />;
+export function SchoolNav({ requests }: { requests: number }) {
+  return <SideNav label="School menu" items={items(requests)} />;
 }

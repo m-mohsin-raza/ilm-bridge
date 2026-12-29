@@ -1,10 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { CalendarCheck, TrendingUp } from "lucide-react";
+import { BookOpen, CalendarCheck, CalendarX, History, Lightbulb, Megaphone, MessageSquareText, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import { AttendanceCalendar, dayMonth } from "@/components/attendance-calendar";
 import { TrendChart } from "@/components/charts";
-import { initials } from "@/components/side-shell";
+import { initials } from "@/components/avatar";
+import { IconTile } from "@/components/icon-tile";
+import type { Tone } from "@/components/tones";
 import { TimetableView } from "@/components/timetable-view";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
 import { VoicePlayer } from "@/components/voice-player";
@@ -75,7 +77,7 @@ const UPDATE_TITLE = {
 function ParentUpdates({ updates, language }: { updates: ParentUpdate[]; language: Lang }) {
   return (
     <section className={CARD}>
-      <h2 className="text-[18px] font-bold">{language === "ur" ? "پہلے کا ریکارڈ" : "Earlier"}</h2>
+      <CardTitle icon={History} tone="navy">{language === "ur" ? "پہلے کا ریکارڈ" : "Earlier"}</CardTitle>
       <ul className="divide-y divide-[#e2e6ee]">
         {updates.map((update, i) => (
           <li key={`${update.date}-${i}`} className="py-2 last:pb-0">
@@ -102,7 +104,7 @@ function ClassNotices({ notices, language }: { notices: ParentPage["notices"]; l
   if (notices.length === 0) return null;
   return (
     <section className={CARD}>
-      <h2 className="text-[18px] font-bold">{language === "ur" ? "کلاس کے لیے" : "For the class"}</h2>
+      <CardTitle icon={Megaphone} tone="red">{language === "ur" ? "کلاس کے لیے" : "For the class"}</CardTitle>
       <ul className="divide-y divide-[#e2e6ee]">
         {notices.map((notice) => (
           <li key={notice.id} className="py-3 last:pb-0">
@@ -123,7 +125,7 @@ function UnpaidFees({ fees, language }: { fees: ParentPage["fees"]; language: La
   const isUrdu = language === "ur";
   return (
     <section className={CARD}>
-      <h2 className="text-[18px] font-bold">{isUrdu ? "فیس باقی ہے" : "Fees to pay"}</h2>
+      <CardTitle icon={Wallet} tone="amber">{isUrdu ? "فیس باقی ہے" : "Fees to pay"}</CardTitle>
       <ul className="divide-y divide-[#e2e6ee]">
         {fees.map((fee) => (
           <li key={fee.id} className="flex flex-wrap items-center justify-between gap-x-3 py-3">
@@ -149,7 +151,7 @@ function NotesForChild({ notes, language }: { notes: ParentPage["notes"]; langua
   const isUrdu = language === "ur";
   return (
     <section className={CARD}>
-      <h2 className="text-[18px] font-bold">{isUrdu ? "پڑھنے کے نوٹس" : "Study notes"}</h2>
+      <CardTitle icon={BookOpen} tone="blue">{isUrdu ? "پڑھنے کے نوٹس" : "Study notes"}</CardTitle>
       <ul className="divide-y divide-[#e2e6ee]">
         {notes.slice(0, NOTES_SHOWN).map((note) => (
           <li key={note.id}>
@@ -179,13 +181,17 @@ function Performance({ progress, language }: { progress: ParentPage["progress"];
       : isUrdu ? "نمبر پہلے سے کم ہوئے ہیں۔" : "Lower than before.";
   return (
     <section className={CARD}>
-      <h2 className="text-[18px] font-bold">{isUrdu ? "ٹیسٹ کے نمبر" : "Test marks over time"}</h2>
+      <CardTitle icon={TrendingUp} tone="blue">{isUrdu ? "ٹیسٹ کے نمبر" : "Test marks over time"}</CardTitle>
       <p className="mb-2 text-[15px] text-[#586478]">{news}</p>
       <div className="font-sans leading-normal">
         <TrendChart data={progress.map((w) => ({ label: dayMonth(w.date), value: w.percent, note: `${w.quizzes} ${w.quizzes === 1 ? "test" : "tests"} this week` }))} label={isUrdu ? "ٹیسٹ کے نمبر" : "Test marks"} height={200} />
       </div>
     </section>
   );
+}
+
+function CardTitle({ icon, tone, children }: { icon: LucideIcon; tone: Tone; children: React.ReactNode }) {
+  return <h2 className="flex items-center gap-3 text-[18px] font-bold"><IconTile icon={icon} tone={tone} />{children}</h2>;
 }
 
 const CARD = "rounded-[18px] border border-[#e2e6ee] bg-white p-5";
@@ -196,8 +202,8 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
   const { absence, message, updates, language } = data;
   const isUrdu = language === "ur";
   const metrics = [
-    { label: isUrdu ? "حاضری" : "Attendance", value: data.attendancePercent, href: `/p/${token}/attendance`, icon: CalendarCheck },
-    { label: isUrdu ? "اوسط نمبر" : "Average marks", value: data.average, href: `/p/${token}/marks`, icon: TrendingUp },
+    { label: isUrdu ? "حاضری" : "Attendance", value: data.attendancePercent, href: `/p/${token}/attendance`, icon: CalendarCheck, tone: "green" as const },
+    { label: isUrdu ? "اوسط نمبر" : "Average marks", value: data.average, href: `/p/${token}/marks`, icon: TrendingUp, tone: "blue" as const },
   ];
   const key = preview || sampleMode ? null : alertKey();
 
@@ -212,9 +218,9 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
           </span>
         </header>
         <div className="mt-5 grid grid-cols-2 gap-3 md:mt-0 md:w-[440px]">
-          {metrics.map(({ label, value, href, icon: Icon }) => (
+          {metrics.map(({ label, value, href, icon, tone }) => (
             <Link key={href} href={href} className="rounded-[14px] bg-white px-4 py-3 text-[#131f35] hover:bg-[#e6efff]">
-              <span className="flex items-center gap-2 text-[15px]"><Icon aria-hidden="true" className="size-4 shrink-0 text-[#1957d2]" />{label}</span>
+              <span className="flex items-center gap-2 text-[15px]"><IconTile icon={icon} tone={tone} size="size-8" />{label}</span>
               <span className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <bdi dir="ltr" className="font-sans text-[26px] font-bold leading-tight text-[#0c2d6f]">{value === null ? "—" : `${value}%`}</bdi>
                 <span className="text-[14px] font-medium text-[#1448b0]">{isUrdu ? "تفصیل دیکھیں" : "See details"}</span>
@@ -228,7 +234,7 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
         <div className={COLUMN}>
           {absence ? (
             <section dir={absence.language === "ur" ? "rtl" : "ltr"} lang={absence.language} className={`rounded-[18px] bg-[#feebe9] p-5 ${absence.language === "ur" ? "font-urdu leading-[2.2]" : "font-sans leading-7"}`}>
-              <h2 className="text-[18px] font-bold text-[#9f1d28]">{absence.language === "ur" ? "غیر حاضری" : "Absent from school"}</h2>
+              <h2 className="flex items-center gap-3 text-[18px] font-bold text-[#9f1d28]"><CalendarX aria-hidden="true" className="size-5 shrink-0" />{absence.language === "ur" ? "غیر حاضری" : "Absent from school"}</h2>
               <MessageTime at={absence.approvedAt} language={absence.language} className="text-[#7a4a4c]" />
               <p className="mt-1 text-[16px]">{absence.summary}</p>
               {absence.voiceUrl ? <div className="mt-3"><VoicePlayer src={absence.voiceUrl} language={absence.language} /></div> : null}
@@ -237,7 +243,7 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
           ) : null}
           {message ? (
             <section className={CARD}>
-              <h2 className="text-[18px] font-bold text-[#0c2d6f]">{isUrdu ? "ٹیچر کا پیغام" : "Message from the teacher"}</h2>
+              <CardTitle icon={MessageSquareText} tone="green">{isUrdu ? "ٹیچر کا پیغام" : "Message from the teacher"}</CardTitle>
               <MessageTime at={message.approvedAt} language={language} className="text-[#586478]" />
               <p className="mt-1 whitespace-pre-line text-[16px]">{message.summary}</p>
               {message.voiceUrl ? <div className="mt-3"><VoicePlayer src={message.voiceUrl} language={language} /></div> : null}
@@ -251,7 +257,7 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
           )}
           {message?.tip ? (
             <section className="rounded-[18px] bg-[#ffeed3] p-5">
-              <h2 className="text-[18px] font-bold">{isUrdu ? "آج گھر پر یہ کریں" : "Try this at home today"}</h2>
+              <h2 className="flex items-center gap-3 text-[18px] font-bold"><Lightbulb aria-hidden="true" className="size-5 shrink-0 text-[#8d5406]" />{isUrdu ? "آج گھر پر یہ کریں" : "Try this at home today"}</h2>
               <p className="mt-1 whitespace-pre-line text-[16px]">{message.tip}</p>
             </section>
           ) : null}

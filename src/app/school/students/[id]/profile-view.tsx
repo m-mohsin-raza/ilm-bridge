@@ -1,5 +1,7 @@
 "use client";
 
+import { PageTitle } from "@/components/icon-tile";
+import { GraduationCap } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -81,7 +83,7 @@ export function ProfileView({ profile, page }: { profile: StudentProfile; page: 
       <Link href="/school/students" className="text-[15px] font-medium text-[#1957d2] hover:underline">All students</Link>
       <div className="mb-6 mt-2 flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">{form.name}</h1>
+          <PageTitle icon={GraduationCap} tone="navy">{form.name}</PageTitle>
           <StudentStatusTag status={status} />
         </div>
         <div className="flex flex-wrap items-center gap-5">
