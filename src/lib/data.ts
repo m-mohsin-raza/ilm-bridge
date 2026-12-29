@@ -1,5 +1,8 @@
 import "server-only";
 import { connection } from "next/server";
+import { readActivity, type ActivityFilter } from "./activity-data";
+import { readQuizzes } from "./quiz-data";
+import type { Quiz } from "./quiz";
 import { z } from "zod";
 import { requireAdmin, requireTeacher, type Teacher } from "./auth";
 import { readClassPage, readStudentPage, results, toClassPart, toStudentPage } from "./class-data";
@@ -24,7 +27,7 @@ import { NO_DETAILS } from "./school-details";
 import { readSchoolDetails } from "./school-details-data";
 import { upcoming, type CalendarEvent } from "./calendar";
 import { readCalendar } from "./calendar-data";
-import { readOwnProfile, type OwnProfile } from "./staff-profile-data";
+import { readEmail, readOwnProfile, readPeople, type OwnProfile } from "./staff-profile-data";
 import { sameStudents, type StudentRequest } from "./student-request";
 import { readSchoolNotices } from "./school-notices";
 import { readTeacherWeek } from "./timetable-data";
@@ -84,6 +87,30 @@ export async function getOwnProfile(): Promise<{ teacher: Teacher; profile: OwnP
   return { teacher, profile: sampleMode ? empty : await readOwnProfile(teacher.id) };
 }
 
+/** The saved quizzes of the open class, in the subjects of the logged-in teacher. */
+export async function getQuizzes(): Promise<{ teacher: Teacher; quizzes: Quiz[] }> {
+  const teacher = await requireTeacher();
+  return { teacher, quizzes: sampleMode ? [] : await readQuizzes(teacher.classId, teacher.subjects) };
+}
+
+/** Everyone who works here, by name, to choose one in the activity record. */
+export async function getPeople(): Promise<{ id: string; name: string }[]> {
+  await requireAdmin();
+  return sampleMode ? [] : readPeople();
+}
+
+/** The email of the logged-in person. */
+export async function getLoginEmail(): Promise<string> {
+  const me = await requireAdmin();
+  return sampleMode ? "school@school.example" : readEmail(me.id);
+}
+
+/** Who changed what. Only for the school. */
+export async function getActivity(filter: ActivityFilter) {
+  await requireAdmin();
+  return sampleMode ? { lines: [], older: null } : readActivity(filter);
+}
+
 /** The academic calendar, for the teachers and the school. */
 export async function getCalendar(portal: "school" | "teacher"): Promise<{ events: CalendarEvent[]; today: string }> {
   await (portal === "school" ? requireAdmin() : requireTeacher());
@@ -119,7 +146,7 @@ export async function getPublicSchool() {
   const details = await readSchoolDetails();
   if (!details.isPublic || !details.name) return null;
   const today = todayInPakistan();
-  return { details, today, events: upcoming((await readCalendar()).filter((e) => e.kind !== "meeting"), today, 5) };
+  return { details, today, events: upcoming((await readCalendar()).filter((e) => e.forParents && e.kind !== "meeting"), today, 5) };
 }
 
 /** For the scan page: old topics to suggest, and empty rows for typing by hand. */

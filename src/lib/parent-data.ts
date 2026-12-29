@@ -1,4 +1,6 @@
 import "server-only";
+import type { CalendarEvent } from "./calendar";
+import { readParentEvents } from "./calendar-data";
 import { DAYS_SHOWN, topicKey, WEAK_BELOW, weeklyMarks } from "./calculate";
 import { results, STUDENT_COLUMNS, WEEK_MS, type StudentRecord } from "./class-data";
 import { readUnpaidFees } from "./fee-data";
@@ -18,6 +20,7 @@ import { storedVoices } from "./voice";
 type ApprovedMessage = Pick<MessageRow, "id" | "reply" | "language" | "summary" | "tip" | "audio_url" | "absence_date"> & { approved_at?: string | null };
 
 const UPDATES_SHOWN = 3;
+const EVENTS_SHOWN = 4;
 
 /** The alert stays on the page for a week, and goes away if the teacher corrects the attendance. */
 function isCurrent(alert: ApprovedMessage, student: StudentRecord): boolean {
@@ -51,7 +54,7 @@ export function toParentPage(
   alert: ApprovedMessage | null = null,
   links: Map<string, string> = new Map(),
   older: ApprovedMessage[] = [],
-  shared: { notices: Notice[]; notes: StudyNote[]; fees: ParentFee[]; timetable: Timetable } = { notices: [], notes: [], fees: [], timetable: [] },
+  shared: { notices: Notice[]; notes: StudyNote[]; fees: ParentFee[]; timetable: Timetable; events: CalendarEvent[] } = { notices: [], notes: [], fees: [], timetable: [], events: [] },
 ): ParentPage {
   const absence = alert && isCurrent(alert, student) ? alert : null;
   const voiceUrl = (m: ApprovedMessage) => (m.audio_url && links.get(m.audio_url)) || null;
@@ -70,6 +73,7 @@ export function toParentPage(
     progress: weeklyMarks(quizzes),
     notices: shared.notices,
     timetable: shared.timetable,
+    events: shared.events,
     fees: shared.fees,
     notes: notesFor(shared.notes, topics),
     updates: latestUpdates(student, older, absence?.absence_date ?? null),
@@ -107,14 +111,15 @@ export async function readParentPage(token: string): Promise<ParentPage | null> 
     if (messageError) throw new Error(`Could not read the teacher's message: ${messageError.message}`);
     return data ?? [];
   };
-  const [[message = null, ...older], [alert = null], notices, notes, fees] = await Promise.all([
+  const [[message = null, ...older], [alert = null], notices, notes, fees, events] = await Promise.all([
     newest("progress", 1 + UPDATES_SHOWN),
     newest("absence", 1),
     readNotices(student.classes.id),
     readNotes(student.classes.id),
     readUnpaidFees(student.id),
+    readParentEvents(todayInPakistan(), EVENTS_SHOWN),
   ]);
 
   const links = await storedVoices().links([message, alert].flatMap((m) => m?.audio_url ?? []));
-  return toParentPage(student, student.classes.name, message, alert, links, older, { notices, notes, fees, timetable: toTimetable(student.classes.timetable) });
+  return toParentPage(student, student.classes.name, message, alert, links, older, { notices, notes, fees, timetable: toTimetable(student.classes.timetable), events });
 }

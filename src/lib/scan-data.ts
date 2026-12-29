@@ -1,5 +1,7 @@
 import "server-only";
 import type { Teacher } from "./auth";
+import type { CalendarEvent } from "./calendar";
+import { readCalendar } from "./calendar-data";
 import { askGemini, BACKUP_MODELS, FAST_MODELS } from "./gemini";
 import { updateAbsenceAlerts } from "./message-data";
 import { checkRows, closestPair, combineReadings, readingPrompt, readingSchema, shouldReadAgain, todayInPakistan, type ClassStudent, type Reading } from "./register";
@@ -18,7 +20,7 @@ export async function readClassList(classId: string): Promise<ClassStudent[]> {
   return (data ?? []).map((s) => ({ studentId: s.id, rollNo: s.roll_no, name: s.name }));
 }
 
-export function toScanForm(teacher: Teacher, students: ClassStudent[], quizzes: { subject: string; topic: string }[]): ScanForm {
+export function toScanForm(teacher: Teacher, students: ClassStudent[], quizzes: { subject: string; topic: string }[], events: CalendarEvent[] = []): ScanForm {
   const topics = new Map(quizzes.filter((q) => (teacher.subjects as readonly string[]).includes(q.subject)).map(({ subject, topic }) => [`${subject}|${topic}`.toLowerCase(), { subject, topic }]));
   return {
     today: todayInPakistan(),
@@ -26,16 +28,18 @@ export function toScanForm(teacher: Teacher, students: ClassStudent[], quizzes: 
     subjects: teacher.subjects,
     canTakeAttendance: teacher.isClassTeacher,
     emptyRows: students.map((s) => ({ ...s, value: null, unclear: false })),
+    holidays: events.filter((e) => e.kind === "holiday"),
   };
 }
 
 export async function readScanForm(teacher: Teacher): Promise<ScanForm> {
-  const [students, quizzes] = await Promise.all([
+  const [students, quizzes, events] = await Promise.all([
     readClassList(teacher.classId),
     createDb().from("assessments").select("subject, topic").eq("class_id", teacher.classId).order("date", { ascending: false }),
+    readCalendar(),
   ]);
   check("read the topics", quizzes.error);
-  return toScanForm(teacher, students, quizzes.data ?? []);
+  return toScanForm(teacher, students, quizzes.data ?? [], events);
 }
 
 /** Null if the photo could not be read. Throws if Gemini did not answer. */

@@ -7,6 +7,7 @@ import { AsTable, BarList, Card, Empty, StatTiles, StatusBar, StatusLegend, type
 import { Avatar } from "@/components/avatar";
 import { ComingUp } from "@/components/coming-up";
 import { requireAdmin } from "@/lib/auth";
+import { closedOn } from "@/lib/calendar";
 import { getCalendar, getFees, getOverview, getRequestCount, getSchool } from "@/lib/data";
 import { rupees } from "@/lib/fees";
 import { longDate, shortDate } from "@/lib/messages";
@@ -27,6 +28,7 @@ async function OverviewData() {
   const active = staff.filter((s) => s.active);
   const unpaid = fees.filter((f) => !f.paidOn && f.status === "active");
   const lastDay = trend.at(-1);
+  const closed = closedOn(events, date);
 
   const stats: Stat[] = [
     { label: "Students", value: String(students), note: `in ${count(classes.length, "class", "classes")}`, icon: GraduationCap, tone: "navy", href: "/school/students" },
@@ -34,7 +36,7 @@ async function OverviewData() {
     {
       label: "Present today", icon: CalendarCheck, tone: "green",
       value: today.classesMarked > 0 ? `${today.present} of ${today.marked}` : "—",
-      note: today.classesMarked > 0 ? `${today.classesMarked} of ${classes.length} classes took attendance` : lastDay ? `${lastDay.percent}% on ${shortDate(lastDay.date)}, the last day taken` : "No attendance yet",
+      note: today.classesMarked > 0 ? `${today.classesMarked} of ${classes.length} classes took attendance` : closed ? `No school today: ${closed}` : lastDay ? `${lastDay.percent}% on ${shortDate(lastDay.date)}, the last day taken` : "No attendance yet",
     },
     { label: "Average marks", value: average === null ? "—" : `${average}%`, note: "of all students", icon: TrendingUp, tone: "blue" },
     { label: "Need help", value: String(needHelp), note: "low attendance or a weak topic", icon: LifeBuoy, tone: "red" },
@@ -46,7 +48,7 @@ async function OverviewData() {
   const noTeacher = school.classes.filter((c) => !c.classTeacher);
   const todo = [
     ...(requests > 0 ? [{ text: `${count(requests, "request", "requests")} from teachers about students`, href: "/school/requests" }] : []),
-    ...(today.classesMarked < classes.length ? [{ text: `${count(classes.length - today.classesMarked, "class has", "classes have")} no attendance today`, href: "/school" }] : []),
+    ...(!closed && today.classesMarked < classes.length ? [{ text: `${count(classes.length - today.classesMarked, "class has", "classes have")} no attendance today`, href: "/school" }] : []),
     ...(noTeacher.length > 0 ? [{ text: `${noTeacher.map((c) => c.name).join(", ")} ${noTeacher.length === 1 ? "has" : "have"} no class teacher`, href: "/school" }] : []),
     ...(toTalk > 0 ? [{ text: `${count(toTalk, "parent wants", "parents want")} to talk to a teacher`, href: null }] : []),
     ...(drafts > 0 ? [{ text: `${count(drafts, "message waits", "messages wait")} for a teacher to approve`, href: null }] : []),

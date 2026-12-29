@@ -2,6 +2,7 @@
 
 import { PageTitle } from "@/components/icon-tile";
 import { Megaphone } from "lucide-react";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import { NOTICE_LABEL, type NoticeForm, type SchoolNotice } from "@/lib/share";
 import { BOX, ErrorText, Field, Select } from "../form-parts";
 import { useSave } from "../use-save";
 
-const KINDS = ["notice", "holiday", "test"] as const;
+const KINDS = ["notice", "test"] as const; // a holiday goes in the academic calendar
 const EMPTY: NoticeForm = { kind: "notice", body: "", dueDate: "" };
 
 export function NoticesView({ notices, classes }: { notices: SchoolNotice[]; classes: { id: string; name: string }[] }) {
@@ -33,7 +34,7 @@ export function NoticesView({ notices, classes }: { notices: SchoolNotice[]; cla
   return (
     <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
       <PageTitle icon={Megaphone} tone="red">Notices</PageTitle>
-      <p className="mb-6 mt-2 max-w-2xl text-sm leading-6 text-[#586478]">Write a holiday, a parents&apos; meeting or an exam date once. Every parent and class teacher of these classes sees it.</p>
+      <p className="mb-6 mt-2 max-w-2xl text-sm leading-6 text-[#586478]">Every parent and class teacher of the classes you choose sees the notice. For a holiday or exams of the whole school, use the <Link href="/school/calendar" className="font-medium text-[#1957d2] hover:underline">academic calendar</Link>: parents see it from there too.</p>
       {classes.length === 0 ? <p className="text-[15px] text-[#586478]">Add a class first, on the Classes page.</p> : (
         <div className="grid items-start gap-6 lg:grid-cols-2">
           <form onSubmit={submit} noValidate className="rounded-[16px] border border-[#e2e6ee] p-5 md:p-6">
@@ -46,7 +47,7 @@ export function NoticesView({ notices, classes }: { notices: SchoolNotice[]; cla
               </Field>
               <div className="sm:col-span-2">
                 <Field id="notice-body" label="Notice">
-                  <Textarea id="notice-body" dir="auto" maxLength={500} placeholder="The school is closed on Friday for a public holiday." value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} className="min-h-[110px] rounded-[10px] bg-white px-3 py-2.5 text-base md:text-base" />
+                  <Textarea id="notice-body" dir="auto" maxLength={500} placeholder="Please send a water bottle with your child every day." value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} className="min-h-[110px] rounded-[10px] bg-white px-3 py-2.5 text-base md:text-base" />
                 </Field>
               </div>
               <Field id="notice-for" label="For">

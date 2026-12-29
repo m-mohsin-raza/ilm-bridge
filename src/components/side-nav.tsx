@@ -9,10 +9,12 @@ import { TONES, type Tone } from "./tones";
 /** count: how many things wait there. */
 export type NavItem = { label: string; href: string; icon: LucideIcon; tone: Tone; count?: number };
 
+const OWN_PAGES = ["/teacher/profile", "/school/account"]; // opened from the name, not from the menu
+
 /** The links of the side menu. A page inside a part, such as one student, keeps that part marked. */
 export function SideNav({ label, items, children }: { label: string; items: NavItem[]; children?: ReactNode }) {
   const pathname = usePathname();
-  const active = items.filter(({ href }) => pathname === href || (pathname.startsWith(`${href}/`) && pathname !== "/teacher/profile")).sort((a, b) => b.href.length - a.href.length)[0];
+  const active = items.filter(({ href }) => pathname === href || (pathname.startsWith(`${href}/`) && !OWN_PAGES.includes(pathname))).sort((a, b) => b.href.length - a.href.length)[0];
   return (
     <nav aria-label={label} className="flex-1 space-y-1 overflow-y-auto px-4 py-2">
       {items.map(({ label: name, href, icon: Icon, tone, count = 0 }) => {

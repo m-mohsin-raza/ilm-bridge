@@ -4,15 +4,9 @@ import { useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { EVENT_KINDS, EVENT_LABEL, eventDays, eventsOn, monthWeeks, moveMonth, type CalendarEvent, type EventKind } from "@/lib/calendar";
 import { fullDate } from "@/lib/messages";
+import { KIND_COLOUR } from "./kind-colour";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-export const KIND_COLOUR: Record<EventKind, string> = {
-  term: "bg-[#0c2d6f] text-white",
-  exam: "bg-[#feebe9] text-[#b02a2d]",
-  holiday: "bg-[#e1f7e7] text-[#1b683e]",
-  meeting: "bg-[#ffeed3] text-[#8d5406]",
-  event: "bg-[#e6efff] text-[#1448b0]",
-};
 const ARROW = "flex size-10 items-center justify-center rounded-[10px] border border-[#cdd3df] bg-white text-[#131f35] hover:border-[#1957d2]";
 const monthName = (month: string) => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
 

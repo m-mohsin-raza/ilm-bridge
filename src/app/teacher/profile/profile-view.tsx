@@ -4,6 +4,7 @@ import { useState, type ComponentProps, type FormEvent } from "react";
 import { BookOpen, Briefcase, Phone, UserRound } from "lucide-react";
 import { BOX, ErrorText, Field } from "@/app/school/form-parts";
 import { useSave } from "@/app/school/use-save";
+import { ChangePassword } from "@/components/change-password";
 import { Card } from "@/components/dashboard";
 import { PageTitle } from "@/components/icon-tile";
 import { PhotoPicker } from "@/components/photo-picker";
@@ -43,6 +44,7 @@ export function ProfileView({ teacher, profile }: { teacher: Teacher; profile: O
           </div>
         </section>
         <div className="grid items-start gap-5 lg:grid-cols-2">
+          <div className="space-y-5">
           <Card title="My contact details" note="You can change these yourself" icon={Phone} tone="green">
             <form onSubmit={submit} noValidate>
               <fieldset disabled={isPending} className="grid gap-4 sm:grid-cols-2">
@@ -55,6 +57,8 @@ export function ProfileView({ teacher, profile }: { teacher: Teacher; profile: O
               <Button type="submit" disabled={isPending} className="mt-5 h-[46px] rounded-[10px] px-6">{isPending ? "Saving..." : "Save my details"}</Button>
             </form>
           </Card>
+          <ChangePassword email={profile.email} />
+          </div>
           <div className="space-y-5">
             <Card title="My work" note="Only the school can change these" icon={Briefcase} tone="amber">
               <dl className="space-y-3 text-[15px]">

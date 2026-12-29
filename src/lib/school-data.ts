@@ -105,6 +105,12 @@ export async function updateClass(id: string, details: CheckedClass): Promise<Sc
 }
 
 /** Only an empty class, because deleting a class also deletes its students, marks and messages. */
+export async function readClassNames(): Promise<{ id: string; name: string }[]> {
+  const { data, error } = await createDb().from("classes").select("id, name");
+  check("read the classes", error);
+  return data!;
+}
+
 export async function removeClass(id: string): Promise<SchoolResult> {
   const db = createDb();
   const { count, error } = await db.from("students").select("id", { count: "exact", head: true }).eq("class_id", id);

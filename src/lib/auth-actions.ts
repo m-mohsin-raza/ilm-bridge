@@ -3,8 +3,9 @@
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { FIRST_PASSWORD, findClasses, findStaff, requireFirstPassword } from "@/lib/auth";
-import { MIN_PASSWORD } from "@/lib/school";
+import { record } from "@/lib/activity-data";
+import { FIRST_PASSWORD, findClasses, findStaff, requireFirstPassword, requireStaff } from "@/lib/auth";
+import { MIN_PASSWORD, type SchoolResult } from "@/lib/school";
 import { sampleMode } from "@/lib/sample-mode";
 import { createAuthClient, createDb } from "@/lib/supabase/server";
 
@@ -83,6 +84,36 @@ export async function saveFirstPassword(password: string): Promise<string> {
   // A new login, because the old one still says that the password must be changed.
   const login = await auth.signInWithPassword({ email, password: checked.data });
   redirect(login.error ? "/login" : "/teacher");
+}
+
+const TOO_MANY = "Too many tries. Please wait a minute and try again.";
+
+/** Someone who is logged in changes their own password. Their other devices are logged out. */
+export async function changePassword(current: string, next: string): Promise<SchoolResult> {
+  const checked = z.object({ current: z.string().min(1, "Type your current password.").max(200), next: z.string().min(MIN_PASSWORD, `Use at least ${MIN_PASSWORD} letters or numbers for the new password.`).max(72, "Use 72 letters or fewer.") }).safeParse({ current, next });
+  if (!checked.success) return { ok: false, error: checked.error.issues[0].message };
+  if (current === next) return { ok: false, error: "The new password is the same as the old one." };
+  if (sampleMode) return { ok: true };
+
+  const me = await requireStaff();
+  const { auth } = await createAuthClient(LOGIN_TIMEOUT_MS);
+  const email = (await auth.getClaims()).data?.claims.email;
+  if (!email) redirect("/login");
+  // The old password is asked again, so nobody can change it on a computer that was left open.
+  const old = await auth.signInWithPassword({ email, password: current });
+  if (old.error) return { ok: false, error: old.error.code === "invalid_credentials" ? "The current password is wrong." : old.error.status === 429 ? TOO_MANY : FAILED };
+
+  const { error } = await createDb().auth.admin.updateUserById(me.id, { password: next });
+  if (error) {
+    if (error.code === "weak_password") return { ok: false, error: "This password is too easy to guess. Please choose another one." };
+    console.error("Changing the password failed:", error.message);
+    return { ok: false, error: FAILED };
+  }
+  await record(me, "staff", "Changed their own password");
+  const login = await auth.signInWithPassword({ email, password: next });
+  if (login.error) redirect("/login");
+  await auth.signOut({ scope: "others" });
+  return { ok: true };
 }
 
 async function signOut(): Promise<void> {

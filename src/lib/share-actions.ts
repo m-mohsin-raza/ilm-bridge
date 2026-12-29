@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { record } from "./activity-data";
 import { requireClassTeacher, requireSubject, requireTeacher } from "./auth";
 import { alertClass } from "./phone-alerts";
 import { sampleMode } from "./sample-mode";
@@ -21,6 +22,7 @@ export async function addNotice(form: NoticeForm): Promise<SchoolResult<{ alerte
   if (!checked.success) return problem(checked.error);
   if (sampleMode) return { ok: true, alerted: 0 };
   await insertNotice(teacher.classId, checked.data);
+  await record(teacher, "notices", `${teacher.className}, new notice: ${checked.data.body}`);
   const alerted = await alertClass(teacher.classId, teacher.className);
   refresh();
   return { ok: true, alerted };
@@ -28,7 +30,10 @@ export async function addNotice(form: NoticeForm): Promise<SchoolResult<{ alerte
 
 export async function deleteNotice(id: string): Promise<SchoolResult> {
   const teacher = await requireClassTeacher();
-  if (!sampleMode) await removeNotice(teacher.classId, z.guid().parse(id));
+  if (!sampleMode) {
+    await removeNotice(teacher.classId, z.guid().parse(id));
+    await record(teacher, "notices", `${teacher.className}, deleted a notice`);
+  }
   refresh();
   return { ok: true };
 }
@@ -39,14 +44,20 @@ export async function addNote(form: FormData): Promise<SchoolResult> {
   const checked = noteForm.safeParse(Object.fromEntries(form));
   if (!checked.success) return problem(checked.error);
   const teacher = await requireSubject(checked.data.subject);
-  if (!sampleMode) await insertNote(teacher.classId, checked.data);
+  if (!sampleMode) {
+    await insertNote(teacher.classId, checked.data);
+    await record(teacher, "notices", `${teacher.className}, new study note: ${checked.data.title} (${checked.data.subject})`);
+  }
   refresh();
   return { ok: true };
 }
 
 export async function deleteNote(id: string): Promise<SchoolResult> {
   const teacher = await requireTeacher();
-  if (!sampleMode) await removeNote(teacher.classId, z.guid().parse(id), teacher.subjects);
+  if (!sampleMode) {
+    await removeNote(teacher.classId, z.guid().parse(id), teacher.subjects);
+    await record(teacher, "notices", `${teacher.className}, deleted a study note`);
+  }
   refresh();
   return { ok: true };
 }
@@ -54,7 +65,10 @@ export async function deleteNote(id: string): Promise<SchoolResult> {
 /** A new link for tuition teachers. The old one stops working. */
 export async function resetNotesLink(): Promise<SchoolResult> {
   const teacher = await requireClassTeacher();
-  if (!sampleMode) await newNotesLink(teacher.classId);
+  if (!sampleMode) {
+    await newNotesLink(teacher.classId);
+    await record(teacher, "notices", `${teacher.className}, made a new link for tuition teachers`);
+  }
   refresh();
   return { ok: true };
 }

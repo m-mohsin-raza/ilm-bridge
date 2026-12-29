@@ -40,6 +40,18 @@ export async function readOwnProfile(id: string): Promise<OwnProfile> {
   };
 }
 
+export async function readEmail(id: string): Promise<string> {
+  const { data, error } = await createDb().from("staff").select("email").eq("user_id", id).single();
+  check("read the account", error);
+  return data!.email ?? "";
+}
+
+export async function readPeople(): Promise<{ id: string; name: string }[]> {
+  const { data, error } = await createDb().from("staff").select("user_id, name");
+  check("read the staff", error);
+  return data!.map((s) => ({ id: s.user_id as string, name: s.name as string })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function saveOwnProfile(id: string, own: OwnDetails): Promise<void> {
   const { error } = await createDb()
     .from("staff")

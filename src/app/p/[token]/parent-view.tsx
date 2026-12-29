@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { BookOpen, CalendarCheck, CalendarX, History, Lightbulb, Megaphone, MessageSquareText, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, CalendarDays, CalendarX, History, Lightbulb, Megaphone, MessageSquareText, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import { AttendanceCalendar, dayMonth } from "@/components/attendance-calendar";
 import { TrendChart } from "@/components/charts";
 import { initials } from "@/components/avatar";
@@ -10,6 +10,8 @@ import type { Tone } from "@/components/tones";
 import { TimetableView } from "@/components/timetable-view";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
 import { VoicePlayer } from "@/components/voice-player";
+import { KIND_COLOUR } from "@/components/kind-colour";
+import type { EventKind } from "@/lib/calendar";
 import { getParentPage } from "@/lib/data";
 import { rupees } from "@/lib/fees";
 import { longDate, momentInPakistan } from "@/lib/messages";
@@ -144,6 +146,33 @@ function UnpaidFees({ fees, language }: { fees: ParentPage["fees"]; language: La
   );
 }
 
+const EVENT_NAME: Record<EventKind, { en: string; ur: string }> = {
+  term: { en: "Term", ur: "ٹرم" }, exam: { en: "Exams", ur: "امتحان" }, holiday: { en: "Holiday", ur: "چھٹی" }, meeting: { en: "Meeting", ur: "میٹنگ" }, event: { en: "Event", ur: "تقریب" },
+};
+
+/** What comes next in the school's calendar. */
+function SchoolDays({ events, language }: { events: ParentPage["events"]; language: Lang }) {
+  if (events.length === 0) return null;
+  const isUrdu = language === "ur";
+  return (
+    <section className={CARD}>
+      <CardTitle icon={CalendarDays} tone="green">{isUrdu ? "آنے والے دن" : "Coming up at school"}</CardTitle>
+      <ul className="divide-y divide-[#e2e6ee]">
+        {events.map((e) => (
+          <li key={e.id} className="py-3 last:pb-0">
+            <div className="flex items-start justify-between gap-3">
+              <bdi className="min-w-0 text-[16px] font-medium [overflow-wrap:anywhere]">{e.title}</bdi>
+              <span className={`shrink-0 rounded-full px-3 text-[13px] ${KIND_COLOUR[e.kind]}`}>{EVENT_NAME[e.kind][language]}</span>
+            </div>
+            <p className="text-[14px] text-[#586478]">{longDate(e.from, language)}{e.to === e.from ? "" : isUrdu ? ` سے ${longDate(e.to, language)} تک` : ` to ${longDate(e.to, language)}`}</p>
+            {e.note ? <p dir="auto" className="whitespace-pre-line text-[15px] text-[#3b475c] [overflow-wrap:anywhere]">{e.note}</p> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const NOTES_SHOWN = 8;
 
 function NotesForChild({ notes, language }: { notes: ParentPage["notes"]; language: Lang }) {
@@ -175,10 +204,10 @@ function Performance({ progress, language }: { progress: ParentPage["progress"];
   const isUrdu = language === "ur";
   const change = progress.at(-1)!.percent - progress.at(-2)!.percent;
   const news = Math.abs(change) < 3
-    ? isUrdu ? "نمبر پچھلے ٹیسٹ جتنے ہی ہیں۔" : "About the same as before."
+    ? isUrdu ? "نمبر پچھلے ٹیسٹ جتنے ہی ہیں۔" : "About the same as last time."
     : change > 0
-      ? isUrdu ? "نمبر پہلے سے بہتر ہوئے ہیں۔" : "Better than before."
-      : isUrdu ? "نمبر پہلے سے کم ہوئے ہیں۔" : "Lower than before.";
+      ? isUrdu ? "نمبر پہلے سے بہتر ہوئے ہیں۔" : "Better than last time."
+      : isUrdu ? "نمبر پہلے سے کم ہوئے ہیں۔" : "Lower than last time.";
   return (
     <section className={CARD}>
       <CardTitle icon={TrendingUp} tone="blue">{isUrdu ? "ٹیسٹ کے نمبر" : "Test marks over time"}</CardTitle>
@@ -267,6 +296,7 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
 
         <div className={COLUMN}>
           <Performance progress={data.progress} language={language} />
+          <SchoolDays events={data.events} language={language} />
           <UnpaidFees fees={data.fees} language={language} />
           {updates.length > 0 ? <ParentUpdates updates={updates} language={language} /> : null}
           {key ? <AlertSwitch token={token} alertKey={key} language={language} /> : null}

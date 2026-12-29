@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
 import { Spinner } from "@/components/spinner";
 import { readPhoto, saveRecords } from "@/lib/actions";
+import { closedOn } from "@/lib/calendar";
 import { readSheet } from "@/lib/read-sheet";
 import { emptySheet, guessColumn, readColumn, type SheetTable } from "@/lib/sheet";
 import { shrinkPhoto } from "@/lib/shrink-photo";
@@ -38,6 +39,7 @@ type ScanState = {
 };
 
 const MAX_TOTAL = 1000;
+const closedText = (why: string) => (why === "Sunday" ? "This day is a Sunday. Is the date right?" : `This day is a holiday in the academic calendar (${why}). Is the date right?`);
 
 function CameraIcon() {
   return (
@@ -245,6 +247,13 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
     }));
   }
 
+  /** Only when typing by hand: after a photo, an empty row must be checked with the paper. */
+  function markRestPresent() {
+    setEdited((current) => [...current, ...scan.rows.filter((row) => row.value === null).map((row) => row.studentId)]);
+    setScan((current) => ({ ...current, rows: current.rows.map((row) => (row.value === null ? { ...row, value: "present" } : row)) }));
+  }
+  const closed = scan.kind === "attendance" && scan.attendanceDate ? closedOn(scanForm.holidays, scan.attendanceDate) : null;
+
   const isInvalid = (row: ScanRow) => typeof row.value === "number" && !(row.value >= 0 && row.value <= Number(scan.total));
   const filledRows = scan.rows.filter((row) => row.value !== null).length;
   const needsCheck = (row: ScanRow) => row.unclear && (row.value === null || !edited.includes(row.studentId));
@@ -327,6 +336,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
             : { ...current, marksDate: event.target.value })}
           className="h-[50px] rounded-[10px] bg-white px-3"
         />
+        {attendance && closed ? <p role="status" className="text-sm text-[#8d5406]">{closedText(closed)}</p> : null}
       </div>
     );
 
@@ -575,7 +585,14 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
           </section>
 
           <section className="min-w-0">
+            {closed ? <p role="status" className="mb-4 rounded-[10px] bg-[#ffeed3] p-3 text-[15px] text-[#8d5406]">{closedText(closed)}</p> : null}
             <h2 className="mb-3 hidden text-base font-semibold text-[#131f35] md:block">{isAttendance ? "Attendance table" : "Marks table"}</h2>
+            {isAttendance && scan.byHand && filledRows < scan.rows.length ? (
+              <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <Button type="button" variant="outline" disabled={scan.busy} onClick={markRestPresent} className="h-[44px] rounded-[10px] px-5">{filledRows === 0 ? "All present" : "The rest are present"}</Button>
+                <span className="text-sm text-[#586478]">Then change only the students who are absent or on leave.</span>
+              </div>
+            ) : null}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full border-collapse text-left">
                 <thead>

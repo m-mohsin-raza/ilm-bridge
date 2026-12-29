@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { counted } from "./activity";
+import { nameOf, record } from "./activity-data";
 import { requireAdmin } from "./auth";
 import { alertUnpaid, insertFees, removeUnpaid, savePaid, saveReminded } from "./fee-data";
 import { feeForm, type FeeForm } from "./fees";
@@ -15,27 +17,34 @@ const feeIds = z.array(z.guid()).min(1).max(5000);
 const refresh = () => revalidatePath("/school/fees");
 
 export async function addFees(form: FeeForm): Promise<SchoolResult<{ added: number }>> {
-  await requireAdmin();
+  const me = await requireAdmin();
   const checked = feeForm.safeParse(form);
   if (!checked.success) return { ok: false, error: checked.error.issues[0].message };
   if (sampleMode) return { ok: true, added: 1 };
   const result = await insertFees(checked.data);
+  if (result.ok) await record(me, "fees", `Added ${checked.data.title}, Rs ${checked.data.amount.toLocaleString("en-US")}, for ${counted(result.added, "student")}`);
   refresh();
   return result;
 }
 
 export async function setFeePaid(id: string, paid: boolean): Promise<SchoolResult> {
-  await requireAdmin();
+  const me = await requireAdmin();
   if (sampleMode) return { ok: true };
   const result = await savePaid(z.guid().parse(id), z.boolean().parse(paid));
+  if (result.ok) await record(me, "fees", async () => `Marked as ${paid ? "paid" : "not paid"}: ${await nameOf.fee(id)}`);
   refresh();
   return result;
 }
 
 /** Paid fees are kept. */
 export async function deleteFees(ids: string[]): Promise<SchoolResult> {
-  await requireAdmin();
-  if (!sampleMode) await removeUnpaid(feeIds.parse(ids));
+  const me = await requireAdmin();
+  if (!sampleMode) {
+    const fees = feeIds.parse(ids);
+    const what = fees.length === 1 ? await nameOf.fee(fees[0]) : counted(fees.length, "unpaid fee");
+    await removeUnpaid(fees);
+    await record(me, "fees", `Deleted ${what}`);
+  }
   refresh();
   return { ok: true };
 }

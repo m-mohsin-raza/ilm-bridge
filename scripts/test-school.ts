@@ -1,6 +1,8 @@
 // Checks the school's rules: class details, timetable, student lists, report card and monthly attendance.
 // Needs no keys, internet or database. Run: npm run test:school
-import { eventForm, eventsOn, monthWeeks, moveMonth, upcoming, type CalendarEvent } from "../src/lib/calendar";
+import { some } from "../src/lib/activity";
+import { quizChanges, quizForm } from "../src/lib/quiz";
+import { closedOn, eventForm, eventsOn, monthWeeks, moveMonth, upcoming, type CalendarEvent } from "../src/lib/calendar";
 import { NO_DETAILS, schoolDetails } from "../src/lib/school-details";
 import { checkRequest, sameStudents, type RequestForm } from "../src/lib/student-request";
 import assert from "node:assert/strict";
@@ -115,15 +117,30 @@ check("calendar: weeks start on Monday and months move over the new year", () =>
   assert.deepEqual(monthWeeks("2026-12")[0].slice(0, 2), [null, "2026-12-01"]);
 });
 check("calendar: one day if the last day is empty, and never backwards", () => {
-  const form = { title: " Eid ", kind: "holiday", from: "2027-03-10", to: "", note: "" };
-  assert.deepEqual(eventForm.parse(form), { title: "Eid", kind: "holiday", from: "2027-03-10", to: "2027-03-10", note: "" });
+  const form = { title: " Eid ", kind: "holiday", from: "2027-03-10", to: "", note: "", forParents: true };
+  assert.deepEqual(eventForm.parse(form), { title: "Eid", kind: "holiday", from: "2027-03-10", to: "2027-03-10", note: "", forParents: true });
   for (const wrong of [{ ...form, to: "2027-03-09" }, { ...form, to: "soon" }, { ...form, from: "" }, { ...form, title: "" }]) assert.equal(eventForm.safeParse(wrong).success, false);
 });
 check("calendar: what is on now and what comes next", () => {
-  const e = (id: string, from: string, to: string): CalendarEvent => ({ id, title: id, kind: "event", from, to, note: "" });
+  const e = (id: string, from: string, to: string): CalendarEvent => ({ id, title: id, kind: "event", from, to, note: "", forParents: true });
   const events = [e("past", "2026-12-01", "2026-12-02"), e("later", "2027-02-01", "2027-02-01"), e("now", "2026-12-20", "2027-01-05")];
   assert.deepEqual(upcoming(events, "2026-12-29", 5).map((x) => x.id), ["now", "later"]);
   assert.deepEqual(eventsOn(events, "2027-01-05").map((x) => x.id), ["now"]);
+});
+check("calendar: no school on Sundays and holidays, but there is on exam days", () => {
+  const events = [{ kind: "holiday" as const, title: "Winter holidays", from: "2026-12-24", to: "2027-01-03" }, { kind: "exam" as const, title: "Mid-term", from: "2027-01-11", to: "2027-01-15" }];
+  assert.deepEqual(["2026-12-29", "2026-12-27", "2027-01-10", "2027-01-11", "2027-01-04"].map((d) => closedOn(events, d)), ["Winter holidays", "Winter holidays", "Sunday", null, null]);
+});
+check("quiz: a mark cannot be higher than the total, and an empty box means no mark", () => {
+  const [ali, sara] = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"];
+  const form = { topic: " Fractions ", date: "2026-12-22", total: "10", marks: { [ali]: "4", [sara]: " " } };
+  assert.deepEqual(quizForm.parse(form), { topic: "Fractions", date: "2026-12-22", total: 10, marks: { [ali]: 4, [sara]: null } });
+  for (const wrong of [{ ...form, total: "3" }, { ...form, total: "0" }, { ...form, total: "ten" }, { ...form, topic: "" }, { ...form, date: "2100-01-01" }, { ...form, marks: { [ali]: "-1" } }, { ...form, marks: { [ali]: "" } }]) assert.equal(quizForm.safeParse(wrong).success, false, JSON.stringify(wrong));
+  const old = { topic: "Fractions", date: "2026-12-22", total: 20, marks: [{ studentId: ali, rollNo: 1, name: "Ali", obtained: 6 }, { studentId: sara, rollNo: 2, name: "Sara", obtained: null }] };
+  assert.deepEqual(quizChanges(old, quizForm.parse(form)), ["total 20 to 10", "Ali 6 to 4"]);
+});
+check("activity record: long lists of names are cut", () => {
+  assert.deepEqual([some([]), some(["A"]), some(["A", "B", "C"]), some(["A", "B", "C", "D", "E", "F", "G"])], ["", "A", "A, B and C", "A, B, C, D, E and 2 more"]);
 });
 check("student request: a new admission needs the admission number and the parent", () => {
   const form: RequestForm = { classId: "00000000-0000-4000-8000-000000000001", reason: "not_in_list", name: "Sara Khan", parentName: "", parentPhone: "", rollNo: "", admissionNo: "", gender: "", dateOfBirth: "", note: "" };

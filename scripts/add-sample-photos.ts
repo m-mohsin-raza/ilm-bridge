@@ -1,6 +1,6 @@
 // Gives the made-up staff drawn pictures, and fills an empty academic calendar with a sample year.
 // The pictures are drawings, not photos of real people.
-// Run db/014-requests-calendar-photos.sql in Supabase first, then: npm run data:photos
+// Run db/014-requests-calendar-photos.sql and db/015-activity-and-calendar.sql in Supabase first, then: npm run data:photos
 // Safe to run again: a person who has a photo, and a calendar with anything in it, are never touched.
 
 import { randomUUID } from "node:crypto";
@@ -48,7 +48,7 @@ const CALENDAR = [
   ["Pakistan Day", "holiday", "2027-03-23", "2027-03-23", ""],
   ["Result day", "event", "2027-03-31", "2027-03-31", ""],
   ["New school year starts", "term", "2027-04-05", "2027-04-05", ""],
-].map(([title, kind, starts_on, ends_on, note]) => ({ title, kind, starts_on, ends_on, note: note || null }));
+].map(([title, kind, starts_on, ends_on, note]) => ({ title, kind, starts_on, ends_on, note: note || null, for_parents: kind !== "meeting" || /parent/i.test(title) }));
 
 function check(step: string, error: { message: string } | null) {
   if (error) stop(`Could not ${step}: ${error.message}`);

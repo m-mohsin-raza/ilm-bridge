@@ -3,10 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { counted, some } from "./activity";
+import { nameOf, record } from "./activity-data";
 import { CLASS_COOKIE, requireClassTeacher, requireSubject, requireTeacher } from "./auth";
 import { messageContext } from "./message-context";
 import { approve, approveMany, editMessage, makeVoiceNote, opened, rewriteIn, sendMany, skip, talked, writeProgress } from "./message-data";
 import { resetLink } from "./parent-access";
+import { QUIZ_GONE, readQuiz, removeQuiz, updateQuiz } from "./quiz-data";
+import { quizChanges, quizForm, type QuizForm } from "./quiz";
+import { fullDate } from "./messages";
 import { checkRows, scanDetails, toScanRows } from "./register";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readRegister, saveRegister, saveStudentDay, saveStudentMark } from "./scan-data";
@@ -49,6 +54,9 @@ export async function readPhoto(details: ScanDetails, photo: File): Promise<Scan
   }
 }
 
+/** "attendance of 29 December 2026" or "Maths quiz on Fractions, 29 December 2026" */
+const aboutScan = (d: ScanDetails) => (d.kind === "attendance" ? `attendance of ${fullDate(d.date)}` : `${d.subject} quiz on ${d.topic}, ${fullDate(d.date)}`);
+
 /** Saves the checked rows and gives back how many students were saved. Throws if it could not save. */
 export async function saveRecords(details: ScanDetails, rows: ScanRow[]): Promise<number> {
   const quiz = scanDetails.parse(details);
@@ -58,6 +66,7 @@ export async function saveRecords(details: ScanDetails, rows: ScanRow[]): Promis
     return checkRows(quiz, rows, sampleClassList()).filled.length;
   }
   const saved = await saveRegister(teacher.classId, quiz, rows);
+  await record(teacher, quiz.kind, `${teacher.className}, ${aboutScan(quiz)}: saved ${counted(saved, "student")}`);
   revalidatePath("/teacher", "layout"); // so the class page shows the new numbers
   return saved;
 }
@@ -88,7 +97,10 @@ export async function addMark(studentId: string, details: ScanDetails, obtained:
   const mark = z.number().min(0).max(quiz.total).parse(obtained);
   if (sampleMode) return null;
   const problem = await saveStudentMark(teacher.classId, z.guid().parse(studentId), quiz, mark);
-  if (!problem) revalidatePath("/teacher", "layout");
+  if (!problem) {
+    await record(teacher, "marks", async () => `${await nameOf.student(studentId)}: ${mark} out of ${quiz.total}, ${aboutScan(quiz)}`);
+    revalidatePath("/teacher", "layout");
+  }
   return problem;
 }
 
@@ -99,8 +111,39 @@ export async function addAttendance(studentId: string, date: string, status: Att
   const value = z.enum(["present", "absent", "leave"]).parse(status);
   if (sampleMode) return null;
   await saveStudentDay(teacher.classId, z.guid().parse(studentId), day.date, value);
+  await record(teacher, "attendance", async () => `${await nameOf.student(studentId)}: ${value === "leave" ? "on leave" : value} on ${fullDate(day.date)}`);
   revalidatePath("/teacher", "layout");
   return null;
+}
+
+// ---- Saved quizzes ----
+
+/** Corrects a quiz of the open class: topic, date, total and marks. */
+export async function editQuiz(id: string, form: QuizForm): Promise<SchoolResult> {
+  const teacher = await requireTeacher();
+  const checked = quizForm.safeParse(form);
+  if (!checked.success) return { ok: false, error: checked.error.issues[0].message };
+  if (sampleMode) return { ok: true };
+  const old = await readQuiz(teacher.classId, teacher.subjects, z.guid().parse(id));
+  if (!old) return QUIZ_GONE;
+  const changes = quizChanges(old, checked.data);
+  if (changes.length === 0) return { ok: true };
+  const result = await updateQuiz(teacher.classId, old, checked.data);
+  if (result.ok) await record(teacher, "marks", `${teacher.className}, corrected ${old.subject} ${old.title} (${old.topic}): ${some(changes)}`);
+  revalidatePath("/teacher", "layout");
+  return result;
+}
+
+/** Deletes a quiz with all its marks. It cannot be undone, so ask first. */
+export async function deleteQuiz(id: string): Promise<SchoolResult> {
+  const teacher = await requireTeacher();
+  if (sampleMode) return { ok: true };
+  const old = await readQuiz(teacher.classId, teacher.subjects, z.guid().parse(id));
+  if (!old) return QUIZ_GONE;
+  await removeQuiz(teacher.classId, id);
+  await record(teacher, "marks", `${teacher.className}, deleted ${old.subject} ${old.title} (${old.topic}, ${fullDate(old.date)}) with ${counted(old.marked, "mark")}`);
+  revalidatePath("/teacher", "layout");
+  return { ok: true };
 }
 
 // ---- The student list ----
@@ -115,6 +158,7 @@ export async function askForStudent(form: RequestForm): Promise<{ ok: true } | {
   if (!teacher.classes.some((c) => c.id === checked.request.classId)) throw new Error("This is not a class of this teacher.");
   const result = await insertRequest(teacher, checked.request);
   if (!result.ok) return { ok: false, errors: {}, error: result.error };
+  await record(teacher, "students", `Asked the school about ${checked.request.name}`);
   revalidatePath("/teacher", "layout");
   return { ok: true };
 }
@@ -132,7 +176,10 @@ export async function saveProfile(form: OwnForm): Promise<SchoolResult> {
   const teacher = await requireTeacher();
   const checked = ownDetails.safeParse(form);
   if (!checked.success) return { ok: false, error: checked.error.issues[0].message };
-  if (!sampleMode) await saveOwnProfile(teacher.id, checked.data);
+  if (!sampleMode) {
+    await saveOwnProfile(teacher.id, checked.data);
+    await record(teacher, "staff", "Changed their own contact details");
+  }
   revalidatePath("/teacher", "layout");
   return { ok: true };
 }
@@ -190,10 +237,15 @@ export async function saveMessageEdit(id: string, summary: string, tip: string |
   return message;
 }
 
+async function noteApproved(messages: Message[]) {
+  if (messages.length > 0) await record(await requireTeacher(), "messages", `Approved ${counted(messages.length, "message")}: parents of ${some(messages.map((m) => m.studentName))}`);
+}
+
 /** After this the message has a waLink, and a progress message appears on the parent page. */
 export async function approveMessage(id: string): Promise<Message> {
   const context = await messageContext();
   const message = await approve(messageId.parse(id), context);
+  await noteApproved([message]);
   refreshTeacherPages();
   return message;
 }
@@ -202,6 +254,7 @@ export async function approveMessage(id: string): Promise<Message> {
 export async function approveMessages(ids: string[]): Promise<Message[]> {
   const context = await messageContext();
   const messages = await approveMany(z.array(messageId).min(1).max(30).parse(ids), context);
+  await noteApproved(messages);
   refreshTeacherPages();
   return messages;
 }
@@ -227,6 +280,7 @@ export async function resetParentLink(studentId: string): Promise<void> {
   const teacher = await requireClassTeacher();
   if (sampleMode) return;
   await resetLink(z.guid().parse(studentId), teacher.classId);
+  await record(teacher, "students", async () => `Made a new parent link for ${await nameOf.student(studentId)}`);
   refreshTeacherPages();
 }
 

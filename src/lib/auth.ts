@@ -64,8 +64,8 @@ export async function findClasses(teacherId: string): Promise<TeacherClass[]> {
     }));
 }
 
-/** The logged-in person. Someone the school turned off gets no further, even if they are still logged in. */
-const requireStaff = cache(async (): Promise<Staff> => {
+/** The logged-in person of either portal. Someone the school turned off gets no further, even if they are still logged in. */
+export const requireStaff = cache(async (): Promise<Staff> => {
   const auth = await createAuthClient();
   const { data } = await auth.auth.getClaims();
   if (!data?.claims.sub) redirect("/login");

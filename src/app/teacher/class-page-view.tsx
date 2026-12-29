@@ -1,6 +1,6 @@
 "use client";
 
-import type { CalendarEvent } from "@/lib/calendar";
+import { closedOn, type CalendarEvent } from "@/lib/calendar";
 import { ComingUp } from "@/components/coming-up";
 import { PageTitle } from "@/components/icon-tile";
 import { useState } from "react";
@@ -206,6 +206,7 @@ export function ClassPageView({ classPage, teacher: { name, classId, classes, is
   const canScan = isClassTeacher || subjects.length > 0;
   const [showAllStudents, setShowAllStudents] = useState(false);
   const { students } = classPage;
+  const closed = closedOn(events, today);
   const isEmpty = students.length === 0;
   const needAttention = students.filter((student) => student.status !== "on_track");
   const atRisk = students.filter((student) => student.status === "at_risk").length;
@@ -275,7 +276,7 @@ export function ClassPageView({ classPage, teacher: { name, classId, classes, is
               <aside className="min-w-0 space-y-4 md:space-y-5">
                 {isClassTeacher ? <MessagesPanel classPage={classPage} /> : null}
                 <Card title="Your lessons today" icon={Clock} tone="navy" action={<Link href="/teacher/timetable" className="shrink-0 text-sm font-medium text-[#1957d2] hover:underline">Timetable</Link>}>
-                  {lessons.length === 0 ? <Empty>{hasTimetable ? "No lessons today." : "The school has not put your lessons in a timetable yet."}</Empty> : (
+                  {closed ? <Empty>No school today: {closed}.</Empty> : lessons.length === 0 ? <Empty>{hasTimetable ? "No lessons today." : "The school has not put your lessons in a timetable yet."}</Empty> : (
                     <ul className="space-y-2.5 text-[15px]">
                       {lessons.map((l) => <li key={`${l.start}-${l.className}`} className="flex justify-between gap-3"><span className="text-[#131f35]">{l.subject}, {l.className}</span><span className="shrink-0 text-[#586478]">{showTime(l.start)}</span></li>)}
                     </ul>

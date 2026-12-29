@@ -22,7 +22,7 @@ async function Nav() {
 
 async function Me() {
   const person = await me();
-  return person ? <Person name={person.name} title={person.title === person.name ? "School portal" : person.title} photo={person.photo} /> : null;
+  return person ? <Person name={person.name} title={person.title === person.name ? "School portal" : person.title} photo={person.photo} href="/school/account" /> : null;
 }
 
 export default function SchoolLayout({ children }: LayoutProps<"/school">) {

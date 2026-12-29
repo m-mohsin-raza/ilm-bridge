@@ -1,3 +1,4 @@
+import type { CalendarEvent } from "./calendar";
 import type { ParentFee } from "./fees";
 import type { Notice, StudyNote } from "./share";
 import type { Subject } from "./subjects";
@@ -69,6 +70,7 @@ export type ScanForm = {
   subjects: Subject[];                          // the ones this teacher may mark
   canTakeAttendance: boolean;                   // only the class teacher
   emptyRows: ScanRow[];                         // every student in roll number order, no values
+  holidays: CalendarEvent[];                    // to warn before attendance on a day without school
 };
 
 export type Message = {
@@ -109,6 +111,7 @@ export type ParentPage = {
   updates: ParentUpdate[]; // newest first
   notices: Notice[];       // for the whole class
   timetable: Timetable;    // empty if the school has not made one
+  events: CalendarEvent[]; // holidays, exams and meetings, the nearest first
   fees: ParentFee[];       // not paid yet
   notes: (StudyNote & { isWeak: boolean })[]; // for weak topics first
 };
