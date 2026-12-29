@@ -1,5 +1,5 @@
 import "server-only";
-import { DAYS_SHOWN, topicKey, WEAK_BELOW } from "./calculate";
+import { DAYS_SHOWN, topicKey, WEAK_BELOW, weeklyMarks } from "./calculate";
 import { results, STUDENT_COLUMNS, WEEK_MS, type StudentRecord } from "./class-data";
 import { readUnpaidFees } from "./fee-data";
 import type { ParentFee } from "./fees";
@@ -55,7 +55,7 @@ export function toParentPage(
 ): ParentPage {
   const absence = alert && isCurrent(alert, student) ? alert : null;
   const voiceUrl = (m: ApprovedMessage) => (m.audio_url && links.get(m.audio_url)) || null;
-  const { average, attendancePercent, topics, days } = results(student);
+  const { average, attendancePercent, topics, days, quizzes } = results(student);
   return {
     studentName: student.name,
     className,
@@ -67,6 +67,7 @@ export function toParentPage(
     average,
     topics,
     days,
+    progress: weeklyMarks(quizzes),
     notices: shared.notices,
     timetable: shared.timetable,
     fees: shared.fees,

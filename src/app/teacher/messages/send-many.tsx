@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { approveMessages } from "@/lib/actions";
+import { approveMessages, sendOnWhatsApp } from "@/lib/actions";
 import type { Message } from "@/lib/types";
 
 const MOST_AT_ONCE = 30;
@@ -13,10 +13,12 @@ export const canSend = (m: Message) => Boolean(m.phone) && (m.status === "draft"
 
 /**
  * Approve many messages with one tap, then open WhatsApp for one parent after another.
- * Parents with phone alerts are done at once. WhatsApp itself has no free way to send to many people, so the teacher still taps send in each chat.
+ * Parents with phone alerts are done at once. If the school has connected its number (automatic), the app sends the rest itself.
+ * Without it, WhatsApp has no free way to send to many people, so the teacher still taps send in each chat.
  */
-export function SendMany({ messages, onApproved, onOpened, onClose }: {
+export function SendMany({ messages, automatic, onApproved, onOpened, onClose }: {
   messages: Message[];
+  automatic: boolean;
   onApproved: (messages: Message[]) => void;
   onOpened: (message: Message) => void;
   onClose: () => void;
@@ -33,7 +35,13 @@ export function SendMany({ messages, onApproved, onOpened, onClose }: {
     setStep("approving");
     try {
       const drafts = queue.filter((m) => m.status === "draft").map((m) => m.id);
-      if (drafts.length > 0) onApproved(await approveMessages(drafts));
+      const approved = drafts.length > 0 ? await approveMessages(drafts) : [];
+      onApproved(approved);
+      if (automatic) {
+        const now = queue.map((m) => approved.find((a) => a.id === m.id) ?? m);
+        const toSend = now.filter((m) => m.status === "approved" && !m.alerted).map((m) => m.id);
+        if (toSend.length > 0) onApproved(await sendOnWhatsApp(toSend));
+      }
       setStep("send");
     } catch {
       setStep("failed");
@@ -43,22 +51,25 @@ export function SendMany({ messages, onApproved, onOpened, onClose }: {
   if (step === "send") {
     const alerted = queue.filter((m) => m.alerted).length;
     const alertNote = alerted > 0 ? `${alerted} ${alerted === 1 ? "parent" : "parents"} got an alert on their phone. ` : "";
+    const byApp = queue.filter((m) => m.status === "sent" && m.whatsapp).length;
+    const appNote = byApp > 0 ? `${byApp} ${byApp === 1 ? "message was" : "messages were"} sent from the school's WhatsApp. ` : "";
     const next = queue.find((m) => m.status === "approved" && !m.alerted && m.waLink && !skipped.includes(m.id));
-    const opened = queue.filter((m) => m.status === "sent").length;
+    const opened = queue.filter((m) => m.status === "sent" && !m.whatsapp).length;
     if (!next) {
       return (
         <section className="max-w-[620px]">
           <h1 className="text-[26px] font-bold text-[#131f35]">Finished</h1>
-          <p role="status" className="mt-2 text-[15px] text-[#586478]">{alertNote}WhatsApp was opened for {opened} {opened === 1 ? "parent" : "parents"}.{alerted + opened < queue.length ? " The others stay in your list." : ""}</p>
+          <p role="status" className="mt-2 text-[15px] text-[#586478]">{alertNote}{appNote}{opened > 0 || byApp === 0 ? `WhatsApp was opened for ${opened} ${opened === 1 ? "parent" : "parents"}.` : ""}{alerted + byApp + opened < queue.length ? " The others stay in your list." : ""}</p>
           <Button type="button" onClick={onClose} className={`mt-5 ${button}`}>Back to messages</Button>
         </section>
       );
     }
     return (
       <section className="max-w-[620px]">
-        <p role="status" className="text-sm text-[#586478]">{alertNote}WhatsApp {opened + skipped.length + 1} of {queue.length - alerted}</p>
+        <p role="status" className="text-sm text-[#586478]">{alertNote}{appNote}WhatsApp {opened + skipped.length + 1} of {queue.length - alerted - byApp}</p>
         <h1 className="mt-1 text-[26px] font-bold text-[#131f35]">Send to {next.parentName || `${next.studentName}'s parent`}</h1>
         <p className="mt-1 text-[15px] text-[#586478]">Parent of {next.studentName}, {next.phone}</p>
+        {next.whatsapp?.error ? <p className="mt-2 text-sm text-[#b02a2d]">{next.whatsapp.error}</p> : null}
         <div className="mt-5 flex flex-wrap gap-3">
           {/* A button and not a link: the next parent is shown right after the tap, and a link could then open the wrong chat. */}
           <Button type="button" onClick={() => { window.open(next.waLink!, "_blank", "noopener"); onOpened(next); }} className={button}>Open WhatsApp</Button>

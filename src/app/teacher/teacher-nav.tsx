@@ -1,20 +1,17 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { NavTabs } from "@/components/nav-tabs";
+import { CalendarDays, LayoutDashboard, MessageSquareText, ScanLine, Share2 } from "lucide-react";
+import { SideNav, type NavItem } from "@/components/side-nav";
 
-const tabs = [
-  { label: "Class", href: "/teacher" },
-  { label: "Scan register", href: "/teacher/scan" },
-  { label: "Timetable", href: "/teacher/timetable" },
-  { label: "Share", href: "/teacher/share" },
+const messages: NavItem = { label: "Messages", href: "/teacher/messages", icon: MessageSquareText }; // only for the class teacher
+const items: NavItem[] = [
+  { label: "Dashboard", href: "/teacher", icon: LayoutDashboard },
+  { label: "Scan register", href: "/teacher/scan", icon: ScanLine },
+  messages,
+  { label: "Notices and notes", href: "/teacher/share", icon: Share2 },
+  { label: "Timetable", href: "/teacher/timetable", icon: CalendarDays },
 ];
-const messages = { label: "Messages", href: "/teacher/messages" }; // only for the class teacher
-
-export function TeacherTabs({ pathname, withMessages = false }: { pathname: string; withMessages?: boolean }) {
-  return <NavTabs label="Teacher menu" tabs={withMessages ? [...tabs, messages] : tabs} pathname={pathname} />;
-}
 
 export function TeacherNav({ withMessages }: { withMessages: boolean }) {
-  return <TeacherTabs pathname={usePathname()} withMessages={withMessages} />;
+  return <SideNav label="Teacher menu" items={withMessages ? items : items.filter((i) => i !== messages)} />;
 }

@@ -2,14 +2,19 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { CalendarCheck, ClipboardCheck, GraduationCap, MessageSquareText, TrendingUp, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { ClassPicker } from "@/app/teacher/class-picker";
 import { WeeklyCheckPanel } from "@/app/teacher/weekly-check-panel";
 import { Button } from "@/components/ui/button";
+import { TrendChart } from "@/components/charts";
+import { AsTable, BarList, Card, Empty, StatTiles, StatusBar, StatusLegend, type Stat } from "@/components/dashboard";
 import { StatusTag } from "@/components/status-tag";
 import { WriteMessagesPanel } from "@/components/write-messages-panel";
-import { logout } from "@/lib/auth-actions";
 import type { Teacher } from "@/lib/auth";
+import { attendancePercent, attendanceTrend, percent } from "@/lib/calculate";
+import { longDate, shortDate } from "@/lib/messages";
+import { showTime, type Lesson } from "@/lib/timetable";
 import type { ClassPage } from "@/lib/types";
 
 function CameraMark() {
@@ -43,22 +48,6 @@ function AddStudentLink({ className = "" }: { className?: string }) {
       Add student
     </Link>
   );
-}
-
-function schoolDateLabel(value: string | null) {
-  if (!value) return null;
-  const date = new Date(`${value}T00:00:00Z`);
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  }).formatToParts(date);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
-  return {
-    full: `${part("weekday")} ${part("day")} ${part("month")}`,
-    short: `${part("day")} ${part("month")}`,
-  };
 }
 
 function WeakTopic({ student }: { student: ClassPage["students"][number] }) {
@@ -129,8 +118,8 @@ function AttendanceLegend() {
 
 function WeakestTopics({ classPage }: { classPage: ClassPage }) {
   return (
-    <section className="rounded-[14px] border border-[#e2e6ee] bg-white p-5">
-      <h2 className="text-[19px] font-semibold text-[#131f35]">Weakest topics</h2>
+    <section className="rounded-[16px] border border-[#e2e6ee] bg-white p-5">
+      <h2 className="text-[17px] font-semibold text-[#131f35]">Weakest topics</h2>
       <p className="mt-1 text-sm text-[#586478]">Students below 50%</p>
       <ul className="mt-4 divide-y divide-[#e2e6ee]">
         {classPage.weakestTopics.length === 0 ? <li className="text-sm text-[#586478]">None</li> : null}
@@ -148,7 +137,7 @@ function WeakestTopics({ classPage }: { classPage: ClassPage }) {
   );
 }
 
-function MessagesPanel({ classPage, phone = false }: { classPage: ClassPage; phone?: boolean }) {
+function MessagesPanel({ classPage }: { classPage: ClassPage }) {
   const router = useRouter();
   const { messagesToReview, absentToReview, parentsToTalk, toWrite } = classPage;
   return (
@@ -163,9 +152,9 @@ function MessagesPanel({ classPage, phone = false }: { classPage: ClassPage; pho
         <Link href="/teacher/messages" className="block rounded-[16px] bg-[#e6efff] p-5 text-[#131f35] hover:bg-[#dce8ff]">
           <p className="font-semibold">{messagesToReview} {messagesToReview === 1 ? "message" : "messages"} to review</p>
           <p className="mt-1 text-sm text-[#586478]">
-            {absentToReview} absent, {messagesToReview - absentToReview} progress{phone ? "" : ". Nothing is sent until you approve."}
+            {absentToReview} absent, {messagesToReview - absentToReview} progress. Nothing is sent until you approve.
           </p>
-          {!phone ? <span className="mt-3 inline-block text-sm font-medium text-[#1448b0]">Review messages</span> : null}
+          <span className="mt-3 inline-block text-sm font-medium text-[#1448b0]">Review messages</span>
         </Link>
       ) : null}
       {toWrite.length > 0 ? (
@@ -203,41 +192,54 @@ function PhoneStudentList({ students }: { students: ClassPage["students"] }) {
   );
 }
 
-type Props = { classPage: ClassPage; teacher: Pick<Teacher, "classId" | "classes" | "isClassTeacher" | "subjects"> };
+type Props = {
+  classPage: ClassPage;
+  teacher: Pick<Teacher, "name" | "classId" | "classes" | "isClassTeacher" | "subjects">;
+  today: string;
+  lessons: Lesson[]; // only today's
+  hasTimetable: boolean;
+};
 
-export function ClassPageView({ classPage, teacher: { classId, classes, isClassTeacher, subjects } }: Props) {
+export function ClassPageView({ classPage, teacher: { name, classId, classes, isClassTeacher, subjects }, today, lessons, hasTimetable }: Props) {
   const canScan = isClassTeacher || subjects.length > 0;
   const [showAllStudents, setShowAllStudents] = useState(false);
-  const isEmpty = classPage.students.length === 0;
-  const needAttention = classPage.students.filter((student) => student.status !== "on_track");
-  const phoneStudents = showAllStudents ? classPage.students : needAttention;
-  const showAllLabel = showAllStudents ? "Show fewer students" : classPage.students.length === 1 ? "Show the class list" : `Show all ${classPage.students.length} students`;
-  const tableStudents = showAllStudents ? classPage.students : classPage.students.slice(0, 10);
-  const dayLabel = schoolDateLabel(classPage.lastDate);
+  const { students } = classPage;
+  const isEmpty = students.length === 0;
+  const needAttention = students.filter((student) => student.status !== "on_track");
+  const atRisk = students.filter((student) => student.status === "at_risk").length;
+  const phoneStudents = showAllStudents ? students : needAttention;
+  const showAllLabel = showAllStudents ? "Show fewer students" : students.length === 1 ? "Show the class list" : `Show all ${students.length} students`;
+  const tableStudents = showAllStudents ? students : students.slice(0, 10);
   // A student who was added after that day is not counted as missing.
-  const markedCount = classPage.students.filter((student) => student.days.some((day) => day.date === classPage.lastDate)).length;
+  const markedCount = students.filter((student) => student.days.some((day) => day.date === classPage.lastDate)).length;
+  const average = percent(students.reduce((sum, s) => sum + (s.average ?? 0), 0), students.filter((s) => s.average !== null).length * 100);
+  const attendance = attendancePercent(students.flatMap((s) => s.days));
+  const trend = attendanceTrend(students).map((d) => ({ label: shortDate(d.date), value: d.percent, note: `${d.present} of ${d.marked} present` }));
+  const marks = classPage.subjects.map((s) => ({ label: s.subject, value: s.percent }));
+
+  const stats: Stat[] = [
+    { label: "Students", value: String(students.length), note: classPage.className, icon: GraduationCap },
+    { label: "Last attendance", value: classPage.lastDate ? `${classPage.presentCount} of ${markedCount}` : "—", note: classPage.lastDate ? `present on ${shortDate(classPage.lastDate)}` : "Not taken yet", icon: CalendarCheck },
+    { label: "Attendance", value: attendance === null ? "—" : `${attendance}%`, note: "in the last 25 school days", icon: ClipboardCheck },
+    { label: "Average marks", value: average === null ? "—" : `${average}%`, note: isClassTeacher ? "in all subjects" : "in your subjects", icon: TrendingUp },
+    { label: "Need attention", value: String(needAttention.length), note: atRisk > 0 ? `${atRisk} at risk` : "Nobody is at risk", icon: TriangleAlert },
+    ...(isClassTeacher ? [{ label: "To review", value: String(classPage.messagesToReview), note: classPage.messagesToReview === 1 ? "message for a parent" : "messages for parents", icon: MessageSquareText, href: "/teacher/messages" }] : []),
+  ];
 
   return (
-    <main className="min-h-[calc(100svh-68px)] bg-white pb-28 md:pb-8">
-      <div className="mx-auto max-w-[1280px] px-[22px]">
-        <div className="hidden items-center justify-between gap-6 py-8 md:flex">
+    <main className="min-h-svh bg-[#f7f9fd] px-[22px] pb-28 pt-6 md:pb-8 lg:px-8 lg:pt-8">
+      <div className="mx-auto max-w-[1400px] space-y-4 md:space-y-5">
+        <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-[32px] font-bold leading-tight text-[#0c2d6f]">{classPage.className}</h1>
-            {!isEmpty && dayLabel ? <p className="mt-2 text-sm text-[#586478]">{dayLabel.full}. {classPage.presentCount} of {markedCount} students present.</p> : null}
+            <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">{classPage.className}</h1>
+            <p className="mt-1 text-[15px] text-[#586478]">Assalam-o-Alaikum, {name}. {longDate(today, "en")}.</p>
             {!isClassTeacher ? <p className="mt-1 text-sm text-[#586478]">You teach {subjects.join(", ")}. Averages show only your subjects.</p> : null}
           </div>
-          <div className="flex shrink-0 items-center gap-3"><ClassPicker classId={classId} classes={classes} />{isClassTeacher ? <AddStudentLink /> : null}{canScan ? <ScanLink /> : null}</div>
-        </div>
-
-        <div className="flex items-center justify-between gap-4 py-5 md:hidden">
-          <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f]">{classPage.className}</h1>
-          <div className="ml-auto"><ClassPicker classId={classId} classes={classes} /></div>
-          <form action={logout}>
-            <button type="submit" className="text-sm font-medium text-[#1957d2]">Log out</button>
-          </form>
-        </div>
-        {!isEmpty && dayLabel ? <p className="-mt-2 pb-4 text-sm text-[#586478] md:hidden">{classPage.presentCount} of {markedCount} present on {dayLabel.short}</p> : null}
-        {!isClassTeacher ? <p className="-mt-2 pb-4 text-sm text-[#586478] md:hidden">You teach {subjects.join(", ")}.</p> : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <ClassPicker classId={classId} classes={classes} />
+            <div className="hidden gap-3 md:flex">{isClassTeacher ? <AddStudentLink /> : null}{canScan ? <ScanLink /> : null}</div>
+          </div>
+        </header>
 
         {isEmpty ? (
           <section className="rounded-[16px] border border-[#e2e6ee] bg-white px-6 py-12 text-center md:py-16">
@@ -247,35 +249,53 @@ export function ClassPageView({ classPage, teacher: { classId, classes, isClassT
           </section>
         ) : (
           <>
-            {isClassTeacher ? (
-              <section className="mb-5 md:hidden">
-                <MessagesPanel classPage={classPage} phone />
-              </section>
-            ) : null}
+            <StatTiles stats={stats} />
 
-            <div className="hidden gap-6 grid-cols-[minmax(0,1fr)] md:grid xl:grid-cols-[minmax(0,1fr)_320px]">
-              <section>
-                <StudentTable students={tableStudents} />
-                <div className="mt-4 flex items-center justify-between gap-4">
-                  <AttendanceLegend />
-                  <Button variant="link" type="button" aria-expanded={showAllStudents} onClick={() => setShowAllStudents((current) => !current)} className="h-auto p-0 text-sm text-[#1957d2]">
-                    {showAllLabel}
-                  </Button>
+            <div className="grid gap-4 md:gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
+              <div className="min-w-0 space-y-4 md:space-y-5">
+                <Card title="Attendance" note="Students present on the last school days">
+                  {trend.length < 2 ? <Empty>The line appears after two days of attendance.</Empty> : <><TrendChart data={trend} label="Attendance" height={210} /><AsTable data={trend} unit="%" head={["Day", "Present"]} /></>}
+                </Card>
+                <div className="grid items-start gap-4 md:grid-cols-2 md:gap-5">
+                  <div className="space-y-4 md:space-y-5">
+                    <Card title="Marks by subject" note="Average of the class">
+                      {marks.length === 0 ? <Empty>No marks yet.</Empty> : <BarList data={marks} unit="%" max={100} />}
+                    </Card>
+                    <Card title="How the class is doing">
+                      <StatusBar counts={{ atRisk, needHelp: needAttention.length - atRisk, onTrack: students.length - needAttention.length }} />
+                      <p className="mb-2 mt-3 text-[15px] text-[#131f35]">{students.length - needAttention.length} of {students.length} students are on track.</p>
+                      <StatusLegend />
+                    </Card>
+                  </div>
+                  <WeakestTopics classPage={classPage} />
                 </div>
-              </section>
-              <aside className="space-y-5">
-                <WeakestTopics classPage={classPage} />
+              </div>
+              <aside className="min-w-0 space-y-4 md:space-y-5">
                 {isClassTeacher ? <MessagesPanel classPage={classPage} /> : null}
+                <Card title="Your lessons today" action={<Link href="/teacher/timetable" className="shrink-0 text-sm font-medium text-[#1957d2] hover:underline">Timetable</Link>}>
+                  {lessons.length === 0 ? <Empty>{hasTimetable ? "No lessons today." : "The school has not put your lessons in a timetable yet."}</Empty> : (
+                    <ul className="space-y-2.5 text-[15px]">
+                      {lessons.map((l) => <li key={`${l.start}-${l.className}`} className="flex justify-between gap-3"><span className="text-[#131f35]">{l.subject}, {l.className}</span><span className="shrink-0 text-[#586478]">{showTime(l.start)}</span></li>)}
+                    </ul>
+                  )}
+                </Card>
               </aside>
             </div>
 
-            <section className="md:hidden">
-              <h2 className="text-[19px] font-semibold text-[#131f35]">{showAllStudents ? "All students" : "Needs attention"}</h2>
+            <section className="hidden md:block">
+              <h2 className="mb-3 text-[19px] font-semibold text-[#131f35]">Students</h2>
+              <StudentTable students={tableStudents} />
+              <div className="mt-4 flex items-center justify-between gap-4">
+                <AttendanceLegend />
+                <Button variant="link" type="button" aria-expanded={showAllStudents} onClick={() => setShowAllStudents((current) => !current)} className="h-auto p-0 text-sm text-[#1957d2]">{showAllLabel}</Button>
+              </div>
+            </section>
+
+            <section className="rounded-[16px] border border-[#e2e6ee] bg-white p-5 md:hidden">
+              <h2 className="text-[17px] font-semibold text-[#131f35]">{showAllStudents ? "All students" : "Needs attention"}</h2>
               {phoneStudents.length === 0 ? <p className="mt-2 text-sm text-[#586478]">Every student is on track.</p> : null}
               <PhoneStudentList students={phoneStudents} />
-              <Button variant="link" type="button" aria-expanded={showAllStudents} onClick={() => setShowAllStudents((current) => !current)} className="mt-2 h-auto p-0 text-sm text-[#1957d2]">
-                {showAllLabel}
-              </Button>
+              <Button variant="link" type="button" aria-expanded={showAllStudents} onClick={() => setShowAllStudents((current) => !current)} className="mt-2 h-auto p-0 text-sm text-[#1957d2]">{showAllLabel}</Button>
               {isClassTeacher ? <AddStudentLink className="mt-4 w-full" /> : null}
             </section>
           </>

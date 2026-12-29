@@ -2,6 +2,7 @@ import { z } from "zod";
 import { SUBJECTS, type Subject } from "./subjects";
 import { timetableForm, type Timetable } from "./timetable";
 import { mobileNumber, personName } from "./new-student";
+import { POSITIONS, type Position } from "./positions";
 import { emptyIsNull, pastDay } from "./student-profile";
 
 // The rules of the school portal forms. The forms and the server use the same ones.
@@ -22,9 +23,11 @@ export type SchoolClass = { id: string; name: string; students: number; room: st
 /** What the school types. Everything is text until it is checked. */
 export type TeacherForm = {
   name: string; email: string; phone: string;
+  position: Position; department: string; responsibilities: string;
   qualification: string; experience: string; joiningDate: string;
   dateOfBirth: string; emergencyPhone: string; address: string;
 };
+/** Everyone who works here: the principal, the teachers and the interns. */
 export type SchoolTeacher = { id: string; active: boolean } & TeacherForm;
 export type School = { classes: SchoolClass[]; teachers: SchoolTeacher[] };
 
@@ -80,6 +83,9 @@ const optionalText = (max: number, what: string) => z.string().transform(emptyIs
 export const teacherDetails = z.object({
   name: personName("the teacher's"),
   phone: mobile("Type the teacher's WhatsApp number, like 0300 1234567."),
+  position: z.enum(POSITIONS, "Choose a position."),
+  department: optionalText(60, "department"),
+  responsibilities: optionalText(200, "responsibilities"),
   qualification: optionalText(100, "qualification"),
   experience: z.string().transform(emptyIsNull).pipe(z.string().regex(/^([0-5]?\d|60)$/, "Type the experience in years, from 0 to 60.").transform(Number).nullable()),
   joiningDate: pastDay,

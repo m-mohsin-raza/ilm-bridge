@@ -2,15 +2,17 @@
 // Needs no keys, internet or database. Run: npm run test:messages
 
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { DAYS_READ, results } from "../src/lib/class-data";
 import {
-  approve, editMessage, listMessages, makeVoiceNote, opened, rewriteIn, skip, writeProgress, type MessageContext,
+  approve, editMessage, listMessages, makeVoiceNote, opened, rewriteIn, sendMany, skip, writeProgress, type MessageContext,
 } from "../src/lib/message-data";
 import { absenceText, momentInPakistan, problemWith, progressFacts, progressReason, showPhone, whatsappLink, type ToWrite } from "../src/lib/messages";
 import { toParentPage } from "../src/lib/parent-data";
 import { sampleRecords } from "../src/lib/sample-class";
 import { sampleStore, sampleWrite } from "../src/lib/sample-messages";
 import { voiceText } from "../src/lib/voice";
+import { isFromMeta, isSampleNumber, statusUpdates, templateRequest } from "../src/lib/whatsapp-message";
 
 let count = 0;
 async function check(name: string, run: () => void | Promise<void>) {
@@ -213,7 +215,7 @@ async function main() {
     assert.deepEqual([page.studentName, page.attendancePercent, page.average, page.days.length], ["Ayesha Siddiqui", 84, 68, 25]);
     assert.deepEqual(page.message, { id: "m1", reply: "talk", summary: "Text", tip: "Tip", voiceUrl: null, approvedAt: null });
     assert.deepEqual(Object.keys(page).sort(), [
-      "absence", "attendancePercent", "average", "className", "days", "fees", "language", "message", "notes", "notices", "studentName", "timetable", "topics", "updates",
+      "absence", "attendancePercent", "average", "className", "days", "fees", "language", "message", "notes", "notices", "progress", "studentName", "timetable", "topics", "updates",
     ]);
     assert.equal(toParentPage(students[0], "Class 6-A", null).message, null);
   });
@@ -245,6 +247,31 @@ async function main() {
     assert.equal((await listMessages(context)).filter((m) => m.studentId === "sample-15").length, 1);
   });
 
+
+  await check("WhatsApp: the template has no line breaks and is not too long", () => {
+    const { to, template } = templateRequest("+92 311 1234567", { language: "ur", summary: "Line one.\n\nLine two.", tip: "x".repeat(900) }, { teacherName: "Miss Ayesha", className: "Class 6-A" }, "https://example.test/p/1");
+    const [name, , text, link] = template.components[0].parameters.map((p) => p.text);
+    assert.deepEqual([to, template.language.code, name, link], ["923111234567", "ur", "Miss Ayesha", "https://example.test/p/1"]);
+    assert.ok(text.startsWith("Line one. Line two. xxx") && text.length === 700 && text.endsWith("…"));
+  });
+  await check("WhatsApp: nothing is ever sent to the sample numbers", async () => {
+    assert.ok(isSampleNumber("+92 300 0003001") && students.every((s) => isSampleNumber(s.parent_phone!)) && !isSampleNumber("923111234567"));
+    const [draft] = await writeProgress([students[1].id], context);
+    await approve(draft.id, context);
+    let calls = 0;
+    const [result] = await sendMany([draft.id], { ...context, whatsapp: async () => (calls++, { ok: true, id: "never" }) });
+    assert.deepEqual([calls, result.status, result.whatsapp?.status], [0, "approved", "failed"]);
+  });
+  await check("WhatsApp: only Meta's signature is accepted", () => {
+    const body = '{"entry":[]}';
+    const right = `sha256=${createHmac("sha256", "secret").update(body).digest("hex")}`;
+    assert.deepEqual([isFromMeta(body, right, "secret"), isFromMeta(`${body} `, right, "secret"), isFromMeta(body, right, "other"), isFromMeta(body, null, "secret")], [true, false, false, false]);
+  });
+  await check("WhatsApp: statuses are read, everything else is left out", () => {
+    const value = { messages: [{ text: "hi" }], statuses: [{ id: "a", status: "read", timestamp: "1766900000" }, { id: "b", status: "failed", timestamp: "1766900000", errors: [{ title: "Not on WhatsApp" }] }, { id: "c", status: "deleted", timestamp: "1" }] };
+    assert.deepEqual(statusUpdates({ entry: [{ changes: [{ value }] }] }).map((s) => [s.id, s.status, s.error]), [["a", "read", null], ["b", "failed", "Not on WhatsApp"]]);
+    assert.deepEqual(statusUpdates("nonsense"), []);
+  });
   console.log(`\nAll ${count} checks passed.`);
 }
 

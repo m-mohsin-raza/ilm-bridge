@@ -20,7 +20,7 @@ export interface MessageStore {
   lastProgress(): Promise<Map<string, LastProgress>>;
 }
 
-const COLUMNS = "id, student_id, language, kind, status, summary, tip, absence_date, audio_url, created_at, reply, alerted_at, noticed";
+const COLUMNS = "id, student_id, language, kind, status, summary, tip, absence_date, audio_url, created_at, reply, alerted_at, noticed, wa_id, wa_status, wa_error";
 
 function check(step: string, error: { message: string } | null) {
   if (error) throw new Error(`Could not ${step}: ${error.message}`);
@@ -52,10 +52,10 @@ export function databaseStore(classId: string): MessageStore {
     },
     async update(id, from, change) {
       if (!(await find(id))) return null; // not a message of this class
-      const extra: { body?: string; approved_at?: string | null; reply?: null; replied_at?: null; alerted_at?: null } = {};
+      const extra: { body?: string; approved_at?: string | null; reply?: null; replied_at?: null; alerted_at?: null; wa_id?: null; wa_status?: null; wa_error?: null } = {};
       if (change.summary !== undefined) extra.body = storedBody({ summary: change.summary, tip: change.tip ?? null });
-      if (change.status === "approved") extra.approved_at = new Date().toISOString();
-      if (change.status === "draft") Object.assign(extra, { approved_at: null, reply: null, replied_at: null, alerted_at: null }); // the text is new
+      if (change.status === "approved" && from.includes("draft")) extra.approved_at = new Date().toISOString();
+      if (change.status === "draft") Object.assign(extra, { approved_at: null, reply: null, replied_at: null, alerted_at: null, wa_id: null, wa_status: null, wa_error: null }); // the text is new
       const { data, error } = await db
         .from("messages")
         .update({ ...change, ...extra })

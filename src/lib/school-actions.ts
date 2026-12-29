@@ -22,6 +22,7 @@ import { checkProfile, type ProfileForm, type StudentStatus } from "./student-pr
 
 const guid = z.guid();
 const SAMPLE_PASSWORD = "sample-password";
+const OWN_ACCOUNT = { ok: false, error: "This is your own account. Ask the school office to do this." } as const;
 const refresh = () => revalidatePath("/school", "layout");
 
 async function change(save: () => Promise<SchoolResult | void>): Promise<SchoolResult> {
@@ -100,18 +101,16 @@ export async function addTeacher(form: TeacherForm): Promise<SchoolResult<{ pass
 }
 
 export async function editTeacher(id: string, form: TeacherForm): Promise<SchoolResult> {
-  await requireAdmin();
+  const me = await requireAdmin();
   const checked = teacherDetails.safeParse(form);
   if (!checked.success) return { ok: false, error: checked.error.issues[0].message };
-  return change(async () => {
-    await changeTeacher(guid.parse(id), checked.data);
-    return { ok: true };
-  });
+  if (me.id === id && me.position !== checked.data.position) return { ok: false, error: "You cannot change your own position. Ask the school office." };
+  return change(() => changeTeacher(guid.parse(id), checked.data));
 }
 
 /** Off: the teacher cannot open anything, even if still logged in. Their classes and records stay. */
 export async function setTeacherActive(id: string, active: boolean): Promise<SchoolResult> {
-  await requireAdmin();
+  if ((await requireAdmin()).id === id) return OWN_ACCOUNT;
   return change(async () => {
     await switchTeacher(guid.parse(id), z.boolean().parse(active));
     return { ok: true };
@@ -124,7 +123,7 @@ export async function newTeacherPassword(id: string): Promise<string> {
 }
 
 export async function deleteTeacher(id: string): Promise<SchoolResult> {
-  await requireAdmin();
+  if ((await requireAdmin()).id === id) return OWN_ACCOUNT;
   return change(() => removeTeacher(guid.parse(id)));
 }
 

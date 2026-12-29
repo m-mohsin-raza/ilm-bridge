@@ -1,7 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
+import { CalendarCheck, TrendingUp } from "lucide-react";
 import { AttendanceCalendar, dayMonth } from "@/components/attendance-calendar";
+import { TrendChart } from "@/components/charts";
+import { initials } from "@/components/side-shell";
 import { TimetableView } from "@/components/timetable-view";
 import { TopicProgressBar } from "@/components/topic-progress-bar";
 import { VoicePlayer } from "@/components/voice-player";
@@ -50,7 +53,7 @@ async function ParentData({ params, section }: { params: Promise<{ token: string
 function ParentMain({ language, wide = false, children }: { language: Lang; wide?: boolean; children: React.ReactNode }) {
   const isUrdu = language === "ur";
   return (
-    <main dir={isUrdu ? "rtl" : "ltr"} lang={language} className={`min-h-screen bg-white px-[22px] py-7 text-[#131f35] ${isUrdu ? "font-urdu leading-[2.2]" : "leading-7"}`}>
+    <main dir={isUrdu ? "rtl" : "ltr"} lang={language} className={`min-h-screen bg-[#f7f9fd] px-4 py-5 text-[#131f35] md:px-[22px] md:py-7 ${isUrdu ? "font-urdu leading-[2.2]" : "leading-7"}`}>
       <div className={`mx-auto w-full max-w-[440px] ${wide ? "md:max-w-[1080px]" : ""}`}>{children}</div>
     </main>
   );
@@ -71,7 +74,7 @@ const UPDATE_TITLE = {
 
 function ParentUpdates({ updates, language }: { updates: ParentUpdate[]; language: Lang }) {
   return (
-    <section className="order-last rounded-[16px] border border-[#e2e6ee] p-5 md:order-none">
+    <section className={CARD}>
       <h2 className="text-[18px] font-bold">{language === "ur" ? "پہلے کا ریکارڈ" : "Earlier"}</h2>
       <ul className="divide-y divide-[#e2e6ee]">
         {updates.map((update, i) => (
@@ -98,7 +101,7 @@ const NOTICE_TITLE = { en: { homework: "Homework", test: "Test", notice: "Notice
 function ClassNotices({ notices, language }: { notices: ParentPage["notices"]; language: Lang }) {
   if (notices.length === 0) return null;
   return (
-    <section className="mt-4 rounded-[16px] border border-[#e2e6ee] p-5">
+    <section className={CARD}>
       <h2 className="text-[18px] font-bold">{language === "ur" ? "کلاس کے لیے" : "For the class"}</h2>
       <ul className="divide-y divide-[#e2e6ee]">
         {notices.map((notice) => (
@@ -119,7 +122,7 @@ function UnpaidFees({ fees, language }: { fees: ParentPage["fees"]; language: La
   if (fees.length === 0) return null;
   const isUrdu = language === "ur";
   return (
-    <section className="mt-4 rounded-[16px] border border-[#e2e6ee] p-5">
+    <section className={CARD}>
       <h2 className="text-[18px] font-bold">{isUrdu ? "فیس باقی ہے" : "Fees to pay"}</h2>
       <ul className="divide-y divide-[#e2e6ee]">
         {fees.map((fee) => (
@@ -145,7 +148,7 @@ function NotesForChild({ notes, language }: { notes: ParentPage["notes"]; langua
   if (notes.length === 0) return null;
   const isUrdu = language === "ur";
   return (
-    <section className="mt-4 rounded-[16px] border border-[#e2e6ee] p-5">
+    <section className={CARD}>
       <h2 className="text-[18px] font-bold">{isUrdu ? "پڑھنے کے نوٹس" : "Study notes"}</h2>
       <ul className="divide-y divide-[#e2e6ee]">
         {notes.slice(0, NOTES_SHOWN).map((note) => (
@@ -164,88 +167,111 @@ function NotesForChild({ notes, language }: { notes: ParentPage["notes"]; langua
   );
 }
 
-// On a phone the cards are one column. From a tablet up there are two columns.
-const COLUMN = "contents md:flex md:flex-col md:gap-4";
+/** The only chart for parents: marks of each week. */
+function Performance({ progress, language }: { progress: ParentPage["progress"]; language: Lang }) {
+  if (progress.length < 2) return null;
+  const isUrdu = language === "ur";
+  const change = progress.at(-1)!.percent - progress.at(-2)!.percent;
+  const news = Math.abs(change) < 3
+    ? isUrdu ? "نمبر پچھلے ٹیسٹ جتنے ہی ہیں۔" : "About the same as before."
+    : change > 0
+      ? isUrdu ? "نمبر پہلے سے بہتر ہوئے ہیں۔" : "Better than before."
+      : isUrdu ? "نمبر پہلے سے کم ہوئے ہیں۔" : "Lower than before.";
+  return (
+    <section className={CARD}>
+      <h2 className="text-[18px] font-bold">{isUrdu ? "ٹیسٹ کے نمبر" : "Test marks over time"}</h2>
+      <p className="mb-2 text-[15px] text-[#586478]">{news}</p>
+      <div className="font-sans leading-normal">
+        <TrendChart data={progress.map((w) => ({ label: dayMonth(w.date), value: w.percent, note: `${w.quizzes} ${w.quizzes === 1 ? "test" : "tests"} this week` }))} label={isUrdu ? "ٹیسٹ کے نمبر" : "Test marks"} height={200} />
+      </div>
+    </section>
+  );
+}
+
+const CARD = "rounded-[18px] border border-[#e2e6ee] bg-white p-5";
+// On a phone the cards are one column, the newest news first. From a tablet up there are two columns.
+const COLUMN = "min-w-0 space-y-4";
 
 function ParentHome({ data, token, preview }: { data: ParentPage; token: string; preview: boolean }) {
   const { absence, message, updates, language } = data;
   const isUrdu = language === "ur";
   const metrics = [
-    { label: isUrdu ? "حاضری" : "Attendance", value: data.attendancePercent, href: `/p/${token}/attendance` },
-    { label: isUrdu ? "اوسط نمبر" : "Average marks", value: data.average, href: `/p/${token}/marks` },
+    { label: isUrdu ? "حاضری" : "Attendance", value: data.attendancePercent, href: `/p/${token}/attendance`, icon: CalendarCheck },
+    { label: isUrdu ? "اوسط نمبر" : "Average marks", value: data.average, href: `/p/${token}/marks`, icon: TrendingUp },
   ];
   const key = preview || sampleMode ? null : alertKey();
-  const twoColumns = absence !== null || updates.length > 0;
 
   return (
     <ParentMain language={language} wide>
-      <div dir="ltr" className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <header lang="en" className="font-sans leading-normal">
-          <h1 className="text-[28px] font-bold leading-tight">{data.studentName}</h1>
-          <p className="mt-1 text-[15px] text-[#586478]">{data.className}</p>
+      <div className="rounded-[20px] bg-[#0c2d6f] p-5 text-white md:flex md:items-center md:justify-between md:gap-6 md:p-6">
+        <header dir="ltr" lang="en" className="flex min-w-0 items-center gap-4 font-sans leading-normal">
+          <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white/15 text-lg font-semibold">{initials(data.studentName)}</span>
+          <span className="min-w-0">
+            <h1 className="text-[24px] font-bold leading-tight md:text-[28px]">{data.studentName}</h1>
+            <p className="mt-1 text-[15px] text-[#cadcfc]">{data.className}</p>
+          </span>
         </header>
-        <div dir={isUrdu ? "rtl" : "ltr"} className="grid grid-cols-2 gap-3 md:w-[440px]">
-          {metrics.map((metric) => (
-            <Link key={metric.href} href={metric.href} className="flex flex-wrap items-center justify-between gap-x-2 rounded-[14px] bg-[#e6efff] px-4 py-3">
-              <span>
-                <span className="block text-[15px]">{metric.label}</span>
-                <span className="block text-[14px] font-medium text-[#1448b0]">{isUrdu ? "تفصیل دیکھیں" : "See details"}</span>
+        <div className="mt-5 grid grid-cols-2 gap-3 md:mt-0 md:w-[440px]">
+          {metrics.map(({ label, value, href, icon: Icon }) => (
+            <Link key={href} href={href} className="rounded-[14px] bg-white px-4 py-3 text-[#131f35] hover:bg-[#e6efff]">
+              <span className="flex items-center gap-2 text-[15px]"><Icon aria-hidden="true" className="size-4 shrink-0 text-[#1957d2]" />{label}</span>
+              <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <bdi dir="ltr" className="font-sans text-[26px] font-bold leading-tight text-[#0c2d6f]">{value === null ? "—" : `${value}%`}</bdi>
+                <span className="text-[14px] font-medium text-[#1448b0]">{isUrdu ? "تفصیل دیکھیں" : "See details"}</span>
               </span>
-              <bdi dir="ltr" className="font-sans text-[26px] font-bold leading-tight text-[#0c2d6f]">{metric.value === null ? "—" : `${metric.value}%`}</bdi>
             </Link>
           ))}
         </div>
       </div>
 
-      <div className={`mt-4 grid items-start gap-4 ${twoColumns ? "md:grid-cols-2" : ""}`}>
-        {twoColumns ? (
-          <div className={COLUMN}>
-            {absence ? (
-              <section dir={absence.language === "ur" ? "rtl" : "ltr"} lang={absence.language} className={`rounded-[16px] bg-[#feebe9] p-5 ${absence.language === "ur" ? "font-urdu leading-[2.2]" : "font-sans leading-7"}`}>
-                <h2 className="text-[18px] font-bold text-[#9f1d28]">{absence.language === "ur" ? "غیر حاضری" : "Absent from school"}</h2>
-                <MessageTime at={absence.approvedAt} language={absence.language} className="text-[#7a4a4c]" />
-                <p className="mt-1 text-[16px]">{absence.summary}</p>
-                {absence.voiceUrl ? <div className="mt-3"><VoicePlayer src={absence.voiceUrl} language={absence.language} /></div> : null}
-                <ReplyButtons key={absence.id} token={token} messageId={absence.id} saved={absence.reply} language={absence.language} preview={preview} />
-              </section>
-            ) : null}
-            {updates.length > 0 ? <ParentUpdates updates={updates} language={language} /> : null}
-          </div>
-        ) : null}
-
+      <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
         <div className={COLUMN}>
+          {absence ? (
+            <section dir={absence.language === "ur" ? "rtl" : "ltr"} lang={absence.language} className={`rounded-[18px] bg-[#feebe9] p-5 ${absence.language === "ur" ? "font-urdu leading-[2.2]" : "font-sans leading-7"}`}>
+              <h2 className="text-[18px] font-bold text-[#9f1d28]">{absence.language === "ur" ? "غیر حاضری" : "Absent from school"}</h2>
+              <MessageTime at={absence.approvedAt} language={absence.language} className="text-[#7a4a4c]" />
+              <p className="mt-1 text-[16px]">{absence.summary}</p>
+              {absence.voiceUrl ? <div className="mt-3"><VoicePlayer src={absence.voiceUrl} language={absence.language} /></div> : null}
+              <ReplyButtons key={absence.id} token={token} messageId={absence.id} saved={absence.reply} language={absence.language} preview={preview} />
+            </section>
+          ) : null}
           {message ? (
-            <section className="rounded-[16px] bg-[#0c2d6f] p-5 text-white">
-              <h2 className="text-[18px] font-bold">{isUrdu ? "ٹیچر کا پیغام" : "Message from the teacher"}</h2>
-              <MessageTime at={message.approvedAt} language={language} className="text-[#cadcfc]" />
+            <section className={CARD}>
+              <h2 className="text-[18px] font-bold text-[#0c2d6f]">{isUrdu ? "ٹیچر کا پیغام" : "Message from the teacher"}</h2>
+              <MessageTime at={message.approvedAt} language={language} className="text-[#586478]" />
               <p className="mt-1 whitespace-pre-line text-[16px]">{message.summary}</p>
-              {message.voiceUrl ? <div className="mt-3"><VoicePlayer src={message.voiceUrl} language={language} onNavy /></div> : null}
-              <ReplyButtons key={message.id} token={token} messageId={message.id} saved={message.reply} language={language} preview={preview} onNavy />
+              {message.voiceUrl ? <div className="mt-3"><VoicePlayer src={message.voiceUrl} language={language} /></div> : null}
+              <ReplyButtons key={message.id} token={token} messageId={message.id} saved={message.reply} language={language} preview={preview} />
             </section>
           ) : (
-            <section className="rounded-[16px] border border-[#e2e6ee] p-5">
+            <section className={CARD}>
               <h2 className="text-[18px] font-bold">{isUrdu ? "ابھی ٹیچر کا کوئی پیغام نہیں" : "No message from the teacher yet"}</h2>
               <p className="mt-1 text-[15px] text-[#586478]">{isUrdu ? "ٹیچر کا پیغام یہاں آئے گا۔" : "The teacher's message will appear here."}</p>
             </section>
           )}
           {message?.tip ? (
-            <section className="rounded-[16px] bg-[#ffeed3] p-5">
+            <section className="rounded-[18px] bg-[#ffeed3] p-5">
               <h2 className="text-[18px] font-bold">{isUrdu ? "آج گھر پر یہ کریں" : "Try this at home today"}</h2>
               <p className="mt-1 whitespace-pre-line text-[16px]">{message.tip}</p>
             </section>
           ) : null}
+          <ClassNotices notices={data.notices} language={language} />
+          <NotesForChild notes={data.notes} language={language} />
+        </div>
+
+        <div className={COLUMN}>
+          <Performance progress={data.progress} language={language} />
+          <UnpaidFees fees={data.fees} language={language} />
+          {updates.length > 0 ? <ParentUpdates updates={updates} language={language} /> : null}
+          {key ? <AlertSwitch token={token} alertKey={key} language={language} /> : null}
         </div>
       </div>
-      <ClassNotices notices={data.notices} language={language} />
-      <UnpaidFees fees={data.fees} language={language} />
       {data.timetable.length > 0 ? (
-        <details className="mt-4 rounded-[16px] border border-[#e2e6ee] p-5">
+        <details className={`mt-4 ${CARD}`}>
           <summary className="cursor-pointer text-[18px] font-bold">{isUrdu ? "ٹائم ٹیبل" : "Timetable"}</summary>
           <div className="mt-3"><TimetableView timetable={data.timetable} language={language} /></div>
         </details>
       ) : null}
-      <NotesForChild notes={data.notes} language={language} />
-      {key ? <AlertSwitch token={token} alertKey={key} language={language} /> : null}
     </ParentMain>
   );
 }

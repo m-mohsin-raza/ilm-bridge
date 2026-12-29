@@ -2,11 +2,12 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { positionLabel, type Position } from "@/lib/positions";
 import { sampleMode } from "@/lib/sample-mode";
 import { SUBJECTS, type Subject } from "@/lib/subjects";
 import { createAuthClient, createDb } from "@/lib/supabase/server";
 
-export type Staff = { id: string; name: string; role: "admin" | "teacher"; active: boolean };
+export type Staff = { id: string; name: string; role: "admin" | "teacher"; active: boolean; position: Position | "office"; title: string };
 
 /** One class of a teacher. The class teacher handles students, attendance and messages. subjects are the ones they may mark. */
 export type TeacherClass = { id: string; name: string; isClassTeacher: boolean; subjects: Subject[] };
@@ -15,6 +16,7 @@ export type TeacherClass = { id: string; name: string; isClassTeacher: boolean; 
 export type Teacher = {
   id: string;
   name: string;
+  title: string; // "Senior teacher"
   classId: string;
   className: string;
   isClassTeacher: boolean;
@@ -28,9 +30,9 @@ export const NO_ACCESS = "/no-access"; // for a login that is turned off or has 
 export const FIRST_PASSWORD = "/new-password"; // where a teacher replaces the password from the school
 
 export async function findStaff(userId: string): Promise<Staff | null> {
-  const { data, error } = await createDb().from("staff").select("name, role, active").eq("user_id", userId).maybeSingle();
+  const { data, error } = await createDb().from("staff").select("name, role, active, position, department").eq("user_id", userId).maybeSingle();
   if (error) throw new Error(`Could not read the account: ${error.message}`);
-  return data ? { id: userId, name: data.name, role: data.role, active: data.active } : null;
+  return data ? { id: userId, name: data.name, role: data.role, active: data.active, position: data.position, title: positionLabel(data.position, data.department ?? "") } : null;
 }
 
 type ClassRow = { id: string; name: string; created_at: string };
@@ -90,10 +92,10 @@ export async function requireFirstPassword(): Promise<string> {
 export const requireTeacher = cache(async (): Promise<Teacher> => {
   if (sampleMode) {
     const open = { id: "sample", name: "Class 6-A", isClassTeacher: true, subjects: [...SUBJECTS] };
-    return { id: "sample", name: "Miss Ayesha", classId: open.id, className: open.name, isClassTeacher: true, subjects: open.subjects, classes: [open] };
+    return { id: "sample", name: "Miss Ayesha", title: "Senior teacher", classId: open.id, className: open.name, isClassTeacher: true, subjects: open.subjects, classes: [open] };
   }
   const staff = await requireStaff();
-  if (staff.role === "admin") redirect("/school");
+  if (staff.role === "admin") redirect("/school/overview");
 
   const [classes, store] = await Promise.all([findClasses(staff.id), cookies()]);
   // A class id that is not the teacher's own is ignored.
@@ -102,6 +104,7 @@ export const requireTeacher = cache(async (): Promise<Teacher> => {
   return {
     id: staff.id,
     name: staff.name,
+    title: staff.title,
     classId: open.id,
     className: open.name,
     isClassTeacher: open.isClassTeacher,
@@ -126,7 +129,7 @@ export async function requireSubject(subject: Subject): Promise<Teacher> {
 
 /** The school's own login. Call it first in every school function and action. */
 export const requireAdmin = cache(async (): Promise<Staff> => {
-  if (sampleMode) return { id: "sample-school", name: "School office", role: "admin", active: true };
+  if (sampleMode) return { id: "sample-school", name: "School office", role: "admin", active: true, position: "office", title: "School office" };
   const staff = await requireStaff();
   if (staff.role !== "admin") redirect("/teacher");
   return staff;

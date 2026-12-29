@@ -1,5 +1,6 @@
 "use client";
 
+import { ABOUT_POSITION } from "@/lib/positions";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -27,6 +28,7 @@ function Part({ title, text, children }: { title: string; text?: string; childre
   );
 }
 
+/** teachers are only those who may get this job. Whoever has it now stays in the list. */
 function TeacherSelect({ id, label, value, teachers, onChange }: {
   id: string; label: string; value: string | null; teachers: SchoolTeacher[]; onChange: (id: string | null) => void;
 }) {
@@ -35,7 +37,7 @@ function TeacherSelect({ id, label, value, teachers, onChange }: {
       <Select id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
         <option value="">Choose later</option>
         {teachers.filter((t) => t.active || t.id === value).map((t) => (
-          <option key={t.id} value={t.id}>{t.name}{t.active ? "" : " (turned off)"}</option>
+          <option key={t.id} value={t.id}>{t.name}{t.position === "teacher" ? "" : `, ${ABOUT_POSITION[t.position].label}`}{t.active ? "" : " (turned off)"}</option>
         ))}
       </Select>
     </Field>
@@ -111,7 +113,7 @@ export function ClassDialog({ item, school: { classes, teachers }, onClose }: { 
               <Field id="class-room" label="Room (optional)">
                 <Input id="class-room" maxLength={30} autoComplete="off" placeholder="Room 12" value={form.room} onChange={(e) => set({ room: e.target.value })} className={BOX} />
               </Field>
-              <TeacherSelect id="class-teacher" label="Class teacher (optional)" value={form.classTeacher} teachers={teachers} onChange={(classTeacher) => set({ classTeacher })} />
+              <TeacherSelect id="class-teacher" label="Class teacher (optional)" value={form.classTeacher} teachers={teachers.filter((t) => ABOUT_POSITION[t.position].canLead || t.id === form.classTeacher)} onChange={(classTeacher) => set({ classTeacher })} />
               {exists ? <p role="alert" className="col-span-full text-sm text-[#b02a2d]">{name} already exists. Choose another class or section.</p> : null}
             </div>
 
@@ -123,10 +125,10 @@ export function ClassDialog({ item, school: { classes, teachers }, onClose }: { 
                   </label>
                 ))}
               </div>
-              {teachers.length === 0 ? <p className="mt-4 text-sm text-[#586478]">There are no teachers yet. Add them on the Teachers page.</p> : (
+              {teachers.length === 0 ? <p className="mt-4 text-sm text-[#586478]">There are no teachers yet. Add them on the Staff page.</p> : (
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 md:grid-cols-4">
                   {form.taught.map((subject) => (
-                    <TeacherSelect key={subject} id={`teacher-${subject.replace(/ /g, "-")}`} label={`${subject} teacher`} value={form.subjects[subject]} teachers={teachers} onChange={(id) => set({ subjects: { ...form.subjects, [subject]: id } })} />
+                    <TeacherSelect key={subject} id={`teacher-${subject.replace(/ /g, "-")}`} label={`${subject} teacher`} value={form.subjects[subject]} teachers={teachers.filter((t) => ABOUT_POSITION[t.position].portal === "teacher" || t.id === form.subjects[subject])} onChange={(id) => set({ subjects: { ...form.subjects, [subject]: id } })} />
                   ))}
                 </div>
               )}

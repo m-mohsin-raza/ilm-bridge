@@ -19,7 +19,7 @@ export async function login(page: "school" | "teacher", email: string, password:
   if (!input.success) return WRONG;
   if (sampleMode) {
     if (input.data.password === "wrong") return WRONG; // to see the red message
-    redirect(page === "school" ? "/school" : "/teacher");
+    redirect(page === "school" ? "/school/overview" : "/teacher");
   }
 
   let portal = "/teacher";
@@ -45,7 +45,7 @@ export async function login(page: "school" | "teacher", email: string, password:
       await auth.signOut({ scope: "local" });
       return problem;
     }
-    if (staff?.role === "admin") portal = "/school";
+    if (staff?.role === "admin") portal = "/school/overview";
     if (data.user?.app_metadata.first_password) portal = FIRST_PASSWORD;
   } catch (error) {
     console.error("Login failed:", error);
@@ -82,7 +82,7 @@ export async function saveFirstPassword(password: string): Promise<string> {
   }
   // A new login, because the old one still says that the password must be changed.
   const login = await auth.signInWithPassword({ email, password: checked.data });
-  redirect(login.error ? "/login/teacher" : "/teacher");
+  redirect(login.error ? "/login" : "/teacher");
 }
 
 async function signOut(): Promise<void> {

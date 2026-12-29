@@ -16,12 +16,14 @@ Small schools struggle to keep parents informed. School software is expensive, a
 - **Class list:** the class teacher adds students with a short form: class, name, roll number, parent, WhatsApp number and language. Marks and attendance can also be typed for one student.
 - **Register photo to data:** the teacher photographs a handwritten attendance or marks register and AI reads it.
 - **Excel upload:** marks or attendance from an Excel or CSV sheet. The app matches each student, and the teacher checks the table before saving.
-- **School overview:** attendance, marks, weak topics and students at risk for every class on one page.
+- **Dashboards:** the school sees attendance, class sizes, marks, staff and lessons as charts. The teacher sees the same for one class. The parent sees one simple chart of the child's test marks.
+- **Staff positions:** principal, vice principal, head of department, senior teacher, teacher, junior teacher and intern. The principal opens the school portal. An intern can enter marks but cannot lead a class or write to parents.
 - **Fee reminders:** the school adds a fee, parents see it on their page, and a reminder goes out on WhatsApp or as a free phone alert. Teachers do not see fees.
 - **AI explanation:** each parent gets a short personal update in Urdu or English that explains the marks and gives one tip.
 - **Weak-topic analysis:** AI finds the topics each child struggles with.
 - **Voice notes in Urdu and English:** for parents who cannot read the message.
 - **Teacher approval:** the teacher reviews every message before it is sent.
+- **Automatic WhatsApp (needs Meta keys):** approved messages go out from the school's own number, and the teacher sees sent, delivered, read or failed. Without the keys, the teacher opens WhatsApp and taps send.
 - **Parent dashboard link:** a private page with the child's attendance and marks, no app or login.
 
 ## Tech stack
@@ -40,8 +42,10 @@ Open http://localhost:3000/login. Without keys the app runs in sample mode, with
 
 To use a real database and AI:
 1. Copy `.env.example` to `.env.local` and fill in the keys.
-2. In the Supabase SQL Editor, run the files in `db/`: `schema.sql`, then `002-teacher-login.sql`, then `003-voice-notes.sql`, then `004-school-portal.sql`, then `005-student-records.sql`, then `006-parent-link-and-replies.sql`, then `007-phone-alerts.sql`, then `008-notices-and-notes.sql`, then `009-teacher-details.sql`, then `010-weekly-check.sql`, then `011-fees.sql`, then `012-school-details.sql`.
-3. Run `npm run data:seed`, then `npm run teacher:create` and `npm run school:create`.
+2. In the Supabase SQL Editor, run the files in `db/`: `schema.sql`, then `002-teacher-login.sql`, then `003-voice-notes.sql`, then `004-school-portal.sql`, then `005-student-records.sql`, then `006-parent-link-and-replies.sql`, then `007-phone-alerts.sql`, then `008-notices-and-notes.sql`, then `009-teacher-details.sql`, then `010-weekly-check.sql`, then `011-fees.sql`, then `012-school-details.sql`, then `013-positions-and-whatsapp.sql`.
+3. Run `npm run data:seed`, then `npm run teacher:create` and `npm run school:create`. For more classes and staff, run `npm run data:school`.
+
+Automatic WhatsApp is optional. In Meta's WhatsApp Manager, make a template named `ilm_student_update` in English (`en`) and Urdu (`ur`) with four values: teacher, class, message and link, for example "Assalam-o-Alaikum. This is {{1}}, the teacher of {{2}}. {{3}} See marks and attendance here: {{4}} Thank you." Then fill in the `WHATSAPP_` keys, and set the webhook address to `/api/whatsapp` with the `messages` field on.
 
 To check the code: `npm run test:numbers`, `npm run test:scan`, `npm run test:sheet`, `npm run test:school`, `npm run test:messages` (no keys needed), then `npm run lint` and `npm run build`.
 

@@ -2,6 +2,7 @@ import "server-only";
 import { isAuthApiError } from "@supabase/supabase-js";
 import { randomInt } from "node:crypto";
 import { SUBJECTS, type Subject } from "./subjects";
+import { ABOUT_POSITION, roleOf, type Position } from "./positions";
 import type { Assignment, CheckedClass, School, SchoolResult, TeacherDetails } from "./school";
 import { insertStudents } from "./school-students";
 import type { NewStudentRow } from "./student-list";
@@ -18,6 +19,7 @@ function check(step: string, error: { message: string } | null) {
 
 const DUPLICATE = "23505";
 const STILL_USED = "23503";
+const OFFICE = "office"; // the school's own login. It is not a person, so it is never listed or changed here
 
 /** Easy to read aloud and type: no 0/O or 1/l/I. */
 function newPassword(): string {
@@ -30,7 +32,7 @@ export async function readSchool(): Promise<School> {
   const [classes, subjects, teachers] = await Promise.all([
     db.from("classes").select("id, name, teacher_id, room, subjects, timetable, students(count)").eq("students.status", "active"),
     db.from("class_subjects").select("class_id, subject, teacher_id"),
-    db.from("staff").select("user_id, name, email, phone, active, qualification, experience_years, joining_date, date_of_birth, address, emergency_phone").eq("role", "teacher").order("name"),
+    db.from("staff").select("user_id, name, email, phone, active, qualification, experience_years, joining_date, date_of_birth, address, emergency_phone, position, department, responsibilities").neq("position", OFFICE).order("name"),
   ]);
   check("read the classes", classes.error);
   check("read the subjects", subjects.error);
@@ -58,6 +60,9 @@ export async function readSchool(): Promise<School> {
       name: t.name,
       email: t.email,
       phone: showPhone(t.phone),
+      position: t.position as Position,
+      department: t.department ?? "",
+      responsibilities: t.responsibilities ?? "",
       qualification: t.qualification ?? "",
       experience: t.experience_years?.toString() ?? "",
       joiningDate: t.joining_date ?? "",
@@ -111,11 +116,13 @@ export async function removeClass(id: string): Promise<SchoolResult> {
 export async function saveAssignment(classId: string, { classTeacher, subjects }: Assignment): Promise<SchoolResult> {
   const db = createDb();
   const chosen = [...new Set([classTeacher, ...Object.values(subjects)].filter((id) => id !== null))];
-  const { data: teachers, error } = await db.from("staff").select("user_id, name").eq("role", "teacher").in("user_id", chosen);
+  const { data: teachers, error } = await db.from("staff").select("user_id, name, position").eq("role", "teacher").in("user_id", chosen);
   check("read the teachers", error);
   if (teachers!.length !== chosen.length) return { ok: false, error: "One of these teachers no longer exists. Open the page again." };
 
-  const name = teachers!.find((t) => t.user_id === classTeacher)?.name ?? null;
+  const leader = teachers!.find((t) => t.user_id === classTeacher);
+  if (leader && !ABOUT_POSITION[leader.position as Position].canLead) return { ok: false, error: `${leader.name} is an intern, and an intern cannot be a class teacher.` };
+  const name = leader?.name ?? null;
   const updated = await db.from("classes").update({ teacher_id: classTeacher, teacher_name: name }).eq("id", classId).select("id");
   check("save the class teacher", updated.error);
   if (updated.data!.length === 0) return { ok: false, error: "This class no longer exists. Open the page again." };
@@ -134,8 +141,9 @@ export async function saveAssignment(classId: string, { classTeacher, subjects }
   return { ok: true };
 }
 
-const detailColumns = ({ name, phone, qualification, address, experience, joiningDate, dateOfBirth, emergencyPhone }: TeacherDetails) => ({
-  name, phone, qualification, address,
+const detailColumns = ({ name, phone, position, department, responsibilities, qualification, address, experience, joiningDate, dateOfBirth, emergencyPhone }: TeacherDetails) => ({
+  name, phone, position, department, responsibilities, qualification, address,
+  role: roleOf(position),
   experience_years: experience,
   joining_date: joiningDate,
   date_of_birth: dateOfBirth,
@@ -153,7 +161,7 @@ export async function insertTeacher(teacher: TeacherDetails & { email: string })
   if (isAuthApiError(error) && error.code === "email_exists") return { ok: false, error: "This email already has an account." };
   check("make the login", error);
 
-  const saved = await db.from("staff").insert({ user_id: data.user!.id, email: teacher.email, ...detailColumns(teacher), role: "teacher" });
+  const saved = await db.from("staff").insert({ user_id: data.user!.id, email: teacher.email, ...detailColumns(teacher) });
   if (saved.error) await db.auth.admin.deleteUser(data.user!.id); // so the same email can be tried again
   check("save the teacher", saved.error);
   return { ok: true, password };
@@ -161,30 +169,46 @@ export async function insertTeacher(teacher: TeacherDetails & { email: string })
 
 async function updateTeacher(id: string, change: ReturnType<typeof detailColumns> | { active: boolean }): Promise<void> {
   const db = createDb();
-  const { data, error } = await db.from("staff").update(change).eq("user_id", id).eq("role", "teacher").select("user_id");
+  const { data, error } = await db.from("staff").update(change).eq("user_id", id).neq("position", OFFICE).select("user_id");
   check("save the teacher", error);
   if (data!.length === 0) throw new Error("There is no such teacher.");
 }
 
 export const switchTeacher = (id: string, active: boolean) => updateTeacher(id, { active });
 
-export async function changeTeacher(id: string, details: TeacherDetails): Promise<void> {
+/** A new position may open another portal, so it must fit the classes this person has now. */
+export async function changeTeacher(id: string, details: TeacherDetails): Promise<SchoolResult> {
+  const { portal, canLead, label } = ABOUT_POSITION[details.position];
+  const work = await readWork(id);
+  if (portal === "school" && work.leads + work.teaches > 0) return { ok: false, error: `A ${label.toLowerCase()} works in the school portal. Give the classes and subjects to someone else first.` };
+  if (!canLead && work.leads > 0) return { ok: false, error: `An ${label.toLowerCase()} cannot be a class teacher. Give the class to someone else first.` };
   await updateTeacher(id, detailColumns(details));
   const renamed = await createDb().from("classes").update({ teacher_name: details.name }).eq("teacher_id", id);
   check("save the name on the classes", renamed.error);
+  return { ok: true };
+}
+
+/** How many classes this person leads and how many subjects they teach. */
+async function readWork(id: string): Promise<{ leads: number; teaches: number }> {
+  const db = createDb();
+  const [own, taught] = await Promise.all([
+    db.from("classes").select("id").eq("teacher_id", id),
+    db.from("class_subjects").select("subject").eq("teacher_id", id),
+  ]);
+  check("read the classes of the teacher", own.error ?? taught.error);
+  return { leads: own.data!.length, teaches: taught.data!.length };
 }
 
 /** Only a teacher without a class, so a class is never left alone by accident. Marks and messages stay. */
 export async function removeTeacher(id: string): Promise<SchoolResult> {
   const db = createDb();
-  const [person, own, taught] = await Promise.all([
-    db.from("staff").select("user_id").eq("user_id", id).eq("role", "teacher").maybeSingle(),
-    db.from("classes").select("id").eq("teacher_id", id).limit(1),
-    db.from("class_subjects").select("subject").eq("teacher_id", id).limit(1),
+  const [person, work] = await Promise.all([
+    db.from("staff").select("user_id").eq("user_id", id).neq("position", OFFICE).maybeSingle(),
+    readWork(id),
   ]);
-  check("read the teacher", person.error ?? own.error ?? taught.error);
+  check("read the teacher", person.error);
   if (!person.data) return { ok: false, error: "This teacher no longer exists." };
-  if (own.data!.length + taught.data!.length > 0) return { ok: false, error: "Give this teacher's classes and subjects to someone else first." };
+  if (work.leads + work.teaches > 0) return { ok: false, error: "Give this teacher's classes and subjects to someone else first." };
   const { error } = await db.auth.admin.deleteUser(id); // the database deletes the staff row with it
   check("delete the teacher", error);
   return { ok: true };
@@ -192,7 +216,7 @@ export async function removeTeacher(id: string): Promise<SchoolResult> {
 
 export async function resetPassword(id: string): Promise<string> {
   const db = createDb();
-  const { data, error } = await db.from("staff").select("user_id").eq("user_id", id).eq("role", "teacher").maybeSingle();
+  const { data, error } = await db.from("staff").select("user_id").eq("user_id", id).neq("position", OFFICE).maybeSingle();
   check("read the teacher", error);
   if (!data) throw new Error("There is no such teacher.");
   const password = newPassword();

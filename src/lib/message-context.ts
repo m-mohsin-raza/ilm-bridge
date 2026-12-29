@@ -6,6 +6,7 @@ import { databaseStore } from "./message-store";
 import { alertParents } from "./phone-alerts";
 import { sampleMode } from "./sample-mode";
 import { speak, storedVoices } from "./voice";
+import { sendWhatsApp, whatsappReady } from "./whatsapp";
 
 /** The address parents open: the main site, or the address that is open now on a laptop or a Vercel test link. */
 async function siteUrl(): Promise<string> {
@@ -23,5 +24,5 @@ export async function messageContext(): Promise<MessageContext> {
     const { sampleStore, sampleVoices, sampleWrite } = await import("./sample-messages");
     return { ...base, store: sampleStore, write: sampleWrite, voices: sampleVoices };
   }
-  return { ...base, store: databaseStore(teacher.classId), write: writeWithGemini, voices: storedVoices(), alert: alertParents };
+  return { ...base, store: databaseStore(teacher.classId), write: writeWithGemini, voices: storedVoices(), alert: alertParents, ...(whatsappReady ? { whatsapp: sendWhatsApp } : {}) };
 }

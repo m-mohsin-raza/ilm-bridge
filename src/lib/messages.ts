@@ -4,6 +4,7 @@ import { z } from "zod";
 import { LOW_ATTENDANCE_BELOW, shortName, topicKey, type studentResults } from "./calculate";
 import { todayInPakistan } from "./register";
 import type { Lang, Message, Reply } from "./types";
+import type { WhatsAppStatus } from "./whatsapp-message";
 
 type Results = ReturnType<typeof studentResults>;
 type Facts = Message["facts"];
@@ -21,6 +22,9 @@ export type MessageRow = {
   created_at: string;
   reply?: Reply | null;
   alerted_at?: string | null;
+  wa_id?: string | null;
+  wa_status?: WhatsAppStatus | null; // null: not sent by the app
+  wa_error?: string | null;
   noticed?: string | null; // by the weekly check, one reason on each line
 };
 

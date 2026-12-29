@@ -2,7 +2,7 @@
 // Needs no keys, internet or database. Run: npm run test:numbers
 
 import assert from "node:assert/strict";
-import { attendancePercent, classResults, percent, shortName, studentResults, studentStatus, topicResults, type Quiz } from "../src/lib/calculate";
+import { attendancePercent, attendanceTrend, classResults, percent, shortName, studentResults, studentStatus, subjectMarks, topicResults, weeklyMarks, type Quiz } from "../src/lib/calculate";
 import { classFindings } from "../src/lib/findings";
 import { feeForm, feeReminder } from "../src/lib/fees";
 import { schoolOverview } from "../src/lib/overview";
@@ -150,6 +150,14 @@ check("fees: the reminder is in the parent's language and knows if the date has 
   assert.match(feeReminder(fee, "en", "2027-01-10"), /January fee for Ali is not paid yet[^]*Rs 3,000\nPlease pay by 10 January\./);
   assert.match(feeReminder(fee, "en", "2027-01-11"), /It was due on 10 January/);
   assert.match(feeReminder(fee, "ur", "2027-01-11"), /3,000 روپے[^]*گزر چکی ہے: اتوار 10 جنوری/);
+});
+check("charts: attendance by day, marks by subject and by week", () => {
+  const trend = attendanceTrend([{ days: days("PPA") }, { days: days("PA") }, { days: days("PP") }, { days: days("PP") }]);
+  assert.deepEqual(trend.map((d) => [d.date, d.percent, d.marked]), [["2026-01-01", 100, 4], ["2026-01-02", 75, 4]]); // the third day has one student only
+  assert.deepEqual(attendanceTrend([]), []);
+  assert.deepEqual(subjectMarks([quiz("A", 5), quiz("B", 10), quiz("C", 9, 10, "Urdu")]), [{ subject: "Urdu", percent: 90 }, { subject: "Maths", percent: 75 }]);
+  // Sunday belongs to the week before.
+  assert.deepEqual(weeklyMarks([quiz("A", 8, 10, "Maths", "2026-12-07"), quiz("A", 4, 10, "Maths", "2026-12-06"), quiz("B", 6, 10, "Urdu", "2026-12-01")]), [{ date: "2026-11-30", percent: 50, quizzes: 2 }, { date: "2026-12-07", percent: 80, quizzes: 1 }]);
 });
 
 console.log(`\nAll ${count} checks passed.`);

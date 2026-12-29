@@ -2,6 +2,7 @@ import type { ParentFee } from "./fees";
 import type { Notice, StudyNote } from "./share";
 import type { Subject } from "./subjects";
 import type { Timetable } from "./timetable";
+import type { WhatsAppStatus } from "./whatsapp-message";
 
 export type Lang = "ur" | "en";
 export type Attendance = "present" | "absent" | "leave";
@@ -28,6 +29,7 @@ export type ClassPage = {
     days: Day[]; average: number | null; weakTopics: Topic[]; status: Status;
   }[];
   weakestTopics: { topic: string; subject: string; students: string[] }[];
+  subjects: { subject: string; percent: number }[]; // marks of the class, best first
 };
 
 /** What one check found. Problems that were already in a message are left out. */
@@ -86,6 +88,7 @@ export type Message = {
   waLink: string | null;          // null until the teacher approves
   parentLink: string;
   reply: Reply | null;
+  whatsapp: { status: WhatsAppStatus; error: string | null } | null; // null: not sent by the app itself
   alerted: boolean;               // an alert for it went to the parent's phone
 };
 
@@ -102,6 +105,7 @@ export type ParentPage = {
   message: { id: string; reply: Reply | null; summary: string; tip: string | null; voiceUrl: string | null; approvedAt: string | null } | null;
   attendancePercent: number | null; average: number | null;
   topics: Topic[]; days: Day[];
+  progress: { date: string; percent: number; quizzes: number }[]; // marks of each week, oldest first
   updates: ParentUpdate[]; // newest first
   notices: Notice[];       // for the whole class
   timetable: Timetable;    // empty if the school has not made one

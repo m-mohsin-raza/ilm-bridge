@@ -1,5 +1,5 @@
 import "server-only";
-import { classResults, studentResults } from "./calculate";
+import { classResults, studentResults, subjectMarks } from "./calculate";
 import { createDb } from "./supabase/server";
 import type { Teacher } from "./auth";
 import type { Attendance, ClassPage, Lang, StudentPage } from "./types";
@@ -125,12 +125,14 @@ export async function readClassPage(teacher: Teacher): Promise<ClassPage> {
     teacher.isClassTeacher ? readMessageCounts(teacher.classId) : NO_MESSAGES,
     teacher.isClassTeacher ? readLastCheck(teacher.classId) : null,
   ]);
-  const part = toClassPart(visibleRecords(records, teacher));
+  const visible = visibleRecords(records, teacher);
+  const part = toClassPart(visible);
   return {
     className: teacher.className,
     teacherName: teacher.name,
     ...part,
     ...counts,
+    subjects: subjectMarks(visible.flatMap((r) => results(r).quizzes)),
     // The timer rings only on the live site.
     weeklyCheck: { last, isAutomatic: process.env.VERCEL_ENV === "production" && Boolean(process.env.CRON_SECRET) },
     toWrite: !teacher.isClassTeacher ? [] : part.students

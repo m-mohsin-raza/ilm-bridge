@@ -10,13 +10,13 @@ import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
 import { VoicePlayer } from "@/components/voice-player";
 import { WriteMessagesPanel } from "@/components/write-messages-panel";
 import { NewParentLink } from "@/components/new-parent-link";
-import { approveMessage, changeLanguage, makeVoice, markOpened, markTalked, resetParentLink, saveMessageEdit, skipMessage } from "@/lib/actions";
+import { approveMessage, changeLanguage, makeVoice, markOpened, markTalked, resetParentLink, saveMessageEdit, sendOnWhatsApp, skipMessage } from "@/lib/actions";
 import { shortName } from "@/lib/calculate";
 import type { Lang, Message } from "@/lib/types";
 import { canSend, SendMany } from "./send-many";
 
 type Kind = Message["kind"];
-type Task = "approve" | "talked" | "language" | "save" | "skip" | "voice";
+type Task = "approve" | "send" | "talked" | "language" | "save" | "skip" | "voice";
 
 const isApproved = (message: Message) => message.status === "approved" || message.status === "sent";
 const textStyle = (language: Lang) => (language === "ur" ? "text-right font-urdu leading-[2.2]" : "text-left leading-7");
@@ -38,13 +38,17 @@ function BackArrow() {
   return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5"><path d="m12.5 4.5-6 5.5 6 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
+const WHATSAPP_TAG = { sending: "Sending", sent: "Sent", delivered: "Delivered", read: "Read", failed: "Not sent" };
+
 function ApprovedTag({ message }: { message: Message }) {
   if (!isApproved(message)) return null;
   if (message.reply === "talk") return <span className="shrink-0 rounded-md bg-[#ffeed3] px-2.5 py-1 text-xs font-medium text-[#8a5200]">Wants to talk</span>;
   if (message.reply) return <span className="shrink-0 rounded-md bg-[#e1f7e7] px-2.5 py-1 text-xs font-medium text-[#1b683e]">{message.reply === "talked" ? "You talked" : "Parent understood"}</span>;
+  if (message.whatsapp?.status === "failed") return <span className="shrink-0 rounded-md bg-[#feebe9] px-2.5 py-1 text-xs font-medium text-[#b02a2d]">Not sent</span>;
+  const byApp = message.whatsapp && WHATSAPP_TAG[message.whatsapp.status];
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#e1f7e7] px-2.5 py-1 text-xs font-medium text-[#1b683e]">
-      {message.status === "sent" ? "Opened in WhatsApp" : message.alerted ? "Alert sent" : "Approved"}
+      {byApp ? byApp : message.status === "sent" ? "Opened in WhatsApp" : message.alerted ? "Alert sent" : "Approved"}
     </span>
   );
 }
@@ -85,7 +89,8 @@ function SendingTo({ message }: { message: Message }) {
   );
 }
 
-export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; toWrite: string[]; openId: string | null }) {
+/** automatic: the school has connected its own WhatsApp number, so the app can send by itself. */
+export function MessagesView({ latest, toWrite, openId, automatic }: { latest: Message[]; toWrite: string[]; openId: string | null; automatic: boolean }) {
   // The server sends a new list after every action. Between those, a changed message is replaced here.
   const [seen, setSeen] = useState(latest);
   const [messages, setMessages] = useState(latest);
@@ -311,11 +316,15 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
             {approved ? (
               <>
                 <div className={bar}>
-                  {message.waLink ? <a href={message.waLink} target="_blank" rel="noreferrer" onClick={() => openedInWhatsApp(message)} className={`inline-flex items-center justify-center gap-2 bg-[#1957d2] font-medium text-white hover:bg-[#1448b0] ${barButton}`}><PlaneIcon />Open WhatsApp</a> : null}
+                  {automatic && message.status === "approved" && message.waLink ? (
+                    <Button type="button" disabled={busy} onClick={() => void run("send", async () => (await sendOnWhatsApp([message.id])).forEach(replace))} className={barButton}><PlaneIcon />{task === "send" ? "Sending..." : "Send on WhatsApp"}</Button>
+                  ) : null}
+                  {message.waLink ? <a href={message.waLink} target="_blank" rel="noreferrer" onClick={() => openedInWhatsApp(message)} className={`inline-flex items-center justify-center gap-2 font-medium ${automatic ? "border border-[#cdd3df] bg-white text-[#131f35] hover:bg-[#f7f9fd]" : "bg-[#1957d2] text-white hover:bg-[#1448b0]"} ${barButton}`}>{automatic ? null : <PlaneIcon />}Open WhatsApp</a> : null}
                   <Button type="button" variant="outline" disabled={busy} onClick={() => setEdit({ summary: message.summary, tip: message.tip ?? "" })} className={barButton}><PencilIcon /><span>Edit<span className="hidden md:inline"> again</span></span></Button>
                   {renderDelete(message)}
                 </div>
-                <p className="mt-3 text-sm text-[#586478]">{message.alerted ? "The parent's phone got an alert for this message. " : ""}{message.waLink ? "WhatsApp opens with this message ready. You tap send there." : "This parent has no WhatsApp number saved. Ask your school office to add it."}</p>
+                {message.whatsapp?.status === "failed" ? <p role="alert" className="mt-3 text-sm text-[#b02a2d]">{message.whatsapp.error}</p> : null}
+                <p className="mt-3 text-sm text-[#586478]">{message.alerted ? "The parent's phone got an alert for this message. " : ""}{message.waLink ? (automatic ? "Send on WhatsApp uses the school's number. Open WhatsApp uses your own." : "WhatsApp opens with this message ready. You tap send there.") : "This parent has no WhatsApp number saved. Ask your school office to add it."}</p>
               </>
             ) : (
               <>
@@ -339,14 +348,14 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
   if (sendMany) {
     return (
       <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
-        <SendMany messages={list} onApproved={(approved) => approved.forEach(replace)} onOpened={openedInWhatsApp} onClose={() => { setSendMany(false); setOpenOnPhone(false); }} />
+        <SendMany messages={list} automatic={automatic} onApproved={(approved) => approved.forEach(replace)} onOpened={openedInWhatsApp} onClose={() => { setSendMany(false); setOpenOnPhone(false); }} />
       </main>
     );
   }
 
   return (
     <main className="min-h-[calc(100svh-68px)] bg-white pb-36 md:pb-10">
-      <div className="mx-auto grid max-w-[1280px] gap-8 px-[22px] pt-5 md:grid-cols-[230px_minmax(0,1fr)] md:pt-8 lg:grid-cols-[270px_minmax(0,1fr)_260px]">
+      <div className="mx-auto grid max-w-[1280px] gap-8 px-[22px] pt-5 md:grid-cols-[230px_minmax(0,1fr)] md:pt-8 min-[1440px]:grid-cols-[270px_minmax(0,1fr)_260px]">
         <section className={`min-w-0 ${phoneDetail ? "hidden md:block" : ""}`}>
           <div className="mb-5 flex items-center gap-3">
             <Link href="/teacher" aria-label="Back to the class" className="-ml-2 p-2 text-[#1957d2] md:hidden"><BackArrow /></Link>
@@ -392,7 +401,7 @@ export function MessagesView({ latest, toWrite, openId }: { latest: Message[]; t
         <div className={`min-w-0 ${phoneDetail ? "" : "hidden md:block"}`}>{selected ? renderMessage(selected) : null}</div>
 
         {selected ? (
-          <aside className={`min-w-0 md:col-start-2 lg:col-start-3 ${phoneDetail && !edit ? "" : "hidden md:block"}`}>
+          <aside className={`min-w-0 md:col-start-2 min-[1440px]:col-start-3 ${phoneDetail && !edit ? "" : "hidden md:block"}`}>
             {isApproved(selected) && !edit ? <SendingTo message={selected} /> : <Facts message={selected} />}
           </aside>
         ) : null}

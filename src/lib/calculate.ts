@@ -73,6 +73,52 @@ export function studentResults(records: { days: Day[]; quizzes: Quiz[] }) {
   };
 }
 
+/** Marks of each subject together, best first. */
+export function subjectMarks(quizzes: Quiz[]): { subject: string; percent: number }[] {
+  return [...new Set(quizzes.map((q) => q.subject))]
+    .flatMap((subject) => {
+      const result = marksPercent(quizzes.filter((q) => q.subject === subject));
+      return result === null ? [] : [{ subject, percent: result }];
+    })
+    .sort((a, b) => b.percent - a.percent || a.subject.localeCompare(b.subject));
+}
+
+const TREND_DAYS = 15;
+
+/** Present students on each of the last school days, in %. A day that only a few students have is left out. */
+export function attendanceTrend(students: { days: Day[] }[]): { date: string; percent: number; present: number; marked: number }[] {
+  const perDay = new Map<string, { present: number; marked: number }>();
+  for (const { date, status } of students.flatMap((s) => s.days)) {
+    const day = perDay.get(date) ?? { present: 0, marked: 0 };
+    perDay.set(date, { present: day.present + Number(status === "present"), marked: day.marked + 1 });
+  }
+  const most = Math.max(0, ...[...perDay.values()].map((d) => d.marked));
+  return [...perDay]
+    .filter(([, d]) => d.marked >= most / 3)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-TREND_DAYS)
+    .map(([date, d]) => ({ date, ...d, percent: percent(d.present, d.marked)! }));
+}
+
+const TREND_WEEKS = 8;
+
+/** Marks of one student in each week with a quiz, oldest first. date is the Monday of that week. */
+export function weeklyMarks(quizzes: Quiz[]): { date: string; percent: number; quizzes: number }[] {
+  const monday = (date: string) => {
+    const d = new Date(`${date}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    return d.toISOString().slice(0, 10);
+  };
+  return [...new Set(quizzes.map((q) => monday(q.date)))]
+    .sort()
+    .slice(-TREND_WEEKS)
+    .flatMap((date) => {
+      const week = quizzes.filter((q) => monday(q.date) === date);
+      const result = marksPercent(week);
+      return result === null ? [] : [{ date, percent: result, quizzes: week.length }];
+    });
+}
+
 type ClassStudent = ClassPage["students"][number];
 const STATUS_ORDER: Record<Status, number> = { at_risk: 0, needs_help: 1, on_track: 2 };
 

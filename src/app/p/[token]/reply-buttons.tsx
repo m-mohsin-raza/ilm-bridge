@@ -10,7 +10,7 @@ const TEXT = {
 };
 
 /** Two buttons under a message, so a parent can answer without typing. preview: the teacher is only looking. */
-export function ReplyButtons({ token, messageId, saved, language, preview, onNavy = false }: { token: string; messageId: string; saved: Reply | null; language: Lang; preview: boolean; onNavy?: boolean }) {
+export function ReplyButtons({ token, messageId, saved, language, preview }: { token: string; messageId: string; saved: Reply | null; language: Lang; preview: boolean }) {
   const [reply, setReply] = useState(saved === "talked" ? "talk" : saved);
   const [state, setState] = useState<"ready" | "saving" | "failed">("ready");
   const text = TEXT[language];
@@ -27,8 +27,8 @@ export function ReplyButtons({ token, messageId, saved, language, preview, onNav
     }
   }
 
-  const chosen = onNavy ? "border-white bg-white text-[#0c2d6f]" : "border-[#0c2d6f] bg-[#0c2d6f] text-white";
-  const open = onNavy ? "border-[#8fa9da] text-white" : "border-[#c98a8c] text-[#131f35]";
+  const chosen = "border-[#0c2d6f] bg-[#0c2d6f] text-white";
+  const open = "border-[#8e9ab0] text-[#131f35]";
   return (
     <div className="mt-4">
       <div className="flex flex-wrap gap-2">

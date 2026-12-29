@@ -2,14 +2,15 @@ import "server-only";
 import { connection } from "next/server";
 import { z } from "zod";
 import { requireAdmin, requireTeacher } from "./auth";
-import { readClassPage, readStudentPage, toClassPart, toStudentPage } from "./class-data";
+import { readClassPage, readStudentPage, results, toClassPart, toStudentPage } from "./class-data";
 import { messageContext } from "./message-context";
 import { listMessages } from "./message-data";
 import { readParentPage, toParentPage } from "./parent-data";
 import { readFees } from "./fee-data";
 import type { FeesPage } from "./fees";
-import { schoolOverview, type Overview } from "./overview";
-import { readOverview } from "./overview-data";
+import { subjectMarks } from "./calculate";
+import { schoolOverview } from "./overview";
+import { readOverview, type SchoolNumbers } from "./overview-data";
 import { todayInPakistan } from "./register";
 import { sampleMode } from "./sample-mode";
 import { readClassList, readScanForm, toScanForm } from "./scan-data";
@@ -44,6 +45,7 @@ export async function getClassPage(): Promise<ClassPage> {
       messagesToReview: drafts.length,
       parentsToTalk: 0,
       absentToReview: drafts.filter((m) => m.kind === "absence").length,
+      subjects: subjectMarks(sampleRecords().flatMap((r) => results(r).quizzes)),
       weeklyCheck: { last: null, isAutomatic: false },
       toWrite: [],
     };
@@ -133,15 +135,15 @@ export async function getSchool(): Promise<School> {
   const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
   const all = (teacher: string | null) => ({ ...NO_TEACHERS, Maths: teacher, English: teacher, Urdu: teacher, Science: teacher });
   const more = { room: "", taught: USUAL_SUBJECTS, timetable: [] };
-  const details = { phone: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", address: "", emergencyPhone: "" };
+  const details = { phone: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", address: "", emergencyPhone: "", department: "", responsibilities: "" };
   return {
     classes: [
       { id: SAMPLE_CLASS, name: "Class 6-A", students: 20, classTeacher: id(3), subjects: { ...all(id(3)), Maths: id(4) }, ...more },
       { id: id(2), name: "Class 6-B", students: 0, classTeacher: null, subjects: all(null), ...more },
     ],
     teachers: [
-      { id: id(3), name: "Miss Ayesha", email: "ayesha@school.example", active: true, ...details },
-      { id: id(4), name: "Sir Bilal", email: "bilal@school.example", active: true, ...details },
+      { id: id(3), name: "Miss Ayesha", email: "ayesha@school.example", active: true, position: "senior_teacher", ...details },
+      { id: id(4), name: "Sir Bilal", email: "bilal@school.example", active: true, position: "teacher", ...details },
     ],
   };
 }
@@ -176,12 +178,13 @@ export async function getProfile(id: string) {
 }
 
 /** The whole school on one page. */
-export async function getOverview(): Promise<Overview> {
+export async function getOverview(): Promise<SchoolNumbers> {
   await requireAdmin();
   await connection(); // "today" must be fresh
   if (!sampleMode) return readOverview();
   const { sampleRecords } = await import("./sample-class");
-  return schoolOverview([{ id: SAMPLE_CLASS, name: "Class 6-A", teacherName: "Miss Ayesha", drafts: 0, toTalk: 0, ...toClassPart(sampleRecords()) }], todayInPakistan());
+  const overview = schoolOverview([{ id: SAMPLE_CLASS, name: "Class 6-A", teacherName: "Miss Ayesha", drafts: 0, toTalk: 0, ...toClassPart(sampleRecords()) }], todayInPakistan());
+  return { ...overview, subjects: subjectMarks(sampleRecords().flatMap((r) => results(r).quizzes)) };
 }
 
 /** All fees. Only for the school. */

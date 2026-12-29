@@ -7,19 +7,20 @@ import { Input } from "@/components/ui/input";
 import type { School, SchoolTeacher, TeacherForm } from "@/lib/school";
 import { addTeacher, deleteTeacher, editTeacher, newTeacherPassword, setTeacherActive } from "@/lib/school-actions";
 import { mobileNumber } from "@/lib/new-student";
-import { SUBJECTS } from "@/lib/subjects";
-import { BOX, ErrorText, Field, TEXT_BUTTON } from "../form-parts";
+import { ABOUT_POSITION, POSITIONS, positionLabel, type Position } from "@/lib/positions";
+import { staffRows } from "@/lib/staff";
+import { BOX, ErrorText, Field, Select, TEXT_BUTTON } from "../form-parts";
 import { useSave } from "../use-save";
 
-type Login = { name: string; email: string; phone: string; password: string };
+type Login = { name: string; email: string; phone: string; password: string; position: Position };
 
 /** What the teacher gets. */
-const loginMessage = ({ name, email, password }: Login) =>
+const loginMessage = ({ name, email, password, position }: Login) =>
   `Assalam-o-Alaikum ${name},
 
 Your ilm-Bridge login is ready.
 
-1. Open: ${window.location.origin}/login/teacher
+1. Open: ${window.location.origin}/login/${ABOUT_POSITION[position].portal}
 2. Email: ${email}
 3. First password: ${password}
 
@@ -44,7 +45,7 @@ function LoginCard({ login, hasClass, onClose }: { login: Login; hasClass: boole
         <dt className="text-[#586478]">First password</dt><dd className="font-mono">{login.password}</dd>
       </dl>
       <p className="mt-3 text-sm text-[#586478]">They choose their own password at the first login. You will not see this one again.</p>
-      {hasClass ? null : <p className="mt-2 text-sm font-medium text-[#8d5406]">After you send this, give {login.name} a class or subject on the Classes page. Until then they cannot log in.</p>}
+      {hasClass || ABOUT_POSITION[login.position].portal === "school" ? null : <p className="mt-2 text-sm font-medium text-[#8d5406]">After you send this, give {login.name} a class or subject on the Classes page. Until then they cannot log in.</p>}
       <div className="mt-4 flex flex-wrap gap-3">
         {/* Without a number, WhatsApp asks which contact to send it to. */}
         <Button type="button" onClick={() => window.open(`https://wa.me/${mobileNumber(login.phone) ?? ""}?text=${encodeURIComponent(loginMessage(login))}`, "_blank", "noopener,noreferrer")} className="h-[42px] rounded-[10px] px-5">Send on WhatsApp</Button>
@@ -55,7 +56,7 @@ function LoginCard({ login, hasClass, onClose }: { login: Login; hasClass: boole
   );
 }
 
-const EMPTY: TeacherForm = { name: "", email: "", phone: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", emergencyPhone: "", address: "" };
+const EMPTY: TeacherForm = { name: "", email: "", phone: "", position: "teacher", department: "", responsibilities: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", emergencyPhone: "", address: "" };
 
 /** The same boxes for a new teacher and for changing one. id keeps the boxes of two teachers apart. */
 function TeacherFields({ id, form, onChange, isNew = false }: { id: string; form: TeacherForm; onChange: (form: TeacherForm) => void; isNew?: boolean }) {
@@ -71,6 +72,16 @@ function TeacherFields({ id, form, onChange, isNew = false }: { id: string; form
       <Field id={`${id}-name`} label="Full name"><Input {...box("name")} maxLength={60} placeholder="Ayesha Khan" /></Field>
       <Field id={`${id}-email`} label={isNew ? "Email (used to log in)" : "Email (cannot be changed)"}><Input {...box("email")} type="email" maxLength={254} placeholder="ayesha@school.example" disabled={!isNew} /></Field>
       <Field id={`${id}-phone`} label="WhatsApp number"><Input {...box("phone")} type="tel" maxLength={20} placeholder="0300 1234567" /></Field>
+      <div>
+        <Field id={`${id}-position`} label="Position">
+          <Select id={`${id}-position`} value={form.position} onChange={(event) => onChange({ ...form, position: event.target.value as Position })}>
+            {POSITIONS.map((p) => <option key={p} value={p}>{ABOUT_POSITION[p].label}</option>)}
+          </Select>
+        </Field>
+        <p className="mt-1.5 text-[13px] leading-5 text-[#586478]">{ABOUT_POSITION[form.position].can}</p>
+      </div>
+      <Field id={`${id}-department`} label="Department (optional)"><Input {...box("department")} maxLength={60} placeholder="Sciences" /></Field>
+      <Field id={`${id}-responsibilities`} label="Responsibilities (optional)"><Input {...box("responsibilities")} maxLength={200} placeholder="Exams and the science lab" /></Field>
       <Field id={`${id}-qualification`} label="Qualification (optional)"><Input {...box("qualification")} maxLength={100} placeholder="MSc Mathematics, BEd" /></Field>
       <Field id={`${id}-experience`} label="Experience in years (optional)"><Input {...box("experience")} inputMode="numeric" maxLength={2} placeholder="5" /></Field>
       <Field id={`${id}-joiningDate`} label="Joining date (optional)"><Input {...box("joiningDate")} type="date" /></Field>
@@ -88,18 +99,18 @@ function AddTeacher() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    save(() => addTeacher(form), "Teacher added", ({ password }) => {
-      setLogin({ name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone, password });
+    save(() => addTeacher(form), "Staff member added", ({ password }) => {
+      setLogin({ name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone, position: form.position, password });
       setForm(EMPTY);
     });
   }
 
   return (
     <form onSubmit={submit} noValidate className="rounded-[16px] border border-[#e2e6ee] p-5 md:p-6">
-      <h2 className="mb-4 text-lg font-semibold text-[#131f35]">Add a teacher</h2>
+      <h2 className="mb-4 text-lg font-semibold text-[#131f35]">Add a staff member</h2>
       <fieldset disabled={isPending}><TeacherFields id="teacher" form={form} onChange={setForm} isNew /></fieldset>
       <ErrorText>{error}</ErrorText>
-      <Button type="submit" disabled={isPending} className="mt-5 h-[46px] rounded-[10px] px-6">{isPending ? "Adding..." : "Add teacher"}</Button>
+      <Button type="submit" disabled={isPending} className="mt-5 h-[46px] rounded-[10px] px-6">{isPending ? "Adding..." : "Add staff member"}</Button>
       {login ? <LoginCard login={login} hasClass={false} onClose={() => setLogin(null)} /> : null}
     </form>
   );
@@ -114,25 +125,13 @@ function background({ qualification, experience, joiningDate }: SchoolTeacher): 
   ].filter(Boolean).join(", ");
 }
 
-/** "Class teacher of Class 6-A", "Maths in Class 6-B" */
-function jobs(teacher: SchoolTeacher, classes: School["classes"]): string[] {
-  return classes.flatMap((c) => {
-    const subjects = SUBJECTS.filter((s) => c.subjects[s] === teacher.id);
-    return [
-      ...(c.classTeacher === teacher.id ? [`Class teacher of ${c.name}`] : []),
-      ...(subjects.length > 0 ? [`${subjects.join(", ")} in ${c.name}`] : []),
-    ];
-  });
-}
-
 type Asking = "password" | "off" | "delete";
 
-function TeacherRow({ teacher, classes }: { teacher: SchoolTeacher; classes: School["classes"] }) {
+function TeacherRow({ teacher, work }: { teacher: SchoolTeacher; work: string[] }) {
   const { error, setError, isPending, save } = useSave();
   const [edit, setEdit] = useState<TeacherForm | null>(null); // while it is being changed
   const [asking, setAsking] = useState<Asking | null>(null);
   const [password, setPassword] = useState<string | null>(null);
-  const work = jobs(teacher, classes);
   const about = background(teacher);
 
   function show(next: { edit?: TeacherForm; asking?: Asking }) {
@@ -153,11 +152,13 @@ function TeacherRow({ teacher, classes }: { teacher: SchoolTeacher; classes: Sch
         <div className="min-w-0">
           <h3 className="font-semibold text-[#131f35]">
             {teacher.name}
+            <span className="ml-2 rounded-full bg-[#e6efff] px-2.5 py-1 text-xs font-medium text-[#1448b0]">{positionLabel(teacher.position, teacher.department)}</span>
             {teacher.active ? null : <span className="ml-2 rounded-full bg-[#f1f3f6] px-2 py-1 text-xs font-medium text-[#586478]">Turned off</span>}
           </h3>
           <p className="mt-1 break-all text-sm text-[#586478]">{teacher.email}{teacher.phone ? `, ${teacher.phone}` : ""}</p>
           {about ? <p className="mt-1 text-sm text-[#586478]">{about}</p> : null}
-          <p className="mt-1 text-sm text-[#131f35]">{work.length > 0 ? work.join(". ") : "No class yet. Choose one on the Classes page."}</p>
+          {teacher.responsibilities ? <p className="mt-1 text-sm text-[#131f35]">Responsible for: {teacher.responsibilities}</p> : null}
+          <p className="mt-1 text-sm text-[#131f35]">{work.length > 0 ? work.join(". ") : ABOUT_POSITION[teacher.position].portal === "school" ? "Works in the school portal." : "No class yet. Choose one on the Classes page."}</p>
         </div>
         <div className="flex flex-wrap gap-5">
           <button type="button" disabled={isPending} onClick={() => show({ edit: teacher })} className={TEXT_BUTTON}>Edit</button>
@@ -191,7 +192,7 @@ function TeacherRow({ teacher, classes }: { teacher: SchoolTeacher; classes: Sch
               : `Make a new first password for ${teacher.name}? The old one will stop working.`}
           </p>
           <div className="mt-3 flex gap-3">
-            <Button type="button" disabled={isPending} onClick={confirm} className="h-[42px] rounded-[10px] px-5">{asking === "delete" ? "Delete teacher" : asking === "off" ? "Turn off" : "Make new password"}</Button>
+            <Button type="button" disabled={isPending} onClick={confirm} className="h-[42px] rounded-[10px] px-5">{asking === "delete" ? "Delete staff member" : asking === "off" ? "Turn off" : "Make new password"}</Button>
             <Button type="button" variant="outline" disabled={isPending} onClick={() => show({})} className="h-[42px] rounded-[10px] px-5">Cancel</Button>
           </div>
         </div>
@@ -202,15 +203,16 @@ function TeacherRow({ teacher, classes }: { teacher: SchoolTeacher; classes: Sch
   );
 }
 
-export function TeachersView({ school: { classes, teachers } }: { school: School }) {
+export function TeachersView({ school }: { school: School }) {
+  const staff = staffRows(school); // the principal first, interns last
   return (
     <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
-      <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Teachers</h1>
-      <p className="mb-6 mt-2 text-sm leading-6 text-[#586478]">Add a teacher, send them their login on WhatsApp, then give them a class or subject on the Classes page.</p>
+      <h1 className="text-[28px] font-bold leading-tight text-[#0c2d6f] md:text-[32px]">Staff</h1>
+      <p className="mb-6 mt-2 text-sm leading-6 text-[#586478]">Add everyone who works here, from the principal to interns, and send them their login on WhatsApp. Teachers then get a class or subject on the Classes page.</p>
       <AddTeacher />
-      {teachers.length === 0 ? <p className="mt-6 text-[15px] text-[#586478]">No teachers yet. Add the first one above.</p> : (
+      {staff.length === 0 ? <p className="mt-6 text-[15px] text-[#586478]">No staff yet. Add the first person above.</p> : (
         <ul className="mt-6 divide-y divide-[#e2e6ee] rounded-[16px] border border-[#e2e6ee]">
-          {teachers.map((teacher) => <TeacherRow key={teacher.id} teacher={teacher} classes={classes} />)}
+          {staff.map((row) => <TeacherRow key={row.id} teacher={school.teachers.find((t) => t.id === row.id)!} work={row.jobs} />)}
         </ul>
       )}
     </main>

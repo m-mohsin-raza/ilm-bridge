@@ -1,9 +1,12 @@
 // Checks the school's rules: class details, timetable, student lists, report card and monthly attendance.
 // Needs no keys, internet or database. Run: npm run test:school
 import assert from "node:assert/strict";
+import { roleOf, type Position } from "../src/lib/positions";
+import { staffRows } from "../src/lib/staff";
 import { toCsv } from "../src/lib/csv";
 import { countDays, gradeOf, monthEnds, monthTable, reportResults, yearStart } from "../src/lib/report";
-import { classDetails, className, NO_TEACHERS, splitName, type ClassDetails } from "../src/lib/school";
+import { classDetails, className, NO_TEACHERS, splitName, type ClassDetails, type SchoolTeacher } from "../src/lib/school";
+import type { Subject } from "../src/lib/subjects";
 import { EMPTY_DRAFT, fillRolls, findStudents, LIST_HEADINGS, newStudentRow, rowProblems, toDay, toDraft } from "../src/lib/student-list";
 import { clashes, emptyPeriod, lessonsOf, showTime, timetableForm, toTimetable, usualDay, type Period } from "../src/lib/timetable";
 
@@ -89,5 +92,17 @@ check("monthly attendance: only this month, with totals", () => {
 });
 check("Excel download: quotes are kept and formulas are made harmless", () => {
   assert.equal(toCsv([["=1+1", 'Ali "A"', "+92 300", -5]]), "\uFEFF\"'=1+1\",\"Ali \"\"A\"\"\",\"+92 300\",\"-5\"\r\n");
+});
+check("staff: the principal first, interns last, with their jobs and lessons", () => {
+  const person = (id: string, name: string, position: Position): SchoolTeacher => ({ id, name, position, email: "", phone: "", department: position === "hod" ? "Sciences" : "", responsibilities: "", qualification: "", experience: "", joiningDate: "", dateOfBirth: "", address: "", emergencyPhone: "", active: true });
+  const period = { start: "08:00", end: "08:40", isBreak: false, subjects: ["Maths", "Maths", null, null, null, null] as (Subject | null)[] };
+  const rows = staffRows({
+    classes: [{ id: "c", name: "Class 6-A", students: 3, classTeacher: "2", subjects: { ...NO_TEACHERS, Maths: "3" }, room: "", taught: ["Maths"], timetable: [period] }],
+    teachers: [person("3", "Zoya", "intern"), person("2", "Nadia", "hod"), person("1", "Shaheen", "principal")],
+  });
+  assert.deepEqual(rows.map((r) => [r.name, r.title, r.jobs, r.lessons]), [
+    ["Shaheen", "Principal", [], 0], ["Nadia", "Head of department, Sciences", ["Class teacher of Class 6-A"], 0], ["Zoya", "Intern", ["Maths in Class 6-A"], 2],
+  ]);
+  assert.deepEqual([roleOf("vice_principal"), roleOf("hod"), roleOf("intern")], ["admin", "teacher", "teacher"]);
 });
 console.log(`${count} checks passed`);

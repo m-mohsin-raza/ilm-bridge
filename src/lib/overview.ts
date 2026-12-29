@@ -1,5 +1,5 @@
 // The numbers on the school's overview page. No database here, so it is easy to test: npm run test:numbers
-import { percent, topicKey, type classResults } from "./calculate";
+import { attendanceTrend, percent, topicKey, type classResults } from "./calculate";
 
 export type OverviewClass = { id: string; name: string; teacherName: string | null; drafts: number; toTalk: number } & ReturnType<typeof classResults>;
 
@@ -13,7 +13,10 @@ export type Overview = {
     id: string; name: string; teacherName: string | null; students: number;
     lastDate: string | null; present: number; marked: number;
     average: number | null; needHelp: number; drafts: number; toTalk: number;
+    atRisk: number; // these are in needHelp too
   }[];
+  /** The last school days, all classes together. */
+  trend: ReturnType<typeof attendanceTrend>;
   /** Low attendance and a weak topic together. */
   atRisk: { id: string; name: string; className: string; topic: string }[];
   weakTopics: { topic: string; subject: string; students: number; classes: string[] }[];
@@ -39,6 +42,7 @@ export function schoolOverview(classes: OverviewClass[], today: string): Overvie
     marked: c.students.filter((s) => s.days.some((d) => d.date === c.lastDate)).length,
     average: averageOf(c.students),
     needHelp: c.students.filter((s) => s.status !== "on_track").length,
+    atRisk: c.students.filter((s) => s.status === "at_risk").length,
     drafts: c.drafts,
     toTalk: c.toTalk,
   }));
@@ -64,6 +68,7 @@ export function schoolOverview(classes: OverviewClass[], today: string): Overvie
     average: averageOf(everyone),
     needHelp: everyone.filter((s) => s.status !== "on_track").length,
     classes: rows,
+    trend: attendanceTrend(everyone),
     atRisk: classes.flatMap((c) =>
       c.students.filter((s) => s.status === "at_risk").map((s) => ({ id: s.id, name: s.name, className: c.name, topic: s.weakTopics[0]?.topic ?? "" })),
     ),

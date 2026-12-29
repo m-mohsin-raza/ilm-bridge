@@ -68,7 +68,7 @@ export function AlertSwitch({ token, alertKey, language }: { token: string; aler
 
   if (state === "hidden") return null;
   return (
-    <section className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#e2e6ee] p-5">
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[#e2e6ee] bg-white p-5">
       <div className="min-w-0 flex-1 basis-52">
         <h2 className="text-[18px] font-bold">{text.title}</h2>
         <p role="status" className="text-[15px] text-[#586478]">{state === "on" ? text.on : state === "working" ? text.wait : state === "blocked" ? text.blocked : state === "failed" ? text.failed : text.off}</p>

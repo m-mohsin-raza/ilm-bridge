@@ -25,6 +25,7 @@ import { todayInPakistan } from "./register";
 import { createDb } from "./supabase/server";
 import type { Attendance, Lang, Message } from "./types";
 import { storedVoices, voiceText, type VoiceStore } from "./voice";
+import { numberProblem, type SendWhatsApp } from "./whatsapp";
 
 // Nothing here checks the login, so only call it after requireTeacher().
 
@@ -40,6 +41,8 @@ export type MessageContext = {
   /** Sends the free phone alerts. Gives back the ids of the messages that reached a phone. */
   alert?: (messages: MessageRow[], students: StudentRecord[]) => Promise<Set<string>>;
   speak: (text: string, language: Lang) => Promise<Buffer>;
+  /** Only if the school has connected its own WhatsApp number. */
+  whatsapp?: SendWhatsApp;
 };
 
 /** The student's numbers as they were on that day, so a message keeps the facts it was written from. */
@@ -83,6 +86,7 @@ function toMessage(
     parentLink,
     reply: row.reply ?? null,
     alerted: Boolean(row.alerted_at),
+    whatsapp: row.wa_status ? { status: row.wa_status, error: row.wa_error ?? null } : null,
   };
 }
 
@@ -260,6 +264,31 @@ export async function approveMany(ids: string[], context: MessageContext): Promi
   const alerted = await context.alert?.(rows, students);
   const now = new Date().toISOString();
   return toMessages(rows.map((row) => (alerted?.has(row.id) ? { ...row, alerted_at: now } : row)), students, context);
+}
+
+/**
+ * Sends approved messages from the school's own WhatsApp number. Gives back all of them.
+ * One that could not be sent stays approved and says why, so the teacher can still open WhatsApp.
+ */
+export async function sendMany(ids: string[], context: MessageContext): Promise<Message[]> {
+  const { store, whatsapp, siteUrl } = context;
+  if (!whatsapp) throw new Error("WhatsApp is not connected.");
+  const students = await store.students();
+  const rows = await Promise.all(
+    ids.map(async (id) => {
+      const row = await store.find(id);
+      const student = students.find((s) => s.id === row?.student_id);
+      if (!row || !student || row.status !== "approved") return row;
+      const problem = numberProblem(student.parent_phone);
+      if (problem) return store.update(id, ["approved"], { wa_status: "failed", wa_error: problem });
+      // Taken first, so two taps never send it twice.
+      const taken = await store.update(id, ["approved"], { status: "sent", wa_status: "sending", wa_error: null });
+      if (!taken) return store.find(id);
+      const result = await whatsapp(student.parent_phone, taken, context, `${siteUrl}/p/${student.parent_token}`);
+      return store.update(id, ["sent"], result.ok ? { wa_id: result.id, wa_status: "sent" } : { status: "approved", wa_status: "failed", wa_error: result.error });
+    }),
+  );
+  return toMessages(rows.flatMap((row) => row ?? []), students, context);
 }
 
 /** The teacher has spoken to the parent who asked for it. */

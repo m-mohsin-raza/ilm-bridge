@@ -50,7 +50,7 @@ export async function makeLogin(who: "TEACHER" | "SCHOOL", person: { email: stri
   if (error) stop(`Could not save the account: ${error.message}`);
   const id = data.user.id;
 
-  const { error: staffError } = await db.from("staff").upsert({ user_id: id, name: person.name, email, role: person.role, active: true });
+  const { error: staffError } = await db.from("staff").upsert({ user_id: id, name: person.name, email, role: person.role, active: true, ...(person.role === "admin" ? { position: "office" } : {}) });
   if (staffError) stop(`Could not save the person: ${staffError.message}`);
   return { id, email, password };
 }

@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { CLASS_COOKIE, requireClassTeacher, requireSubject, requireTeacher } from "./auth";
 import { messageContext } from "./message-context";
-import { approve, approveMany, editMessage, makeVoiceNote, opened, rewriteIn, skip, talked, writeProgress } from "./message-data";
+import { approve, approveMany, editMessage, makeVoiceNote, opened, rewriteIn, sendMany, skip, talked, writeProgress } from "./message-data";
 import { checkStudent, type AddStudentResult, type StudentForm } from "./new-student";
 import { resetLink } from "./parent-access";
 import { checkRows, scanDetails, toScanRows } from "./register";
@@ -179,6 +179,14 @@ export async function approveMessage(id: string): Promise<Message> {
 export async function approveMessages(ids: string[]): Promise<Message[]> {
   const context = await messageContext();
   const messages = await approveMany(z.array(messageId).min(1).max(30).parse(ids), context);
+  refreshTeacherPages();
+  return messages;
+}
+
+/** Sends approved messages from the school's own WhatsApp number. Gives back each one with what happened. */
+export async function sendOnWhatsApp(ids: string[]): Promise<Message[]> {
+  const context = await messageContext();
+  const messages = await sendMany(z.array(messageId).min(1).max(30).parse(ids), context);
   refreshTeacherPages();
   return messages;
 }
