@@ -20,6 +20,8 @@ import { readEvent, removeEvent, saveEvent } from "./calendar-data";
 import { todayInPakistan } from "./register";
 import { checkPhoto, WRONG_PHOTO } from "./check-photo";
 import { ALREADY_ANSWERED, answerRequest, readRequest } from "./request-data";
+import { answerAdmission, readAdmission } from "./admission-data";
+import { saveStudentPhoto } from "./student-photo";
 import { savePhoto } from "./staff-profile-data";
 import { insertSchoolNotice, removeSchoolNotice } from "./school-notices";
 import { noticeForm, type NoticeForm } from "./share";
@@ -149,8 +151,8 @@ export async function deleteTeacher(id: string): Promise<SchoolResult> {
 
 // ---- Students ----
 
-/** Adds a student (id is null) or changes one. requestId: the teacher's request that this answers. */
-export async function saveStudent(id: string | null, form: ProfileForm, requestId: string | null = null): Promise<SchoolResult<{ id: string }>> {
+/** Adds a student (id is null) or changes one. requestId: the teacher's request that this answers. admissionId: the form from the public page. */
+export async function saveStudent(id: string | null, form: ProfileForm, requestId: string | null = null, admissionId: string | null = null): Promise<SchoolResult<{ id: string }>> {
   const me = await requireAdmin();
   const checked = checkProfile(form);
   if (!checked.ok) return { ok: false, error: Object.values(checked.errors)[0] ?? "Please check the form." };
@@ -158,9 +160,12 @@ export async function saveStudent(id: string | null, form: ProfileForm, requestI
   guid.parse(checked.student.classId);
   const request = guid.nullable().parse(requestId);
   if (request && (await readRequest(request))?.status !== "pending") return ALREADY_ANSWERED;
+  const admission = guid.nullable().parse(admissionId);
+  if (admission && (await readAdmission(admission))?.status !== "pending") return { ok: false, error: "This admission form was already answered. Open the page again." };
   const result = await saveProfile(guid.nullable().parse(id), checked.student);
   if (result.ok) await record(me, "students", async () => `${id ? "Changed the details of" : "Added"} ${await nameOf.student(result.id)}`);
   if (request && result.ok) await answerRequest(request, "done", "Added to the class list.");
+  if (admission && result.ok) await answerAdmission(admission, "accepted", null);
   refresh();
   return result;
 }
@@ -272,4 +277,11 @@ export async function changeStaffPhoto(id: string, input: FormData): Promise<Sch
   const photo = await checkPhoto(input);
   if (photo === "wrong") return WRONG_PHOTO;
   return change(me, "staff", async () => `${photo ? "Changed" : "Removed"} the photo of ${await nameOf.staff(id)}`, () => savePhoto(guid.parse(id), photo));
+}
+
+export async function changeStudentPhoto(id: string, input: FormData): Promise<SchoolResult> {
+  const me = await requireAdmin();
+  const photo = await checkPhoto(input);
+  if (photo === "wrong") return WRONG_PHOTO;
+  return change(me, "students", async () => `${photo ? "Changed" : "Removed"} the photo of ${await nameOf.student(id)}`, () => saveStudentPhoto(guid.parse(id), photo));
 }

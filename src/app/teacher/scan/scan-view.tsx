@@ -171,6 +171,13 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
     void readSelectedPhoto(scan.photo, scan.previewUrl);
   }
 
+  /** Students with approved leave on this day are already filled in. */
+  function rowsToType(): ScanRow[] {
+    if (scan.kind === "marks") return scanForm.emptyRows;
+    const away = new Set(scanForm.onLeave.filter((l) => l.from <= scan.attendanceDate && l.to >= scan.attendanceDate).map((l) => l.studentId));
+    return scanForm.emptyRows.map((row) => (away.has(row.studentId) ? { ...row, value: "leave" } : row));
+  }
+
   function typeByHand() {
     if (!validForm) return;
     setEdited([]);
@@ -179,7 +186,7 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
       screen: "check",
       byHand: true,
       sheet: null,
-      rows: scanForm.emptyRows,
+      rows: rowsToType(),
       busy: false,
       saveError: false,
     }));

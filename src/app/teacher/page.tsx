@@ -6,11 +6,11 @@ import { todayInPakistan } from "@/lib/register";
 import { ClassPageView } from "@/app/teacher/class-page-view";
 
 async function ClassPageData() {
-  const [classPage, teacher, { lessons }, { events }] = await Promise.all([getClassPage(), requireTeacher(), getTeacherWeek(), getCalendar("teacher")]);
+  const [classPage, teacher, { lessons, covers }, { events }] = await Promise.all([getClassPage(), requireTeacher(), getTeacherWeek(), getCalendar("teacher")]);
   await connection();
   const today = todayInPakistan();
   const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday is 0, as in the timetable
-  return <ClassPageView key={teacher.classId} classPage={classPage} teacher={teacher} today={today} lessons={lessons.filter((l) => l.day === weekday)} hasTimetable={lessons.length > 0} events={events} />;
+  return <ClassPageView key={teacher.classId} classPage={classPage} teacher={teacher} today={today} lessons={lessons.filter((l) => l.day === weekday)} covers={covers.filter((c) => c.date === today)} hasTimetable={lessons.length > 0} events={events} />;
 }
 
 function ClassPageLoading() {

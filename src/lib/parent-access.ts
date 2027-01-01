@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { findStaff } from "./auth";
 import { newLink } from "./parent-link";
+import { readSiblingIds } from "./siblings";
 import { sampleMode } from "./sample-mode";
 import { createAuthClient, createDb } from "./supabase/server";
 
@@ -89,6 +90,11 @@ export async function checkDigits(token: string, digits: string): Promise<"open"
 
   const reset = await db.from("students").update({ link_tries: 0 }).eq("id", link.id);
   if (reset.error) throw new Error(`Could not open the link: ${reset.error.message}`);
+  await remember(token);
+  return "open";
+}
+
+async function remember(token: string): Promise<void> {
   (await cookies()).set(COOKIE, proof(token), {
     httpOnly: true,
     sameSite: "lax",
@@ -96,7 +102,15 @@ export async function checkDigits(token: string, digits: string): Promise<"open"
     path: `/p/${token}`,
     maxAge: 60 * 60 * 24 * 365,
   });
-  return "open";
+}
+
+/** This phone already proved the parent's number, so it may open the child with the same number too. Gives back that link. */
+export async function rememberSibling(token: string, siblingId: string): Promise<string | null> {
+  const studentId = await knownStudent(token);
+  const sibling = studentId ? (await readSiblingIds(studentId)).find((s) => s.id === siblingId) : null;
+  if (!sibling) return null;
+  await remember(sibling.token);
+  return sibling.token;
 }
 
 /** The parent's answer to an approved message of their own child. False if the message has changed. */
@@ -114,13 +128,20 @@ export async function saveReply(token: string, messageId: string, reply: "unders
   return data.length > 0;
 }
 
-/** Stops the old link on every phone. With classId, only for a student of that class. */
+/**
+ * Stops the old link on every phone. With classId, only for a student of that class.
+ * The links of brothers and sisters stop too, because a phone with this link could open them.
+ */
 export async function resetLink(studentId: string, classId?: string): Promise<void> {
   let change = createDb().from("students").update(newLink()).eq("id", studentId);
   if (classId) change = change.eq("class_id", classId);
   const { data, error } = await change.select("id");
   if (error) throw new Error(`Could not make a new link: ${error.message}`);
   if (data.length === 0) throw new Error("There is no such student.");
+  for (const sibling of await readSiblingIds(studentId)) {
+    const stopped = await createDb().from("students").update(newLink()).eq("id", sibling.id);
+    if (stopped.error) throw new Error(`Could not make a new link: ${stopped.error.message}`);
+  }
 }
 
 /** The student's id, only for a phone that already passed the check. */

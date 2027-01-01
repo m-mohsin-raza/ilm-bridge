@@ -169,6 +169,10 @@ export async function saveStatus(id: string, status: StudentStatus, note: string
     ? { status, status_date: null, status_note: null }
     : { status, status_date: todayInPakistan(), status_note: note };
   const { data, error } = await createDb().from("students").update(change).eq("id", id).select("id");
+  if (error?.code === DUPLICATE) {
+    const old = await createDb().from("students").select("class_id, roll_no").eq("id", id).single();
+    return { ok: false, error: `${await rollTaken(old.data?.class_id, old.data?.roll_no)} Change it in the details first.` };
+  }
   check("save the status", error);
   return data!.length > 0 ? { ok: true } : { ok: false, error: "This student no longer exists." };
 }

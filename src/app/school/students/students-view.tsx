@@ -42,6 +42,7 @@ export function StudentsView({ students, classes }: { students: SchoolStudent[];
         <PageTitle icon={GraduationCap} tone="navy">Students</PageTitle>
         {classes.length > 0 ? (
           <div className="flex flex-wrap items-center gap-5">
+            <Link href="/school/next-class" className={TEXT_BUTTON}>Move to next class</Link>
             <Link href="/school/students/import" className={TEXT_BUTTON}>Add many from a file</Link>
             <Link href="/school/students/new" className={BUTTON_LINK}>Add student</Link>
           </div>

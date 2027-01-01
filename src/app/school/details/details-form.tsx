@@ -14,7 +14,7 @@ import { MOST_MANAGERS, type Manager, type SchoolDetails } from "@/lib/school-de
 import { BOX, ErrorText, Field, TEXT_BUTTON } from "../form-parts";
 import { useSave } from "../use-save";
 
-type TextBox = Exclude<keyof SchoolDetails, "managers" | "isPublic" | "about">;
+type TextBox = Exclude<keyof SchoolDetails, "managers" | "isPublic" | "admissionsOpen" | "about">;
 
 /** leaders: the principal, vice principal and heads of department, to fill in with one tap. */
 export function DetailsForm({ saved, leaders }: { saved: SchoolDetails; leaders: Manager[] }) {
@@ -73,6 +73,10 @@ export function DetailsForm({ saved, leaders }: { saved: SchoolDetails; leaders:
             <label className="flex items-start gap-3 text-[15px] leading-6 text-[#131f35]">
               <input type="checkbox" checked={form.isPublic} onChange={(e) => setForm({ ...form, isPublic: e.target.checked })} className="mt-1 size-4 shrink-0 accent-[#1957d2]" />
               <span>Show this profile to everyone<span className="mt-1 block text-sm text-[#586478]">It shows what you wrote on this page, and the next holidays, exams and events from the calendar. It never shows students, marks, fees or meetings.</span></span>
+            </label>
+            <label className="mt-4 flex items-start gap-3 text-[15px] leading-6 text-[#131f35]">
+              <input type="checkbox" disabled={!form.isPublic} checked={form.isPublic && form.admissionsOpen} onChange={(e) => setForm({ ...form, admissionsOpen: e.target.checked })} className="mt-1 size-4 shrink-0 accent-[#1957d2]" />
+              <span>Take admission forms<span className="mt-1 block text-sm text-[#586478]">Parents can send a form from your school page. You read it under Admission forms and decide.</span></span>
             </label>
             {last.isPublic ? <Link href="/about" target="_blank" className="mt-4 inline-block text-[15px] font-medium text-[#1957d2] hover:underline">Open the school page</Link> : null}
           </Card>

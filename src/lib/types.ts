@@ -1,5 +1,10 @@
+import type { ComingPaper } from "./exam-data";
+import type { ParentMeetings } from "./meetings";
 import type { CalendarEvent } from "./calendar";
 import type { ParentFee } from "./fees";
+import type { ParentHomework } from "./homework";
+import type { Leave } from "./leave";
+import type { PracticeSet } from "./practice";
 import type { Notice, StudyNote } from "./share";
 import type { Subject } from "./subjects";
 import type { Timetable } from "./timetable";
@@ -70,6 +75,7 @@ export type ScanForm = {
   subjects: Subject[];                          // the ones this teacher may mark
   canTakeAttendance: boolean;                   // only the class teacher
   emptyRows: ScanRow[];                         // every student in roll number order, no values
+  onLeave: { studentId: string; from: string; to: string }[]; // approved leave, filled in for the teacher
   holidays: CalendarEvent[];                    // to warn before attendance on a day without school
 };
 
@@ -99,7 +105,15 @@ export type ParentUpdate =
   | { kind: "absent" | "leave"; date: string }
   | { kind: "message"; date: string; summary: string; language: Lang };
 
+/** A brother or sister, with the same parent number. */
+export type Sibling = { id: string; name: string; className: string; attendance: number | null; average: number | null };
+
 export type ParentPage = {
+  photo: string | null;
+  papers: ComingPaper[]; // the date sheet of the next exams
+  exams: { id: string; classId: string; name: string; percent: number | null; grade: string }[]; // with results that are out
+  meetings: ParentMeetings;
+  siblings: Sibling[];
   studentName: string; className: string; language: Lang;
   // Latest approved absence alert, for a week after the absence. It may be in another language than the page.
   absence: { id: string; reply: Reply | null; summary: string; language: Lang; voiceUrl: string | null; approvedAt: string | null } | null;
@@ -114,4 +128,8 @@ export type ParentPage = {
   events: CalendarEvent[]; // holidays, exams and meetings, the nearest first
   fees: ParentFee[];       // not paid yet
   notes: (StudyNote & { isWeak: boolean })[]; // for weak topics first
+  today: string;
+  homework: ParentHomework[]; // of this child only
+  leave: Leave[];             // the last requests
+  practice: (Pick<PracticeSet, "id" | "subject" | "topic" | "questions"> & { isWeak: boolean })[]; // for weak topics first
 };

@@ -3,6 +3,7 @@ import type { Teacher } from "./auth";
 import type { CalendarEvent } from "./calendar";
 import { readCalendar } from "./calendar-data";
 import { askGemini, BACKUP_MODELS, FAST_MODELS } from "./gemini";
+import { readApprovedLeave } from "./leave-data";
 import { updateAbsenceAlerts } from "./message-data";
 import { checkRows, closestPair, combineReadings, readingPrompt, readingSchema, shouldReadAgain, todayInPakistan, type ClassStudent, type Reading } from "./register";
 import { createDb } from "./supabase/server";
@@ -20,7 +21,7 @@ export async function readClassList(classId: string): Promise<ClassStudent[]> {
   return (data ?? []).map((s) => ({ studentId: s.id, rollNo: s.roll_no, name: s.name }));
 }
 
-export function toScanForm(teacher: Teacher, students: ClassStudent[], quizzes: { subject: string; topic: string }[], events: CalendarEvent[] = []): ScanForm {
+export function toScanForm(teacher: Teacher, students: ClassStudent[], quizzes: { subject: string; topic: string }[], events: CalendarEvent[] = [], onLeave: ScanForm["onLeave"] = []): ScanForm {
   const topics = new Map(quizzes.filter((q) => (teacher.subjects as readonly string[]).includes(q.subject)).map(({ subject, topic }) => [`${subject}|${topic}`.toLowerCase(), { subject, topic }]));
   return {
     today: todayInPakistan(),
@@ -28,18 +29,23 @@ export function toScanForm(teacher: Teacher, students: ClassStudent[], quizzes: 
     subjects: teacher.subjects,
     canTakeAttendance: teacher.isClassTeacher,
     emptyRows: students.map((s) => ({ ...s, value: null, unclear: false })),
+    onLeave,
     holidays: events.filter((e) => e.kind === "holiday"),
   };
 }
 
+const LEAVE_DAYS = 30; // attendance of older days is rarely typed
+const daysAgo = (days: number) => todayInPakistan(new Date(Date.now() - days * 86_400_000));
+
 export async function readScanForm(teacher: Teacher): Promise<ScanForm> {
-  const [students, quizzes, events] = await Promise.all([
+  const [students, quizzes, events, onLeave] = await Promise.all([
     readClassList(teacher.classId),
     createDb().from("assessments").select("subject, topic").eq("class_id", teacher.classId).order("date", { ascending: false }),
     readCalendar(),
+    teacher.isClassTeacher ? readApprovedLeave(teacher.classId, daysAgo(LEAVE_DAYS)) : [],
   ]);
   check("read the topics", quizzes.error);
-  return toScanForm(teacher, students, quizzes.data ?? [], events);
+  return toScanForm(teacher, students, quizzes.data ?? [], events, onLeave);
 }
 
 /** Null if the photo could not be read. Throws if Gemini did not answer. */

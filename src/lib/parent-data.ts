@@ -2,16 +2,27 @@ import "server-only";
 import type { CalendarEvent } from "./calendar";
 import { readParentEvents } from "./calendar-data";
 import { DAYS_SHOWN, topicKey, WEAK_BELOW, weeklyMarks } from "./calculate";
-import { results, STUDENT_COLUMNS, WEEK_MS, type StudentRecord } from "./class-data";
+import { results, STUDENT_COLUMNS, thisYear, WEEK_MS, type StudentRecord } from "./class-data";
 import { readUnpaidFees } from "./fee-data";
 import type { ParentFee } from "./fees";
+import type { ParentHomework } from "./homework";
+import { readParentHomework } from "./homework-data";
+import { readComingPapers, readStudentExams, type ComingPaper, type StudentExam } from "./exam-data";
+import { readParentMeetings } from "./meeting-data";
+import type { ParentMeetings } from "./meetings";
+import { readSiblingIds } from "./siblings";
+import { readStudentPhoto } from "./student-photo";
+import type { Leave } from "./leave";
+import { readStudentLeave } from "./leave-data";
+import type { PracticeSet } from "./practice";
+import { readParentPractice } from "./practice-data";
 import type { MessageRow } from "./messages";
 import { todayInPakistan } from "./register";
 import type { Notice, StudyNote } from "./share";
 import { readNotes, readNotices } from "./share-data";
 import { createDb } from "./supabase/server";
 import { toTimetable, type Timetable } from "./timetable";
-import type { ParentPage, ParentUpdate, Topic } from "./types";
+import type { ParentPage, ParentUpdate, Sibling, Topic } from "./types";
 import { storedVoices } from "./voice";
 
 // Nothing here checks who is reading, so only call it after parentAccess() in parent-access.ts.
@@ -36,16 +47,19 @@ function latestUpdates(student: StudentRecord, older: ApprovedMessage[], alertDa
     ...older.flatMap((m): ParentUpdate[] =>
       m.approved_at ? [{ kind: "message", date: todayInPakistan(new Date(m.approved_at)), summary: m.summary, language: m.language }] : [],
     ),
-    ...student.attendance.flatMap((a): ParentUpdate[] => (a.status === "present" || a.date === alertDate ? [] : [{ kind: a.status, date: a.date }])),
+    ...thisYear(student).attendance.flatMap((a): ParentUpdate[] => (a.status === "present" || a.date === alertDate ? [] : [{ kind: a.status, date: a.date }])),
   ];
   return updates.sort((a, b) => b.date.localeCompare(a.date)).slice(0, UPDATES_SHOWN);
 }
 
-/** The notes for this child's weak topics come first. */
-function notesFor(notes: StudyNote[], topics: Topic[]): ParentPage["notes"] {
+/** What belongs to this child's weak topics comes first. */
+function weakFirst<T extends { subject: string; topic: string }>(all: T[], topics: Topic[]): (T & { isWeak: boolean })[] {
   const weak = new Set(topics.filter((t) => t.percent < WEAK_BELOW).map(topicKey));
-  return notes.map((note) => ({ ...note, isWeak: weak.has(topicKey(note)) })).sort((a, b) => Number(b.isWeak) - Number(a.isWeak));
+  return all.map((one) => ({ ...one, isWeak: weak.has(topicKey(one)) })).sort((a, b) => Number(b.isWeak) - Number(a.isWeak));
 }
+
+type Shared = { notices: Notice[]; notes: StudyNote[]; fees: ParentFee[]; timetable: Timetable; events: CalendarEvent[]; homework: ParentHomework[]; leave: Leave[]; practice: PracticeSet[]; photo: string | null; papers: ComingPaper[]; exams: StudentExam[]; meetings: ParentMeetings; siblings: Sibling[] };
+const NOTHING: Shared = { notices: [], notes: [], fees: [], timetable: [], events: [], homework: [], leave: [], practice: [], photo: null, papers: [], exams: [], meetings: { mine: [], free: [] }, siblings: [] };
 
 export function toParentPage(
   student: StudentRecord,
@@ -54,7 +68,7 @@ export function toParentPage(
   alert: ApprovedMessage | null = null,
   links: Map<string, string> = new Map(),
   older: ApprovedMessage[] = [],
-  shared: { notices: Notice[]; notes: StudyNote[]; fees: ParentFee[]; timetable: Timetable; events: CalendarEvent[] } = { notices: [], notes: [], fees: [], timetable: [], events: [] },
+  shared: Shared = NOTHING,
 ): ParentPage {
   const absence = alert && isCurrent(alert, student) ? alert : null;
   const voiceUrl = (m: ApprovedMessage) => (m.audio_url && links.get(m.audio_url)) || null;
@@ -75,9 +89,33 @@ export function toParentPage(
     timetable: shared.timetable,
     events: shared.events,
     fees: shared.fees,
-    notes: notesFor(shared.notes, topics),
+    notes: weakFirst(shared.notes, topics),
+    today: todayInPakistan(),
+    homework: shared.homework,
+    leave: shared.leave,
+    photo: shared.photo,
+    papers: shared.papers,
+    exams: shared.exams.map(({ id, classId, name, result: { total } }) => ({ id, classId, name, percent: total?.percent ?? null, grade: total?.grade ?? "" })),
+    meetings: shared.meetings,
+    siblings: shared.siblings,
+    // Without the name of the teacher and the state, which parents do not need.
+    practice: weakFirst(shared.practice.map(({ id, subject, topic, questions }) => ({ id, subject, topic, questions })), topics),
     updates: latestUpdates(student, older, absence?.absence_date ?? null),
   };
+}
+
+/** The brothers and sisters, each with two numbers. */
+async function readSiblings(studentId: string): Promise<Sibling[]> {
+  const ids = (await readSiblingIds(studentId)).map((s) => s.id);
+  if (ids.length === 0) return [];
+  const { data, error } = await createDb().from("students").select(`${STUDENT_COLUMNS}, classes!inner(name)`).in("id", ids)
+    .order("date", { referencedTable: "attendance", ascending: false }).limit(DAYS_SHOWN, { referencedTable: "attendance" })
+    .overrideTypes<(StudentRecord & { classes: { name: string } })[], { merge: false }>();
+  if (error) throw new Error(`Could not read the brothers and sisters: ${error.message}`);
+  return data.map((s) => {
+    const { average, attendancePercent } = results(s);
+    return { id: s.id, name: s.name, className: s.classes.name, attendance: attendancePercent, average };
+  }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Null if the link is wrong, or the student no longer studies here. */
@@ -111,15 +149,31 @@ export async function readParentPage(token: string): Promise<ParentPage | null> 
     if (messageError) throw new Error(`Could not read the teacher's message: ${messageError.message}`);
     return data ?? [];
   };
-  const [[message = null, ...older], [alert = null], notices, notes, fees, events] = await Promise.all([
+  const [[message = null, ...older], [alert = null], notices, notes, fees, events, homework, leave, practice, photo, papers, exams, meetings, siblings] = await Promise.all([
     newest("progress", 1 + UPDATES_SHOWN),
     newest("absence", 1),
     readNotices(student.classes.id),
     readNotes(student.classes.id),
     readUnpaidFees(student.id),
     readParentEvents(todayInPakistan(), EVENTS_SHOWN),
+    readParentHomework(student.classes.id, student.id),
+    readStudentLeave(student.id),
+    readParentPractice(student.classes.id),
+    readStudentPhoto(student.id),
+    readComingPapers(student.classes.id, todayInPakistan()),
+    readStudentExams(student.id),
+    readParentMeetings(student.classes.id, student.id),
+    readSiblings(student.id),
   ]);
 
   const links = await storedVoices().links([message, alert].flatMap((m) => m?.audio_url ?? []));
-  return toParentPage(student, student.classes.name, message, alert, links, older, { notices, notes, fees, timetable: toTimetable(student.classes.timetable), events });
+  return toParentPage(student, student.classes.name, message, alert, links, older, { notices, notes, fees, timetable: toTimetable(student.classes.timetable), events, homework, leave, practice, photo, papers, exams, meetings, siblings });
+}
+
+/** The child behind a link, for the report card. */
+export async function readLinkedStudent(token: string): Promise<{ id: string; language: StudentRecord["preferred_language"] } | null> {
+  if (!/^[0-9a-f]{24}$/.test(token)) return null;
+  const { data, error } = await createDb().from("students").select("id, preferred_language").eq("parent_token", token).eq("status", "active").maybeSingle();
+  if (error) throw new Error(`Could not read the student: ${error.message}`);
+  return data && { id: data.id, language: data.preferred_language };
 }

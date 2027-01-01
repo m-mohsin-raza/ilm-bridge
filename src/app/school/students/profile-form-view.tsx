@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
 import type { School } from "@/lib/school";
 import { saveStudent } from "@/lib/school-actions";
-import { BLOOD_GROUPS, checkProfile, GENDERS, RELATIONS, STATUS_LABEL, type ProfileForm, type SchoolStudent } from "@/lib/student-profile";
+import { BLOOD_GROUPS, checkProfile, GENDERS, RELATIONS, type ProfileForm, type SchoolStudent } from "@/lib/student-profile";
 import type { Lang } from "@/lib/types";
 import { BOX, ErrorText, Field, Select } from "../form-parts";
 import { useSave } from "../use-save";
@@ -30,8 +30,9 @@ function Section({ title, text, children }: { title: string; text?: string; chil
 }
 
 /** Adds a student (id is null) or changes one. */
-export function ProfileFormView({ id, form: saved, classes, students, request = null }: { id: string | null; form: ProfileForm; classes: School["classes"]; students: SchoolStudent[]; request?: { id: string; teacherName: string } | null }) {
+export function ProfileFormView({ id, form: saved, classes, students: all, request = null, admission = null }: { id: string | null; form: ProfileForm; classes: School["classes"]; students: SchoolStudent[]; request?: { id: string; teacherName: string } | null; admission?: { id: string; classWanted: string } | null }) {
   const router = useRouter();
+  const students = all.filter((s) => s.status === "active"); // who left does not block a roll number
   const nextRoll = (classId: string) => String(Math.max(0, ...students.filter((s) => s.classId === classId).map((s) => s.rollNo)) + 1);
   const [first] = useState<ProfileForm>(() => ({ ...saved, rollNo: saved.rollNo || nextRoll(saved.classId) }));
   const [form, setForm] = useState(first);
@@ -41,7 +42,7 @@ export function ProfileFormView({ id, form: saved, classes, students, request = 
   const formRef = useRef<HTMLFormElement>(null);
   const changed = (Object.keys(form) as (keyof ProfileForm)[]).some((box) => form[box] !== first[box]);
   useWarnBeforeLeaving(changed && !isPending && !done);
-  const back = request ? "/school/requests" : id ? `/school/students/${id}` : "/school/students";
+  const back = request ? "/school/requests" : admission ? "/school/admissions" : id ? `/school/students/${id}` : "/school/students";
 
   function change(box: keyof ProfileForm, value: string) {
     setForm((current) => ({ ...current, [box]: value }));
@@ -59,12 +60,12 @@ export function ProfileFormView({ id, form: saved, classes, students, request = 
     const checked = checkProfile(form);
     const found: Errors = checked.ok ? {} : checked.errors;
     const same = students.find((s) => s.id !== id && s.classId === form.classId && s.rollNo === Number(form.rollNo));
-    if (same) found.rollNo ??= `Roll ${same.rollNo} is ${same.name}${same.status === "active" ? "" : ` (${STATUS_LABEL[same.status].toLowerCase()})`}.`;
+    if (same) found.rollNo ??= `Roll ${same.rollNo} is ${same.name}.`;
     setErrors(found);
     setError(null);
     const [wrong] = Object.keys(found);
     if (wrong) return formRef.current?.querySelector<HTMLElement>(`#${wrong}`)?.focus();
-    save(() => saveStudent(id, form, request?.id), id ? "Changes saved" : `${form.name.trim()} was added`, (result) => {
+    save(() => saveStudent(id, form, request?.id, admission?.id), id ? "Changes saved" : `${form.name.trim()} was added`, (result) => {
       setDone(true);
       router.push(`/school/students/${result.id}`);
     });
@@ -93,7 +94,7 @@ export function ProfileFormView({ id, form: saved, classes, students, request = 
   return (
     <main className="mx-auto max-w-[860px] px-[22px] py-6 md:py-8">
       <PageTitle icon={GraduationCap} tone="navy">{id ? `Edit ${saved.name}` : "Add a student"}</PageTitle>
-      {request ? <p className="mt-2 text-sm text-[#586478]">{request.teacherName} asked for this student. Check the details with your admission register, then add the student.</p> : id ? null : <p className="mt-2 text-sm text-[#586478]">Adding a whole class? <Link href={`/school/students/import?class=${form.classId}`} className="font-medium text-[#1957d2] hover:underline">Add many students from a file</Link></p>}
+      {request ? <p className="mt-2 text-sm text-[#586478]">{request.teacherName} asked for this student. Check the details with your admission register, then add the student.</p> : admission ? <p className="mt-2 text-sm text-[#586478]">From the admission form. The parent wants {admission.classWanted}. Check the details and choose the section. Saving accepts the form.</p> : id ? null : <p className="mt-2 text-sm text-[#586478]">Adding a whole class? <Link href={`/school/students/import?class=${form.classId}`} className="font-medium text-[#1957d2] hover:underline">Add many students from a file</Link></p>}
       <form ref={formRef} onSubmit={submit} noValidate className="mt-6">
         <fieldset disabled={isPending} className="space-y-5">
           <Section title="Student">

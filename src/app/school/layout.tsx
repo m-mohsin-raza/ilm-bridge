@@ -1,7 +1,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { Person, SideShell } from "@/components/side-shell";
 import { requireAdmin, type Staff } from "@/lib/auth";
-import { getRequestCount } from "@/lib/data";
+import { getWaiting } from "@/lib/data";
 import { logoutSchool } from "@/lib/auth-actions";
 import { SchoolNav } from "./school-nav";
 
@@ -15,9 +15,10 @@ async function me(): Promise<Staff | null> {
 }
 
 async function Nav() {
-  if (!(await me())) return <SchoolNav requests={0} />;
+  const nothing = { requests: 0, staffLeave: 0, admissions: 0 };
+  if (!(await me())) return <SchoolNav waiting={nothing} />;
   // The menu must also work if the number cannot be read.
-  return <SchoolNav requests={await getRequestCount().catch(() => 0)} />;
+  return <SchoolNav waiting={await getWaiting().catch(() => nothing)} />;
 }
 
 async function Me() {

@@ -1,13 +1,14 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { getProfile } from "@/lib/data";
+import { getProfile, getStudentPhoto } from "@/lib/data";
 import { LoadingCards } from "../../loading-cards";
 import { ProfileView } from "./profile-view";
 
 async function ProfileData({ params }: { params: Promise<{ id: string }> }) {
-  const found = await getProfile((await params).id);
+  const { id } = await params;
+  const [found, photo] = await Promise.all([getProfile(id), getStudentPhoto(id)]);
   if (!found) notFound();
-  return <ProfileView {...found} />;
+  return <ProfileView {...found} photo={photo} />;
 }
 
 export default function SchoolStudentPage({ params }: PageProps<"/school/students/[id]">) {

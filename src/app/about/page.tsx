@@ -40,6 +40,7 @@ async function SchoolPage() {
             <Link href="/login/teacher" className={`${BUTTON} bg-white text-[#0c2d6f] hover:bg-[#e6efff]`}>Teacher login</Link>
             <Link href="/login/school" className={`${BUTTON} border border-white/40 text-white hover:bg-white/10`}>School login</Link>
           </div>
+          {d.admissionsOpen ? <p className="mt-6 text-[17px]">Admissions are open. <Link href="/admission" className="font-semibold text-white underline underline-offset-4">Fill in the admission form</Link></p> : null}
           <p className="mt-4 text-sm text-[#c4d3f0]">Parents do not need a login. Open the link in the message from the teacher.</p>
         </div>
       </header>

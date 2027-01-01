@@ -5,8 +5,8 @@ import { z } from "zod";
 import { counted } from "./activity";
 import { nameOf, record } from "./activity-data";
 import { requireAdmin } from "./auth";
-import { alertUnpaid, insertFees, removeUnpaid, savePaid, saveReminded } from "./fee-data";
-import { feeForm, type FeeForm } from "./fees";
+import { alertUnpaid, cancelPayment, insertFees, insertPayment, removeUnpaid, saveDiscount, savePaid, saveReminded } from "./fee-data";
+import { discountForm, feeForm, paymentForm, rupees, type DiscountForm, type FeeForm, type PaymentForm } from "./fees";
 import { sampleMode } from "./sample-mode";
 import type { SchoolResult } from "./school";
 
@@ -36,14 +36,48 @@ export async function setFeePaid(id: string, paid: boolean): Promise<SchoolResul
   return result;
 }
 
-/** Paid fees are kept. */
+/** A full or a part payment. It gets its own receipt. */
+export async function takePayment(id: string, form: PaymentForm): Promise<SchoolResult<{ receiptId: string; left: number }>> {
+  const me = await requireAdmin();
+  const checked = paymentForm.safeParse(form);
+  if (!checked.success) return { ok: false, error: checked.error.issues[0].message };
+  if (sampleMode) return { ok: false, error: "Payments are not saved in sample mode." };
+  const result = await insertPayment(z.guid().parse(id), checked.data, me.name);
+  if (result.ok) await record(me, "fees", async () => `Received Rs ${rupees(checked.data.amount)} for ${await nameOf.fee(id)}`);
+  refresh();
+  return result;
+}
+
+export async function cancelFeePayment(id: string): Promise<SchoolResult> {
+  const me = await requireAdmin();
+  if (sampleMode) return { ok: true };
+  const result = await cancelPayment(z.guid().parse(id));
+  if (result.ok) await record(me, "fees", async () => `Cancelled a payment for ${await nameOf.fee(result.feeId)}`);
+  refresh();
+  return result.ok ? { ok: true } : result;
+}
+
+export async function giveDiscount(id: string, form: DiscountForm): Promise<SchoolResult> {
+  const me = await requireAdmin();
+  const checked = discountForm.safeParse(form);
+  if (!checked.success) return { ok: false, error: checked.error.issues[0].message };
+  if (sampleMode) return { ok: true };
+  const result = await saveDiscount(z.guid().parse(id), checked.data.amount, checked.data.note);
+  if (result.ok) await record(me, "fees", async () => `Discount of Rs ${rupees(checked.data.amount)} on ${await nameOf.fee(id)}`);
+  refresh();
+  return result;
+}
+
+/** Paid fees and fees with a receipt are kept. */
 export async function deleteFees(ids: string[]): Promise<SchoolResult> {
   const me = await requireAdmin();
   if (!sampleMode) {
     const fees = feeIds.parse(ids);
     const what = fees.length === 1 ? await nameOf.fee(fees[0]) : counted(fees.length, "unpaid fee");
-    await removeUnpaid(fees);
-    await record(me, "fees", `Deleted ${what}`);
+    const deleted = await removeUnpaid(fees);
+    if (deleted > 0) await record(me, "fees", `Deleted ${fees.length === 1 ? what : counted(deleted, "unpaid fee")}`);
+    refresh();
+    if (deleted < fees.length) return { ok: false, error: deleted === 0 ? "Fees with a receipt cannot be deleted." : `${deleted} deleted. Fees with a receipt cannot be deleted, so they stay.` };
   }
   refresh();
   return { ok: true };

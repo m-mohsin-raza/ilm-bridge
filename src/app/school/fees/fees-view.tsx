@@ -6,11 +6,12 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { addFees, alertFees, deleteFees, feeOpenedInWhatsapp, setFeePaid } from "@/lib/fee-actions";
+import { addFees, alertFees, deleteFees, feeOpenedInWhatsapp } from "@/lib/fee-actions";
 import { rupees, type Fee, type FeeForm, type FeesPage } from "@/lib/fees";
 import { momentInPakistan, shortDate } from "@/lib/messages";
 import { STATUS_LABEL } from "@/lib/student-profile";
 import { BOX, ErrorText, Field, Select, TEXT_BUTTON } from "../form-parts";
+import { PaymentDialog } from "./payment-dialog";
 import { useSave } from "../use-save";
 
 type Show = "unpaid" | "late" | "paid";
@@ -73,16 +74,19 @@ export function FeesView({ fees, today, classes, students }: Props) {
   const [shown, setShown] = useState(STEP);
   const { error, isPending, save } = useSave();
 
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = fees.find((f) => f.id === openId);
+
   const isLate = (fee: Fee) => !fee.paidOn && fee.dueDate < today;
   const titles = [...new Set(fees.map((f) => f.title))];
   const chosen = fees.filter((f) => (!classId || f.classId === classId) && (!title || f.title === title));
   const list = chosen.filter((f) => (show === "paid" ? f.paidOn : show === "late" ? isLate(f) : !f.paidOn));
-  const total = (some: Fee[]) => `Rs ${rupees(some.reduce((sum, f) => sum + f.amount, 0))}`;
+  const total = (some: Fee[], part: "left" | "paid") => `Rs ${rupees(some.reduce((sum, f) => sum + f[part], 0))}`;
   const toRemind = list.filter((f) => !f.paidOn && f.status === "active");
   const cards = [
-    { label: "Not paid", colour: "bg-[#ffeed3]", value: total(chosen.filter((f) => !f.paidOn)) },
-    { label: "Late", colour: "bg-[#feebe9]", value: total(chosen.filter(isLate)) },
-    { label: "Paid", colour: "bg-[#e1f7e7]", value: total(chosen.filter((f) => f.paidOn)) },
+    { label: "Not paid", colour: "bg-[#ffeed3]", value: total(chosen, "left") },
+    { label: "Late", colour: "bg-[#feebe9]", value: total(chosen.filter(isLate), "left") },
+    { label: "Paid", colour: "bg-[#e1f7e7]", value: total(chosen, "paid") },
   ];
   const filter = (change: () => void) => { change(); setShown(STEP); };
 
@@ -148,7 +152,7 @@ export function FeesView({ fees, today, classes, students }: Props) {
           <div className="mb-3 mt-5 flex min-h-[42px] flex-wrap items-center justify-between gap-3">
             <p aria-live="polite" className="text-sm text-[#586478]">{list.length} {list.length === 1 ? "fee" : "fees"}</p>
             <div className="flex flex-wrap items-center gap-5">
-              {title && show !== "paid" && list.length > 1 ? <button type="button" disabled={isPending} onClick={() => remove(list, `Delete these ${list.length} unpaid fees "${title}"? Paid ones stay.`)} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Delete these {list.length}</button> : null}
+              {title && show !== "paid" && list.length > 1 ? <button type="button" disabled={isPending} onClick={() => remove(list, `Delete these ${list.length} unpaid fees "${title}"? Paid ones and those with a receipt stay.`)} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Delete these {list.length}</button> : null}
               {toRemind.length > 0 ? <Button type="button" variant="outline" disabled={isPending} onClick={alertAll} className="h-[42px] rounded-[10px] px-5">Send phone alerts</Button> : null}
             </div>
           </div>
@@ -163,18 +167,19 @@ export function FeesView({ fees, today, classes, students }: Props) {
                     <p className="text-sm text-[#586478]">{fee.className}, roll {fee.rollNo}{fee.status === "active" ? "" : `, ${STATUS_LABEL[fee.status].toLowerCase()}`}</p>
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[15px] text-[#131f35] [overflow-wrap:anywhere]">Rs {rupees(fee.amount)}, {fee.title}</p>
+                    <p className="text-[15px] text-[#131f35] [overflow-wrap:anywhere]">Rs {rupees(fee.paidOn ? fee.paid : fee.left)}, {fee.title}</p>
+                    {!fee.paidOn && fee.left < fee.amount ? <p className="text-sm text-[#586478]">{[fee.paid > 0 ? `Rs ${rupees(fee.paid)} paid` : "", fee.discount > 0 ? `Rs ${rupees(fee.discount)} discount` : ""].filter(Boolean).join(", ")}</p> : null}
                     <p className={`text-sm ${isLate(fee) ? "font-medium text-[#b02a2d]" : "text-[#586478]"}`}>
                       {fee.paidOn ? `Paid on ${shortDate(fee.paidOn)}` : `${isLate(fee) ? "Late, was due" : "Due"} ${shortDate(fee.dueDate)}`}
                       {!fee.paidOn && fee.remindedAt ? <span className="font-normal text-[#586478]">. Reminded {momentInPakistan(fee.remindedAt, "en").day}</span> : null}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                    {fee.paidOn ? <button type="button" disabled={isPending} onClick={() => save(() => setFeePaid(fee.id, false), "Marked as not paid")} className={TEXT_BUTTON}>Not paid</button> : (
+                    {fee.paidOn ? <button type="button" disabled={isPending} onClick={() => setOpenId(fee.id)} className={TEXT_BUTTON}>Payments and receipts</button> : (
                       <>
                         {fee.waLink ? <button type="button" disabled={isPending} onClick={() => openWhatsapp(fee)} className={TEXT_BUTTON}>Remind on WhatsApp</button> : null}
-                        <button type="button" disabled={isPending} onClick={() => save(() => setFeePaid(fee.id, true), `${fee.studentName}: paid`)} className={TEXT_BUTTON}>Mark as paid</button>
-                        <button type="button" disabled={isPending} onClick={() => remove([fee], `Delete "${fee.title}" of ${fee.studentName}?`)} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Delete</button>
+                        <button type="button" disabled={isPending} onClick={() => setOpenId(fee.id)} className={TEXT_BUTTON}>Payment or discount</button>
+                        {fee.payments.length > 0 ? null : <button type="button" disabled={isPending} onClick={() => remove([fee], `Delete "${fee.title}" of ${fee.studentName}?`)} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Delete</button>}
                       </>
                     )}
                   </div>
@@ -185,6 +190,7 @@ export function FeesView({ fees, today, classes, students }: Props) {
           {list.length > shown ? <Button type="button" variant="outline" onClick={() => setShown(shown + STEP)} className="mt-4 h-[46px] rounded-[10px] px-5">Show more</Button> : null}
         </>
       )}
+      {open ? <PaymentDialog key={open.id} fee={open} today={today} close={() => setOpenId(null)} /> : null}
     </main>
   );
 }

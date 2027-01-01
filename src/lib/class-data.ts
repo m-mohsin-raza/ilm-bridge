@@ -14,6 +14,7 @@ export type StudentRecord = {
   parent_phone: string | null;
   parent_token: string;
   preferred_language: Lang;
+  year_started_on?: string | null; // marks and attendance before this day belong to an earlier class
   attendance: { date: string; status: Attendance }[];
   marks: {
     obtained: number;
@@ -25,7 +26,7 @@ export type StudentRecord = {
 export const DAYS_READ = 75;
 
 export const STUDENT_COLUMNS =
-  "id, roll_no, name, parent_name, parent_phone, parent_token, preferred_language, attendance(date, status), marks(obtained, assessments!inner(subject, topic, title, total_marks, date))";
+  "id, roll_no, name, parent_name, parent_phone, parent_token, preferred_language, year_started_on, attendance(date, status), marks(obtained, assessments!inner(subject, topic, title, total_marks, date))";
 
 /** Students who study in one class now, with their marks and latest attendance, in one request. */
 export async function readStudents(classId: string, studentId?: string): Promise<StudentRecord[]> {
@@ -42,7 +43,7 @@ export async function readStudents(classId: string, studentId?: string): Promise
 
   const { data, error } = await query.overrideTypes<StudentRecord[], { merge: false }>();
   if (error) throw new Error(`Could not read the students: ${error.message}`);
-  return data;
+  return data.map(thisYear);
 }
 
 /** A subject teacher sees only the marks of their own subjects. The class teacher sees all of them. */
@@ -52,7 +53,15 @@ export function visibleRecords(records: StudentRecord[], teacher: Pick<Teacher, 
   return records.map((record) => ({ ...record, marks: record.marks.filter((m) => own.includes(m.assessments.subject)) }));
 }
 
-export function results(record: StudentRecord) {
+/** Without the marks and attendance of an earlier class. */
+export function thisYear<T extends Pick<StudentRecord, "year_started_on" | "attendance" | "marks">>(record: T): T {
+  const from = record.year_started_on;
+  if (!from) return record;
+  return { ...record, attendance: record.attendance.filter((a) => a.date >= from), marks: record.marks.filter((m) => m.assessments.date >= from) };
+}
+
+export function results(all: StudentRecord) {
+  const record = thisYear(all);
   return studentResults({
     days: record.attendance,
     quizzes: record.marks.map(({ obtained, assessments: quiz }) => ({

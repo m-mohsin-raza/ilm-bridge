@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { BookOpen, CalendarCheck, CalendarDays, CalendarX, History, Lightbulb, Megaphone, MessageSquareText, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, CalendarDays, CalendarOff, CalendarX, FileText, Handshake, History, Lightbulb, Megaphone, MessageSquareText, NotebookPen, PencilRuler, TrendingUp, Users, Wallet, type LucideIcon } from "lucide-react";
 import { AttendanceCalendar, dayMonth } from "@/components/attendance-calendar";
 import { TrendChart } from "@/components/charts";
-import { initials } from "@/components/avatar";
+import { Avatar } from "@/components/avatar";
 import { IconTile } from "@/components/icon-tile";
 import type { Tone } from "@/components/tones";
 import { TimetableView } from "@/components/timetable-view";
@@ -19,8 +19,14 @@ import { WEAK_BELOW } from "@/lib/calculate";
 import { parentAccess } from "@/lib/parent-access";
 import { alertKey } from "@/lib/phone-alerts";
 import { sampleMode } from "@/lib/sample-mode";
+import type { LeaveStatus } from "@/lib/leave";
+import { showTime } from "@/lib/timetable";
+import { SUBJECT_URDU } from "@/lib/subjects";
 import type { Lang, ParentPage, ParentUpdate } from "@/lib/types";
 import { AlertSwitch } from "./alert-switch";
+import { LeaveRequestForm } from "./leave-form";
+import { MeetingTimes } from "./meeting-times";
+import { SiblingList } from "./sibling-list";
 import { LinkCheck, LinkProblemView } from "./link-check";
 import { ReplyButtons } from "./reply-buttons";
 
@@ -198,6 +204,131 @@ function NotesForChild({ notes, language }: { notes: ParentPage["notes"]; langua
   );
 }
 
+const subjectName = (subject: keyof typeof SUBJECT_URDU, language: Lang) => (language === "ur" ? SUBJECT_URDU[subject] : subject);
+
+function HomeworkForChild({ homework, today, language }: { homework: ParentPage["homework"]; today: string; language: Lang }) {
+  if (homework.length === 0) return null;
+  const isUrdu = language === "ur";
+  const state = (h: ParentPage["homework"][number]): [string, string] | null =>
+    h.done === true ? [isUrdu ? "ہو گیا" : "Done", "bg-[#e1f7e7] text-[#1b683e]"]
+      : h.done === false ? [isUrdu ? "نہیں کیا" : "Not done", "bg-[#feebe9] text-[#b02a2d]"]
+        : h.dueDate >= today ? [isUrdu ? "کرنا ہے" : "To do", "bg-[#ffeed3] text-[#8a5200]"] : null;
+  return (
+    <section className={CARD}>
+      <CardTitle icon={NotebookPen} tone="blue">{isUrdu ? "ہوم ورک" : "Homework"}</CardTitle>
+      <ul className="divide-y divide-[#e2e6ee]">
+        {homework.map((h) => {
+          const tag = state(h);
+          return (
+            <li key={h.id} className="py-3 last:pb-0">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[16px] font-medium">{subjectName(h.subject, language)}</span>
+                {tag ? <span className={`shrink-0 rounded-full px-3 text-[13px] ${tag[1]}`}>{tag[0]}</span> : null}
+              </div>
+              <p dir="auto" className="whitespace-pre-line text-[15px] text-[#3b475c] [overflow-wrap:anywhere]">{h.task}</p>
+              <p className="text-[14px] text-[#586478]">{isUrdu ? "کس دن کے لیے: " : "For "}{longDate(h.dueDate, language)}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+const PRACTICE_SHOWN = 4;
+
+function PracticeForChild({ practice, language }: { practice: ParentPage["practice"]; language: Lang }) {
+  if (practice.length === 0) return null;
+  const isUrdu = language === "ur";
+  return (
+    <section className={CARD}>
+      <CardTitle icon={PencilRuler} tone="blue">{isUrdu ? "گھر پر مشق کے سوال" : "Practice questions"}</CardTitle>
+      <ul className="divide-y divide-[#e2e6ee]">
+        {practice.slice(0, PRACTICE_SHOWN).map((set) => (
+          <li key={set.id} className="py-3 last:pb-0">
+            <details>
+              <summary className="cursor-pointer text-[16px] font-medium"><bdi>{set.topic}</bdi>{isUrdu ? "، " : ", "}{subjectName(set.subject, language)}{set.isWeak ? <span className="ms-2 inline-block rounded-full bg-[#ffeed3] px-3 text-[13px] font-normal text-[#8a5200]">{isUrdu ? "اس کی مشق کریں" : "Practise this"}</span> : null}</summary>
+              <ol className="mt-2 list-decimal space-y-2 ps-6 text-[15px]">{set.questions.map((q, i) => <li key={i}><span dir="auto" className="block [overflow-wrap:anywhere]">{q.question}</span></li>)}</ol>
+              <details className="mt-3">
+                <summary className="cursor-pointer text-[15px] font-medium text-[#1448b0]">{isUrdu ? "جواب دیکھیں" : "Show the answers"}</summary>
+                <ol className="mt-1 list-decimal space-y-1 ps-6 text-[15px] text-[#1b683e]">{set.questions.map((q, i) => <li key={i}><span dir="auto" className="block [overflow-wrap:anywhere]">{q.answer}</span></li>)}</ol>
+              </details>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const LEAVE_STATE: Record<LeaveStatus, { en: string; ur: string; colour: string }> = {
+  pending: { en: "Waiting", ur: "جواب کا انتظار ہے", colour: "bg-[#ffeed3] text-[#8a5200]" },
+  approved: { en: "Approved", ur: "منظور", colour: "bg-[#e1f7e7] text-[#1b683e]" },
+  declined: { en: "Not approved", ur: "منظور نہیں ہوئی", colour: "bg-[#feebe9] text-[#b02a2d]" },
+};
+
+function LeaveForChild({ leave, today, token, language, preview }: { leave: ParentPage["leave"]; today: string; token: string; language: Lang; preview: boolean }) {
+  const isUrdu = language === "ur";
+  return (
+    <section className={CARD}>
+      <CardTitle icon={CalendarOff} tone="green">{isUrdu ? "چھٹی" : "Leave"}</CardTitle>
+      {leave.length > 0 ? (
+        <ul className="divide-y divide-[#e2e6ee]">
+          {leave.slice(0, 3).map((l) => (
+            <li key={l.id} className="py-3 last:pb-0">
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-[16px] font-medium">{longDate(l.from, language)}{l.to === l.from ? "" : isUrdu ? ` سے ${longDate(l.to, language)} تک` : ` to ${longDate(l.to, language)}`}</span>
+                <span className={`shrink-0 rounded-full px-3 text-[13px] ${LEAVE_STATE[l.status].colour}`}>{LEAVE_STATE[l.status][language]}</span>
+              </div>
+              {l.answer ? <p dir="auto" className="text-[15px] text-[#3b475c] [overflow-wrap:anywhere]">{l.answer}</p> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <LeaveRequestForm token={token} today={today} language={language} preview={preview} />
+    </section>
+  );
+}
+
+/** When the next exams are. */
+function DateSheet({ papers, language }: { papers: ParentPage["papers"]; language: Lang }) {
+  if (papers.length === 0) return null;
+  const isUrdu = language === "ur";
+  return (
+    <section className={CARD}>
+      <CardTitle icon={CalendarDays} tone="blue">{isUrdu ? "امتحان کی تاریخیں" : "Exam dates"}</CardTitle>
+      {[...new Set(papers.map((p) => p.exam))].map((exam) => (
+        <div key={exam} className="mt-2">
+          <bdi className="text-[15px] text-[#586478]">{exam}</bdi>
+          <ul className="divide-y divide-[#e2e6ee]">
+            {papers.filter((p) => p.exam === exam).map((p) => (
+              <li key={p.subject} className="flex items-center justify-between gap-3 py-2">
+                <span className="text-[16px] font-medium">{subjectName(p.subject, language)}</span>
+                <span className="text-end text-[14px] text-[#586478]">{longDate(p.date, language)}{p.start ? <>{isUrdu ? "، " : ", "}<bdi dir="ltr" className="font-sans">{showTime(p.start)}</bdi></> : null}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Result cards and the report card, to open and print. */
+function ReportCards({ exams, token, language }: { exams: ParentPage["exams"]; token: string; language: Lang }) {
+  const isUrdu = language === "ur";
+  const row = "flex items-center justify-between gap-3 py-3 text-[16px]";
+  return (
+    <section className={CARD}>
+      <CardTitle icon={FileText} tone="blue">{isUrdu ? "رپورٹ کارڈ" : "Report cards"}</CardTitle>
+      <ul className="mt-1 divide-y divide-[#e2e6ee]">
+        {exams.map((e) => <li key={`${e.id}-${e.classId}`}><Link href={`/p/${token}/report?exam=${e.id}`} className={row}><bdi className="font-medium text-[#1448b0] [overflow-wrap:anywhere]">{e.name}</bdi>{e.percent === null ? null : <bdi dir="ltr" className="shrink-0 font-sans font-semibold text-[#0c2d6f]">{e.percent}% {e.grade}</bdi>}</Link></li>)}
+        <li><Link href={`/p/${token}/report`} className={row}><span className="font-medium text-[#1448b0]">{isUrdu ? "اس سال کا رپورٹ کارڈ" : "Report card of this year"}</span></Link></li>
+      </ul>
+    </section>
+  );
+}
+
 /** The only chart for parents: marks of each week. */
 function Performance({ progress, language }: { progress: ParentPage["progress"]; language: Lang }) {
   if (progress.length < 2) return null;
@@ -240,7 +371,7 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
     <ParentMain language={language} wide>
       <div className="rounded-[20px] bg-[#0c2d6f] p-5 text-white md:flex md:items-center md:justify-between md:gap-6 md:p-6">
         <header dir="ltr" lang="en" className="flex min-w-0 items-center gap-4 font-sans leading-normal">
-          <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white/15 text-lg font-semibold">{initials(data.studentName)}</span>
+          <Avatar name={data.studentName} photo={data.photo} className="size-14 bg-white/15 text-lg" />
           <span className="min-w-0">
             <h1 className="text-[24px] font-bold leading-tight md:text-[28px]">{data.studentName}</h1>
             <p className="mt-1 text-[15px] text-[#cadcfc]">{data.className}</p>
@@ -259,6 +390,12 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
         </div>
       </div>
 
+      {data.siblings.length > 0 && !preview ? (
+        <section className={`mt-4 ${CARD}`}>
+          <CardTitle icon={Users} tone="navy">{isUrdu ? "آپ کے دوسرے بچے" : "Your other children"}</CardTitle>
+          <SiblingList token={token} siblings={data.siblings} language={language} />
+        </section>
+      ) : null}
       <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
         <div className={COLUMN}>
           {absence ? (
@@ -290,12 +427,23 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
               <p className="mt-1 whitespace-pre-line text-[16px]">{message.tip}</p>
             </section>
           ) : null}
+          <HomeworkForChild homework={data.homework} today={data.today} language={language} />
           <ClassNotices notices={data.notices} language={language} />
+          <PracticeForChild practice={data.practice} language={language} />
+          <LeaveForChild leave={data.leave} today={data.today} token={token} language={language} preview={preview} />
+          {data.meetings.mine.length + data.meetings.free.length > 0 ? (
+            <section className={CARD}>
+              <CardTitle icon={Handshake} tone="green">{isUrdu ? "ٹیچر سے ملاقات" : "Meet the teacher"}</CardTitle>
+              <MeetingTimes token={token} meetings={data.meetings} language={language} preview={preview} />
+            </section>
+          ) : null}
           <NotesForChild notes={data.notes} language={language} />
         </div>
 
         <div className={COLUMN}>
           <Performance progress={data.progress} language={language} />
+          <DateSheet papers={data.papers} language={language} />
+          <ReportCards exams={data.exams} token={token} language={language} />
           <SchoolDays events={data.events} language={language} />
           <UnpaidFees fees={data.fees} language={language} />
           {updates.length > 0 ? <ParentUpdates updates={updates} language={language} /> : null}

@@ -9,7 +9,7 @@ export function NewParentLink({ reset }: { reset: () => Promise<void> }) {
   const [isPending, startTransition] = useTransition();
 
   function run() {
-    if (!window.confirm("Make a new parent link? The old link stops working on every phone. Then send the parent a message, so they get the new one.")) return;
+    if (!window.confirm("Make a new parent link? The old link stops working on every phone, and the links of brothers and sisters with the same number stop too. Then send the parent a message, so they get the new one.")) return;
     setFailed(false);
     startTransition(async () => {
       try {

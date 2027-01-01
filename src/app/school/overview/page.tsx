@@ -8,7 +8,7 @@ import { Avatar } from "@/components/avatar";
 import { ComingUp } from "@/components/coming-up";
 import { requireAdmin } from "@/lib/auth";
 import { closedOn } from "@/lib/calendar";
-import { getCalendar, getFees, getOverview, getRequestCount, getSchool } from "@/lib/data";
+import { getCalendar, getFees, getOverview, getSchool, getWaiting } from "@/lib/data";
 import { rupees } from "@/lib/fees";
 import { longDate, shortDate } from "@/lib/messages";
 import { ABOUT_POSITION, POSITIONS } from "@/lib/positions";
@@ -22,7 +22,7 @@ const short = (name: string) => name.replace(/^Class /, "");
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 async function OverviewData() {
-  const [me, overview, school, { fees, today: date }, requests, { events }] = await Promise.all([requireAdmin(), getOverview(), getSchool(), getFees(), getRequestCount(), getCalendar("school")]);
+  const [me, overview, school, { fees, today: date }, { requests, staffLeave, admissions }, { events }] = await Promise.all([requireAdmin(), getOverview(), getSchool(), getFees(), getWaiting(), getCalendar("school")]);
   const { students, today, average, needHelp, classes, atRisk, weakTopics, trend, subjects } = overview;
   const staff = staffRows(school);
   const active = staff.filter((s) => s.active);
@@ -40,7 +40,7 @@ async function OverviewData() {
     },
     { label: "Average marks", value: average === null ? "—" : `${average}%`, note: "of all students", icon: TrendingUp, tone: "blue" },
     { label: "Need help", value: String(needHelp), note: "low attendance or a weak topic", icon: LifeBuoy, tone: "red" },
-    { label: "Unpaid fees", value: unpaid.length === 0 ? "None" : `Rs ${rupees(unpaid.reduce((sum, f) => sum + f.amount, 0))}`, note: unpaid.length === 0 ? "Nothing to collect" : `${unpaid.length} unpaid, ${unpaid.filter((f) => f.dueDate < date).length} late`, icon: Wallet, tone: "amber", href: "/school/fees" },
+    { label: "Unpaid fees", value: unpaid.length === 0 ? "None" : `Rs ${rupees(unpaid.reduce((sum, f) => sum + f.left, 0))}`, note: unpaid.length === 0 ? "Nothing to collect" : `${unpaid.length} unpaid, ${unpaid.filter((f) => f.dueDate < date).length} late`, icon: Wallet, tone: "amber", href: "/school/fees" },
   ];
 
   const drafts = classes.reduce((sum, c) => sum + c.drafts, 0);
@@ -48,6 +48,8 @@ async function OverviewData() {
   const noTeacher = school.classes.filter((c) => !c.classTeacher);
   const todo = [
     ...(requests > 0 ? [{ text: `${count(requests, "request", "requests")} from teachers about students`, href: "/school/requests" }] : []),
+    ...(admissions > 0 ? [{ text: count(admissions, "new admission form", "new admission forms"), href: "/school/admissions" }] : []),
+    ...(staffLeave > 0 ? [{ text: `${count(staffLeave, "leave request", "leave requests")} from the staff`, href: "/school/staff-day" }] : []),
     ...(!closed && today.classesMarked < classes.length ? [{ text: `${count(classes.length - today.classesMarked, "class has", "classes have")} no attendance today`, href: "/school" }] : []),
     ...(noTeacher.length > 0 ? [{ text: `${noTeacher.map((c) => c.name).join(", ")} ${noTeacher.length === 1 ? "has" : "have"} no class teacher`, href: "/school" }] : []),
     ...(toTalk > 0 ? [{ text: `${count(toTalk, "parent wants", "parents want")} to talk to a teacher`, href: null }] : []),

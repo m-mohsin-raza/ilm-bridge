@@ -8,9 +8,10 @@ export type SchoolDetails = {
   name: string; about: string; address: string; timings: string;
   phone: string; otherPhone: string; email: string; website: string;
   head: string; managers: Manager[]; isPublic: boolean;
+  admissionsOpen: boolean; // parents can send the admission form from the public page
 };
 export const NO_DETAILS: SchoolDetails = {
-  name: "", about: "", address: "", timings: "", phone: "", otherPhone: "", email: "", website: "", head: "", managers: [], isPublic: false,
+  name: "", about: "", address: "", timings: "", phone: "", otherPhone: "", email: "", website: "", head: "", managers: [], isPublic: false, admissionsOpen: false,
 };
 export const MOST_MANAGERS = 12;
 
@@ -43,4 +44,5 @@ export const schoolDetails = z.object({
     .transform((all) => all.filter((m) => m.name || m.role))
     .refine((all) => all.every((m) => m.name), "Type the name of everyone who manages the school, or remove the empty row."),
   isPublic: z.boolean(),
+  admissionsOpen: z.boolean(),
 });

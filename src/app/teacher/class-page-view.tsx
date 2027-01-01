@@ -14,6 +14,7 @@ import { TrendChart } from "@/components/charts";
 import { AsTable, BarList, Card, Empty, StatTiles, StatusBar, StatusLegend, type Stat } from "@/components/dashboard";
 import { StatusTag } from "@/components/status-tag";
 import { WriteMessagesPanel } from "@/components/write-messages-panel";
+import type { Cover } from "@/lib/staff-day-data";
 import type { Teacher } from "@/lib/auth";
 import { attendancePercent, attendanceTrend, percent } from "@/lib/calculate";
 import { longDate, shortDate } from "@/lib/messages";
@@ -198,11 +199,12 @@ type Props = {
   teacher: Pick<Teacher, "name" | "classId" | "classes" | "isClassTeacher" | "subjects">;
   today: string;
   lessons: Lesson[]; // only today's
+  covers: Cover[]; // today's lessons of somebody who is away
   hasTimetable: boolean;
   events: CalendarEvent[];
 };
 
-export function ClassPageView({ classPage, teacher: { name, classId, classes, isClassTeacher, subjects }, today, lessons, hasTimetable, events }: Props) {
+export function ClassPageView({ classPage, teacher: { name, classId, classes, isClassTeacher, subjects }, today, lessons, covers, hasTimetable, events }: Props) {
   const canScan = isClassTeacher || subjects.length > 0;
   const [showAllStudents, setShowAllStudents] = useState(false);
   const { students } = classPage;
@@ -252,6 +254,12 @@ export function ClassPageView({ classPage, teacher: { name, classId, classes, is
           </section>
         ) : (
           <>
+            {covers.length > 0 ? (
+              <section className="rounded-[16px] bg-[#ffeed3] p-5">
+                <h2 className="text-[17px] font-semibold text-[#131f35]">You take {covers.length === 1 ? "a lesson" : `${covers.length} lessons`} for somebody today</h2>
+                <ul className="mt-1 space-y-1 text-[15px] text-[#131f35]">{covers.map((c) => <li key={c.start}>{showTime(c.start)}: {c.subject} in {c.className}, for {c.absentName}</li>)}</ul>
+              </section>
+            ) : null}
             <StatTiles stats={stats} />
 
             <div className="grid gap-4 md:gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">

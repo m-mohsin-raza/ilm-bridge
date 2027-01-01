@@ -26,6 +26,15 @@ Small schools struggle to keep parents informed. School software is expensive, a
 - **Dashboards:** the school sees attendance, class sizes, marks, staff and lessons as charts. The teacher sees the same for one class. The parent sees one simple chart of the child's test marks.
 - **Staff positions:** principal, vice principal, head of department, senior teacher, teacher, junior teacher and intern. The principal opens the school portal. An intern can enter marks but cannot lead a class or write to parents.
 - **Fee reminders:** the school adds a fee, parents see it on their page, and a reminder goes out on WhatsApp or as a free phone alert. Teachers do not see fees.
+- **Fee payments:** part payments, discounts and a receipt for each payment. A wrong payment is cancelled, never deleted.
+- **Exams:** date sheets for each class, marks with "A" for absent, and result cards for a whole class at once. Parents see dates and results only after the school shows them.
+- **Next class:** moves every student up at the end of the year, with repeaters and school leavers. The last move can be undone.
+- **Staff attendance and substitutes:** who is present, leave requests of teachers, and a free teacher for each open lesson.
+- **Admission form:** parents fill it in on the public page, and the school accepts or refuses it.
+- **Student photo and leaving certificate:** photos are private and open only through links that stop after an hour.
+- **Homework:** parents see the task, and whether their own child did it.
+- **Practice questions:** AI writes 5 questions for a weak topic. Parents see them only after the teacher has checked them.
+- **For parents:** ask for leave, book a time to meet the teacher, open the pages of brothers and sisters, and print report cards.
 - **AI explanation:** each parent gets a short personal update in Urdu or English that explains the marks and gives one tip.
 - **Weak-topic analysis:** AI finds the topics each child struggles with.
 - **Voice notes in Urdu and English:** for parents who cannot read the message.
@@ -49,7 +58,7 @@ Open http://localhost:3000/login. Without keys the app runs in sample mode, with
 
 To use a real database and AI:
 1. Copy `.env.example` to `.env.local` and fill in the keys.
-2. In the Supabase SQL Editor, run the files in `db/`: `schema.sql`, then `002-teacher-login.sql`, then `003-voice-notes.sql`, then `004-school-portal.sql`, then `005-student-records.sql`, then `006-parent-link-and-replies.sql`, then `007-phone-alerts.sql`, then `008-notices-and-notes.sql`, then `009-teacher-details.sql`, then `010-weekly-check.sql`, then `011-fees.sql`, then `012-school-details.sql`, then `013-positions-and-whatsapp.sql`, then `014-requests-calendar-photos.sql`, then `015-activity-and-calendar.sql`.
+2. In the Supabase SQL Editor, run the files in `db/`: `schema.sql`, then `002-teacher-login.sql`, then `003-voice-notes.sql`, then `004-school-portal.sql`, then `005-student-records.sql`, then `006-parent-link-and-replies.sql`, then `007-phone-alerts.sql`, then `008-notices-and-notes.sql`, then `009-teacher-details.sql`, then `010-weekly-check.sql`, then `011-fees.sql`, then `012-school-details.sql`, then `013-positions-and-whatsapp.sql`, then `014-requests-calendar-photos.sql`, then `015-activity-and-calendar.sql`, then `016-school-year.sql`.
 3. Run `npm run data:seed`, then `npm run teacher:create` and `npm run school:create`. For more classes and staff, run `npm run data:school`. For drawn staff pictures and a sample calendar, run `npm run data:photos`.
 
 Automatic WhatsApp is optional. In Meta's WhatsApp Manager, make a template named `ilm_student_update` in English (`en`) and Urdu (`ur`) with four values: teacher, class, message and link, for example "Assalam-o-Alaikum. This is {{1}}, the teacher of {{2}}. {{3}} See marks and attendance here: {{4}} Thank you." Then fill in the `WHATSAPP_` keys, and set the webhook address to `/api/whatsapp` with the `messages` field on.

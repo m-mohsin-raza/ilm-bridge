@@ -6,10 +6,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { NewParentLink } from "@/components/new-parent-link";
+import { PhotoPicker } from "@/components/photo-picker";
 import { StudentResults } from "@/components/student-results";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { changeStudentStatus, deleteStudentForever, resetStudentLink } from "@/lib/school-actions";
+import { changeStudentPhoto, changeStudentStatus, deleteStudentForever, resetStudentLink } from "@/lib/school-actions";
 import { STATUS_LABEL, type StudentProfile, type StudentStatus } from "@/lib/student-profile";
 import type { StudentPage } from "@/lib/types";
 import { BOX, BUTTON_LINK, ErrorText, Field, TEXT_BUTTON } from "../../form-parts";
@@ -40,7 +41,7 @@ const QUESTION: Record<Asking, { title: (name: string) => string; text: string; 
   },
 };
 
-export function ProfileView({ profile, page }: { profile: StudentProfile; page: StudentPage }) {
+export function ProfileView({ profile, page, photo }: { profile: StudentProfile; page: StudentPage; photo: string | null }) {
   const router = useRouter();
   const [asking, setAsking] = useState<Asking | null>(null);
   const [note, setNote] = useState("");
@@ -87,6 +88,7 @@ export function ProfileView({ profile, page }: { profile: StudentProfile; page: 
           <StudentStatusTag status={status} />
         </div>
         <div className="flex flex-wrap items-center gap-5">
+          {status === "active" ? null : <Link href={`/school/students/${profile.id}/certificate`} className={TEXT_BUTTON}>Leaving certificate</Link>}
           <Link href={`/school/students/${profile.id}/report`} className={TEXT_BUTTON}>Report card</Link>
           <Link href={`/school/students/${profile.id}/edit`} className={BUTTON_LINK}>Edit details</Link>
         </div>
@@ -99,6 +101,8 @@ export function ProfileView({ profile, page }: { profile: StudentProfile; page: 
           <Button type="button" disabled={isPending} onClick={() => setStatus("active")} className="mt-4 h-[42px] rounded-[10px] px-5">Bring back to {profile.className}</Button>
         </section>
       ) : null}
+
+      <div className="mb-6"><PhotoPicker name={form.name} photo={photo} save={(input) => changeStudentPhoto(profile.id, input)} /></div>
 
       <dl className="mb-8 grid grid-cols-2 gap-x-6 gap-y-5 rounded-[16px] border border-[#e2e6ee] p-5 md:grid-cols-4 md:p-6">
         {facts.map(([label, value]) => (

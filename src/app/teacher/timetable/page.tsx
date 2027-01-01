@@ -3,12 +3,19 @@ import { Clock } from "lucide-react";
 import { Suspense } from "react";
 import { TimetableView } from "@/components/timetable-view";
 import { getTeacherWeek } from "@/lib/data";
+import { fullDate } from "@/lib/messages";
 import { DAYS, showTime } from "@/lib/timetable";
 
 async function WeekData() {
-  const { lessons, timetable, className } = await getTeacherWeek();
+  const { lessons, timetable, className, covers } = await getTeacherWeek();
   return (
     <>
+      {covers.length > 0 ? (
+        <section className="mt-6 rounded-[16px] bg-[#ffeed3] p-5">
+          <h2 className="text-[19px] font-semibold text-[#131f35]">Lessons you take for others</h2>
+          <ul className="mt-2 space-y-1.5 text-[15px] text-[#131f35]">{covers.map((c) => <li key={`${c.date}-${c.start}`}>{fullDate(c.date)}, {showTime(c.start)}: {c.subject} in {c.className}, for {c.absentName}</li>)}</ul>
+        </section>
+      ) : null}
       <section className="mt-6">
         <h2 className="text-[19px] font-semibold text-[#131f35]">My lessons</h2>
         {lessons.length === 0 ? <p className="mt-2 text-sm text-[#586478]">The school has not put your lessons in a timetable yet.</p> : (

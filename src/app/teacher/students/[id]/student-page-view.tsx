@@ -9,7 +9,9 @@ import { StudentResults } from "@/components/student-results";
 import { writeMessages } from "@/lib/actions";
 import { shortName, WEAK_BELOW } from "@/lib/calculate";
 import type { ScanForm, StudentPage } from "@/lib/types";
+import type { Remark } from "@/lib/remarks";
 import { AddRecord } from "./add-record";
+import { RemarkBox } from "./remark-box";
 
 function BackArrow() {
   return (
@@ -19,9 +21,9 @@ function BackArrow() {
   );
 }
 
-type Props = { student: StudentPage; className: string; scanForm: ScanForm; isClassTeacher: boolean };
+type Props = { student: StudentPage; className: string; scanForm: ScanForm; isClassTeacher: boolean; remark: Remark | null };
 
-export function StudentPageView({ student, className, scanForm, isClassTeacher }: Props) {
+export function StudentPageView({ student, className, scanForm, isClassTeacher, remark }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [writeFailed, setWriteFailed] = useState(false);
@@ -85,6 +87,7 @@ export function StudentPageView({ student, className, scanForm, isClassTeacher }
         ) : null}
 
         <StudentResults student={student} />
+        {isClassTeacher ? <RemarkBox studentId={student.id} remark={remark} /> : null}
         <p className="mt-10 text-sm text-[#586478]">Is something wrong with this student&apos;s details, or has the student left? <Link href="/teacher/requests" className="font-medium text-[#1957d2] hover:underline">Ask the school</Link></p>
       </div>
 
