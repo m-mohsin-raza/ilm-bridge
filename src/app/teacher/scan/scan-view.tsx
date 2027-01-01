@@ -1,6 +1,8 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- the photo is a local preview that next/image cannot load */
 
+import { ScanLine } from "lucide-react";
+import { PageTitle } from "@/components/icon-tile";
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -531,14 +533,14 @@ export function ScanView({ scanForm, className }: { scanForm: ScanForm; classNam
       <>
         <header className="hidden items-end justify-between gap-4 pb-7 md:flex">
           <div>
-            <h1 className="text-[32px] font-bold leading-tight text-[#0c2d6f]">Scan a register</h1>
+            <PageTitle icon={ScanLine} tone="green">Scan a register</PageTitle>
             {includeClassLine ? <p className="mt-2 text-sm text-[#586478]">{className}, {scanForm.emptyRows.length} students</p> : null}
           </div>
         </header>
         {phone ? (
           <header className="flex items-center gap-3 pb-5 md:hidden">
             <Link href="/teacher" aria-label={`Back to ${className}`} className="text-[#1957d2]"><BackArrow /></Link>
-            <h1 className="text-[26px] font-bold leading-tight text-[#0c2d6f]">Scan a register</h1>
+            <PageTitle icon={ScanLine} tone="green">Scan a register</PageTitle>
           </header>
         ) : null}
       </>

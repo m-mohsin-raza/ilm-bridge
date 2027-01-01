@@ -83,6 +83,7 @@ export type Message = {
   id: string; studentId: string; studentName: string; parentName: string;
   kind: "progress" | "absence";
   reason: string;                 // "Fractions" or "Absent on 18 December"
+  writtenAt: string;              // the moment it was written
   language: Lang;
   body: string;                   // full WhatsApp text, exactly as it will be sent
   greeting: string;               // start of body: hello and who is writing, cannot be edited

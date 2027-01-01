@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { MessageSquareText, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PageTitle } from "@/components/icon-tile";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/spinner";
 import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
@@ -12,6 +15,9 @@ import { WriteMessagesPanel } from "@/components/write-messages-panel";
 import { NewParentLink } from "@/components/new-parent-link";
 import { approveMessage, changeLanguage, makeVoice, markOpened, markTalked, resetParentLink, saveMessageEdit, sendOnWhatsApp, skipMessage } from "@/lib/actions";
 import { shortName } from "@/lib/calculate";
+import { byStudent, FILTERS, inFilter, inSearch, type Filter } from "@/lib/message-list";
+import { shortDate } from "@/lib/messages";
+import { todayInPakistan } from "@/lib/register";
 import type { Lang, Message } from "@/lib/types";
 import { canSend, SendMany } from "./send-many";
 
@@ -90,7 +96,7 @@ function SendingTo({ message }: { message: Message }) {
 }
 
 /** automatic: the school has connected its own WhatsApp number, so the app can send by itself. */
-export function MessagesView({ latest, toWrite, openId, automatic }: { latest: Message[]; toWrite: string[]; openId: string | null; automatic: boolean }) {
+export function MessagesView({ latest, toWrite, openId, openFilter, automatic }: { latest: Message[]; toWrite: string[]; openId: string | null; openFilter: Filter; automatic: boolean }) {
   // The server sends a new list after every action. Between those, a changed message is replaced here.
   const [seen, setSeen] = useState(latest);
   const [messages, setMessages] = useState(latest);
@@ -100,7 +106,7 @@ export function MessagesView({ latest, toWrite, openId, automatic }: { latest: M
   }
 
   const [first] = useState(() => {
-    const asked = latest.find((message) => message.id === openId);
+    const asked = latest.find((message) => message.id === openId) ?? (openFilter === "all" ? undefined : latest.find((message) => inFilter(message, openFilter)));
     const isDraft = (kind: Kind) => (message: Message) => message.kind === kind && message.status === "draft";
     // Absence alerts are the urgent ones, so they open first.
     return { asked, message: asked ?? latest.find(isDraft("absence")) ?? latest.find(isDraft("progress")) ?? latest[0] };
@@ -111,11 +117,18 @@ export function MessagesView({ latest, toWrite, openId, automatic }: { latest: M
   const [edit, setEdit] = useState<{ summary: string; tip: string } | null>(null);
   const [task, setTask] = useState<Task | null>(null);
   const [failed, setFailed] = useState(false);
-  const [sendMany, setSendMany] = useState(false);
+  const [sendMany, setSendMany] = useState<string[] | null>(null); // the messages of the list when it was opened
+  const [filter, setFilter] = useState<Filter>(openFilter);
+  const [search, setSearch] = useState("");
+  const [unfolded, setUnfolded] = useState<string[]>([]); // students whose earlier messages are open
   const [editedIds, setEditedIds] = useState<string[]>([]);
 
   const list = messages.filter((message) => message.kind === kind);
   const selected = list.find((message) => message.id === selectedId) ?? list[0] ?? null;
+  const found = list.filter((message) => inFilter(message, filter) && inSearch(message, search));
+  // A message that was just approved stays in the list until the teacher opens another one.
+  const shownList = list.filter((message) => inSearch(message, search) && (inFilter(message, filter) || message.id === selected?.id));
+  const groups = byStudent(shownList);
   const busy = task !== null;
   const drafts = (of: Kind) => messages.filter((message) => message.kind === of && message.status === "draft").length;
 
@@ -130,8 +143,15 @@ export function MessagesView({ latest, toWrite, openId, automatic }: { latest: M
     setFailed(false);
   }
 
+  function showFilter(next: Filter) {
+    setFilter(next);
+    const first = list.find((message) => inFilter(message, next) && inSearch(message, search));
+    if (first && !(selected && inFilter(selected, next))) show(first, false);
+  }
+
   function showKind(next: Kind) {
     setKind(next);
+    setFilter("all");
     const ofKind = messages.filter((message) => message.kind === next);
     show(ofKind.find((message) => message.status === "draft") ?? ofKind[0] ?? null, false);
   }
@@ -342,54 +362,83 @@ export function MessagesView({ latest, toWrite, openId, automatic }: { latest: M
     );
   }
 
+  function renderRow(message: Message) {
+    const isSelected = selected?.id === message.id;
+    return (
+      <button
+        key={message.id}
+        type="button"
+        aria-current={isSelected ? "true" : undefined}
+        disabled={busy}
+        onClick={() => { if (mayLeaveEdit()) show(message, true); }}
+        className={`flex w-full flex-wrap items-center gap-x-3 gap-y-2 py-3 text-left md:rounded-[12px] md:px-3 ${isSelected ? "md:bg-[#e6efff]" : "md:hover:bg-[#f7f9fd]"}`}
+      >
+        <span className="min-w-0 flex-1 basis-32">
+          <span className="block truncate text-[15px] font-semibold text-[#131f35]">{message.studentName}</span>
+          <span className="mt-0.5 block truncate text-sm text-[#586478]">{message.reason}</span>
+          {message.kind === "progress" ? <span className="block text-[13px] text-[#586478]">{shortDate(todayInPakistan(new Date(message.writtenAt)))}</span> : null}
+        </span>
+        <ApprovedTag message={message} />
+        {!isApproved(message) ? <span className="text-[15px] font-medium text-[#1448b0] md:hidden">Review</span> : null}
+      </button>
+    );
+  }
+
   const phoneDetail = openOnPhone && selected !== null;
-  const toSend = list.filter(canSend).length;
+  const toSend = found.filter(canSend);
 
   if (sendMany) {
     return (
       <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
-        <SendMany messages={list} automatic={automatic} onApproved={(approved) => approved.forEach(replace)} onOpened={openedInWhatsApp} onClose={() => { setSendMany(false); setOpenOnPhone(false); }} />
+        <SendMany messages={list.filter((message) => sendMany.includes(message.id))} automatic={automatic} onApproved={(approved) => approved.forEach(replace)} onOpened={openedInWhatsApp} onClose={() => { setSendMany(null); setOpenOnPhone(false); }} />
       </main>
     );
   }
 
   return (
     <main className="min-h-[calc(100svh-68px)] bg-white pb-36 md:pb-10">
-      <div className="mx-auto grid max-w-[1280px] gap-8 px-[22px] pt-5 md:grid-cols-[230px_minmax(0,1fr)] md:pt-8 min-[1440px]:grid-cols-[270px_minmax(0,1fr)_260px]">
+      <div className="mx-auto grid max-w-[1280px] gap-8 px-[22px] pt-5 md:grid-cols-[250px_minmax(0,1fr)] md:pt-8 min-[1440px]:grid-cols-[290px_minmax(0,1fr)_260px]">
         <section className={`min-w-0 ${phoneDetail ? "hidden md:block" : ""}`}>
           <div className="mb-5 flex items-center gap-3">
             <Link href="/teacher" aria-label="Back to the class" className="-ml-2 p-2 text-[#1957d2] md:hidden"><BackArrow /></Link>
-            <h1 className="text-[26px] font-bold text-[#131f35]">Messages</h1>
+            <PageTitle icon={MessageSquareText} tone="amber">Messages</PageTitle>
           </div>
           <div className="flex rounded-[10px] bg-[#edf1f8] p-1">{tab("absence", "Absent")}{tab("progress", "Progress")}</div>
           <p className="mt-3 text-sm text-[#586478] md:hidden">Nothing is sent until you approve.</p>
-          {toSend > 1 ? <Button type="button" variant="outline" disabled={busy} onClick={() => { if (mayLeaveEdit()) { setEdit(null); setSendMany(true); } }} className="mt-4 h-[46px] w-full rounded-[10px]">Send many together</Button> : null}
+          {list.length > 1 ? (
+            <div className="mt-4 space-y-3">
+              <div className="relative">
+                <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-[#586478]" />
+                <Input type="search" aria-label="Search messages" placeholder="Student, parent or topic" autoComplete="off" value={search} onChange={(event) => setSearch(event.target.value)} className="h-[44px] rounded-[10px] bg-white pl-10 text-base" />
+              </div>
+              <select aria-label="Show" value={filter} disabled={busy} onChange={(event) => { if (mayLeaveEdit()) showFilter(event.target.value as Filter); }} className="h-[44px] w-full rounded-[10px] border border-input bg-white px-3 text-[15px] text-[#131f35] outline-none focus-visible:border-[#1957d2] focus-visible:ring-2 focus-visible:ring-[#1957d2]/20">
+                {(Object.keys(FILTERS) as Filter[]).map((f) => <option key={f} value={f}>{FILTERS[f]} ({list.filter((message) => inFilter(message, f)).length})</option>)}
+              </select>
+            </div>
+          ) : null}
+          {toSend.length > 1 ? <Button type="button" variant="outline" disabled={busy} onClick={() => { if (mayLeaveEdit()) { setEdit(null); setSendMany(toSend.map((message) => message.id)); } }} className="mt-4 h-[46px] w-full rounded-[10px]">Send many together</Button> : null}
           {list.length === 0 ? <p className="mt-5 text-[15px] text-[#586478]">{kind === "absence" ? "No absence alerts." : "No progress messages yet."}</p> : null}
+          {list.length > 0 && shownList.length === 0 ? <p role="status" className="mt-5 text-[15px] text-[#586478]">No message matches. <button type="button" onClick={() => { setSearch(""); setFilter("all"); }} className="font-medium text-[#1448b0] hover:underline">Show all</button></p> : null}
           <ul className="mt-4 divide-y divide-[#e2e6ee] md:space-y-1 md:divide-y-0">
-            {list.map((message) => (
-              <li key={message.id}>
-                <button
-                  type="button"
-                  aria-current={selected?.id === message.id ? "true" : undefined}
-                  disabled={busy}
-                  onClick={() => { if (mayLeaveEdit()) show(message, true); }}
-                  className={`flex w-full flex-wrap items-center gap-x-3 gap-y-2 py-3 text-left md:rounded-[12px] md:px-3 ${selected?.id === message.id ? "md:bg-[#e6efff]" : "md:hover:bg-[#f7f9fd]"}`}
-                >
-                  <span className="min-w-0 flex-1 basis-32">
-                    <span className="block truncate text-[15px] font-semibold text-[#131f35]">{message.studentName}</span>
-                    <span className="mt-0.5 block truncate text-sm text-[#586478]">{message.reason}</span>
-                  </span>
-                  <ApprovedTag message={message} />
-                  {!isApproved(message) ? <span className="text-[15px] font-medium text-[#1448b0] md:hidden">Review</span> : null}
-                </button>
-              </li>
-            ))}
+            {groups.map(({ studentId, shown, earlier }) => {
+              const isOpen = unfolded.includes(studentId) || filter !== "all" || earlier.some((message) => message.id === selected?.id);
+              return (
+                <li key={studentId}>
+                  {(isOpen ? [...shown, ...earlier] : shown).map((message) => renderRow(message))}
+                  {earlier.length > 0 && !isOpen ? (
+                    <button type="button" aria-expanded={false} aria-label={`Show ${earlier.length} earlier about ${shown[0].studentName}`} onClick={() => setUnfolded([...unfolded, studentId])} className="pb-3 text-sm font-medium text-[#1448b0] hover:underline md:px-3 md:pb-2">{earlier.length} earlier</button>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
           {kind === "progress" && toWrite.length > 0 ? (
             <div className="mt-5">
               <WriteMessagesPanel
                 studentIds={toWrite}
                 onWritten={(written) => {
+                  setFilter("all");
+                  setSearch("");
                   setMessages((now) => [...now.filter((message) => !written.some((item) => item.id === message.id)), ...written]);
                   show(written[0] ?? null, false);
                 }}

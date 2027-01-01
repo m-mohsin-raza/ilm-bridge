@@ -3,6 +3,7 @@
 import { CalendarDays, CalendarOff, ClipboardList, Clock, GraduationCap, Handshake, LayoutDashboard, MessageSquareText, NotebookPen, PencilRuler, Plane, ScanLine, Share2, UserPlus } from "lucide-react";
 import { SideNav, type NavItem } from "@/components/side-nav";
 import type { Teacher } from "@/lib/auth";
+import type { Lang } from "@/lib/types";
 import { ClassMenu } from "./class-menu";
 
 const messages: NavItem = { label: "Messages", href: "/teacher/messages", icon: MessageSquareText, tone: "amber" }; // only for the class teacher
@@ -27,10 +28,10 @@ const items: NavItem[] = [
   { label: "Student requests", href: "/teacher/requests", icon: UserPlus, tone: "amber" },
 ];
 
-export function TeacherNav({ teacher }: { teacher: Pick<Teacher, "classId" | "classes" | "isClassTeacher" | "subjects"> | null }) {
+export function TeacherNav({ teacher, language }: { teacher: Pick<Teacher, "classId" | "classes" | "isClassTeacher" | "subjects"> | null; language: Lang }) {
   return (
-    <SideNav label="Teacher menu" items={items.filter((i) => (![messages, leave, meetings].includes(i) || teacher?.isClassTeacher) && ((i !== quizzes && i !== practice) || (teacher?.subjects.length ?? 0) > 0))}>
-      {teacher ? <ClassMenu classId={teacher.classId} classes={teacher.classes} /> : null}
+    <SideNav label="Teacher menu" language={language} items={items.filter((i) => (![messages, leave, meetings].includes(i) || teacher?.isClassTeacher) && ((i !== quizzes && i !== practice) || (teacher?.subjects.length ?? 0) > 0))}>
+      {teacher ? <ClassMenu classId={teacher.classId} classes={teacher.classes} language={language} /> : null}
     </SideNav>
   );
 }

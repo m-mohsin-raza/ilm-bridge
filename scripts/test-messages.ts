@@ -8,6 +8,7 @@ import {
   approve, editMessage, listMessages, makeVoiceNote, opened, rewriteIn, sendMany, skip, writeProgress, type MessageContext,
 } from "../src/lib/message-data";
 import { absenceText, momentInPakistan, problemWith, progressFacts, progressReason, showPhone, whatsappLink, type ToWrite } from "../src/lib/messages";
+import { byStudent, inFilter, inSearch } from "../src/lib/message-list";
 import { toParentPage } from "../src/lib/parent-data";
 import { sampleRecords } from "../src/lib/sample-class";
 import { sampleStore, sampleWrite } from "../src/lib/sample-messages";
@@ -271,6 +272,29 @@ async function main() {
     const value = { messages: [{ text: "hi" }], statuses: [{ id: "a", status: "read", timestamp: "1766900000" }, { id: "b", status: "failed", timestamp: "1766900000", errors: [{ title: "Not on WhatsApp" }] }, { id: "c", status: "deleted", timestamp: "1" }] };
     assert.deepEqual(statusUpdates({ entry: [{ changes: [{ value }] }] }).map((s) => [s.id, s.status, s.error]), [["a", "read", null], ["b", "failed", "Not on WhatsApp"]]);
     assert.deepEqual(statusUpdates("nonsense"), []);
+  });
+  const listed = (id: string, more: object = {}) => ({
+    id, studentId: "s1", studentName: "Ali Hassan", parentName: "Hassan Raza", phone: "+92 300 0000001", reason: "Fractions",
+    status: "approved" as const, reply: null, alerted: false, whatsapp: null, writtenAt: "2026-12-01T05:00:00Z", ...more,
+  });
+  await check("list: each message is in the right filter", () => {
+    const filters = (m: object) => (["draft", "ready", "sent", "talk"] as const).filter((f) => inFilter(listed("a", m), f));
+    assert.deepEqual(filters({ status: "draft" }), ["draft"]);
+    assert.deepEqual(filters({}), ["ready"]);
+    assert.deepEqual(filters({ alerted: true }), ["sent"]);
+    assert.deepEqual(filters({ whatsapp: { status: "failed", error: null } }), ["ready"]); // it did not arrive
+    assert.deepEqual(filters({ status: "sent", reply: "talk" }), ["sent", "talk"]);
+    assert.deepEqual(filters({ status: "skipped" }), []);
+  });
+  await check("list: search by student, parent, topic and phone", () => {
+    for (const text of ["", " ali ", "RAZA", "fract", "0300", "0300 0000001", "+92 300"]) assert.equal(inSearch(listed("a"), text), true, text);
+    for (const text of ["sara", "0311", "30", "topic 300"]) assert.equal(inSearch(listed("a"), text), false, text);
+  });
+  await check("list: a child appears once, and nothing that waits is folded away", () => {
+    const old = listed("old"), draft = listed("draft", { status: "draft", writtenAt: "2026-11-01T05:00:00Z" }), talk = listed("talk", { reply: "talk", writtenAt: "2026-10-01T05:00:00Z" });
+    const last = listed("last", { writtenAt: "2026-12-09T05:00:00Z" }), other = listed("other", { studentId: "s2" });
+    const groups = byStudent<ReturnType<typeof listed>>([old, draft, other, last, talk]).map((g) => [g.studentId, g.shown.map((m) => m.id), g.earlier.map((m) => m.id)]);
+    assert.deepEqual(groups, [["s1", ["last", "draft", "talk"], ["old"]], ["s2", ["other"], []]]);
   });
   console.log(`\nAll ${count} checks passed.`);
 }

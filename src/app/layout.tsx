@@ -6,6 +6,7 @@ import { GeistMono } from "geist/font/mono";
 import "@fontsource/noto-nastaliq-urdu/400.css";
 import "@fontsource/noto-nastaliq-urdu/700.css";
 import "./globals.css";
+import { InstallListener } from "@/components/install-app";
 import { cn } from "@/lib/utils";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
@@ -13,6 +14,8 @@ import { Toaster } from "@/components/ui/sonner";
 export const metadata: Metadata = {
   title: "ilm-Bridge",
   description: "AI updates for parents: attendance, marks and weak topics in Urdu and English.",
+  manifest: "/app.webmanifest",
+  appleWebApp: { title: "ilm-Bridge", capable: false }, // each manifest says how the app opens
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -20,6 +23,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={cn("h-full antialiased font-sans", GeistSans.variable, GeistMono.variable)}>
       <body className="min-h-full flex flex-col">
         <TooltipProvider>{children}</TooltipProvider>
+        <InstallListener />
         <Toaster theme="light" richColors position="top-center" />
       </body>
     </html>

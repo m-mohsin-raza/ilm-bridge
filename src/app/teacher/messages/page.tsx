@@ -3,14 +3,15 @@ import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
 import { getClassPage, getMessages } from "@/lib/data";
 import { whatsappReady } from "@/lib/whatsapp";
+import { isFilter } from "@/lib/message-list";
 import { MessagesView } from "./messages-view";
 
-type Props = { searchParams: Promise<{ message?: string | string[] }> };
+type Props = { searchParams: Promise<{ message?: string | string[]; show?: string | string[] }> };
 
 async function MessageData({ searchParams }: Props) {
   if (!(await requireTeacher()).isClassTeacher) redirect("/teacher"); // messages belong to the class teacher
-  const [messages, classPage, { message }] = await Promise.all([getMessages(), getClassPage(), searchParams]);
-  return <MessagesView latest={messages} toWrite={classPage.toWrite} automatic={whatsappReady} openId={typeof message === "string" ? message : null} />;
+  const [messages, classPage, { message, show }] = await Promise.all([getMessages(), getClassPage(), searchParams]);
+  return <MessagesView latest={messages} toWrite={classPage.toWrite} automatic={whatsappReady} openId={typeof message === "string" ? message : null} openFilter={isFilter(show) ? show : "all"} />;
 }
 
 export default function MessagesPage({ searchParams }: Props) {

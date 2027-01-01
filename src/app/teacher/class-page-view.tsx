@@ -147,7 +147,7 @@ function MessagesPanel({ classPage }: { classPage: ClassPage }) {
       {parentsToTalk > 0 ? (
         <section className="rounded-[16px] bg-[#ffeed3] p-5">
           <p className="font-semibold text-[#131f35]">{parentsToTalk === 1 ? "1 parent wants" : `${parentsToTalk} parents want`} to talk to you</p>
-          <Link href="/teacher/messages" className="mt-1 inline-block text-[15px] font-medium text-[#1448b0] hover:underline">Open messages</Link>
+          <Link href="/teacher/messages?show=talk" className="mt-1 inline-block text-[15px] font-medium text-[#1448b0] hover:underline">Open messages</Link>
         </section>
       ) : null}
       {messagesToReview > 0 ? (

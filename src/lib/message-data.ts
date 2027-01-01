@@ -72,6 +72,7 @@ function toMessage(
     parentName: student.parent_name ?? "",
     kind: row.kind,
     reason: row.absence_date ? `Absent on ${shortDate(row.absence_date)}` : (noticed[0] ?? progressReason(numbers)),
+    writtenAt: row.created_at,
     language: row.language,
     body,
     greeting: greeting(row.kind, row.language, { teacherName, className }),

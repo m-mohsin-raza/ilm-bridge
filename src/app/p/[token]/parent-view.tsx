@@ -23,7 +23,9 @@ import type { LeaveStatus } from "@/lib/leave";
 import { showTime } from "@/lib/timetable";
 import { SUBJECT_URDU } from "@/lib/subjects";
 import type { Lang, ParentPage, ParentUpdate } from "@/lib/types";
+import { InstallForParent } from "@/components/install-app";
 import { AlertSwitch } from "./alert-switch";
+import { FirstGuide, GuideAgain } from "./first-guide";
 import { LeaveRequestForm } from "./leave-form";
 import { MeetingTimes } from "./meeting-times";
 import { SiblingList } from "./sibling-list";
@@ -396,6 +398,7 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
           <SiblingList token={token} siblings={data.siblings} language={language} />
         </section>
       ) : null}
+      {preview ? null : <FirstGuide token={token} language={language} />}
       <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
         <div className={COLUMN}>
           {absence ? (
@@ -448,6 +451,7 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
           <UnpaidFees fees={data.fees} language={language} />
           {updates.length > 0 ? <ParentUpdates updates={updates} language={language} /> : null}
           {key ? <AlertSwitch token={token} alertKey={key} language={language} /> : null}
+          <InstallForParent language={language} />
         </div>
       </div>
       {data.timetable.length > 0 ? (
@@ -456,6 +460,7 @@ function ParentHome({ data, token, preview }: { data: ParentPage; token: string;
           <div className="mt-3"><TimetableView timetable={data.timetable} language={language} /></div>
         </details>
       ) : null}
+      {preview ? null : <GuideAgain token={token} language={language} />}
     </ParentMain>
   );
 }

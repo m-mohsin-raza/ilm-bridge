@@ -1,7 +1,10 @@
 // The numbers on the school's overview page. No database here, so it is easy to test: npm run test:numbers
-import { attendanceTrend, percent, topicKey, type classResults } from "./calculate";
+import { attendancePercent, attendanceTrend, percent, topicKey, type classResults } from "./calculate";
+import type { Status, Topic } from "./types";
 
 export type OverviewClass = { id: string; name: string; teacherName: string | null; drafts: number; toTalk: number } & ReturnType<typeof classResults>;
+
+export type HelpStudent = { id: string; rollNo: number; name: string; classId: string; className: string; status: Status; attendance: number | null; average: number | null; topics: Topic[] };
 
 export type Overview = {
   students: number;
@@ -20,6 +23,8 @@ export type Overview = {
   /** Low attendance and a weak topic together. */
   atRisk: { id: string; name: string; className: string; topic: string }[];
   weakTopics: { topic: string; subject: string; students: number; classes: string[] }[];
+  /** The students behind needHelp, those at risk first, then class by class. */
+  helpList: HelpStudent[];
 };
 
 const WEAK_TOPICS_SHOWN = 5;
@@ -73,5 +78,10 @@ export function schoolOverview(classes: OverviewClass[], today: string): Overvie
       c.students.filter((s) => s.status === "at_risk").map((s) => ({ id: s.id, name: s.name, className: c.name, topic: s.weakTopics[0]?.topic ?? "" })),
     ),
     weakTopics: [...topics.values()].sort((a, b) => b.students - a.students).slice(0, WEAK_TOPICS_SHOWN),
+    helpList: classes
+      .flatMap((c) => c.students.filter((s) => s.status !== "on_track").map((s) => ({
+        id: s.id, rollNo: s.rollNo, name: s.name, classId: c.id, className: c.name, status: s.status, attendance: attendancePercent(s.days), average: s.average, topics: s.weakTopics,
+      })))
+      .sort((a, b) => Number(b.status === "at_risk") - Number(a.status === "at_risk")),
   };
 }

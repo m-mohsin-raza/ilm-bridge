@@ -40,6 +40,10 @@ Small schools struggle to keep parents informed. School software is expensive, a
 - **Voice notes in Urdu and English:** for parents who cannot read the message.
 - **Teacher approval:** the teacher reviews every message before it is sent.
 - **Automatic WhatsApp (needs Meta keys):** approved messages go out from the school's own number, and the teacher sees sent, delivered, read or failed. Without the keys, the teacher opens WhatsApp and taps send.
+- **Find a message:** search by child, parent, topic or phone, and filter by status. Each child appears once, and earlier messages are folded away.
+- **Students who need help:** one tap on the dashboard number opens the list, with the reason for each child.
+- **Urdu menu:** the side menu of both portals can be read in Urdu. The pages stay in English.
+- **Home screen and first guide:** the app can be added to a phone's home screen, and a short guide opens on the first visit.
 - **Parent dashboard link:** a private page with the child's attendance and marks, no app or login.
 
 ## Tech stack

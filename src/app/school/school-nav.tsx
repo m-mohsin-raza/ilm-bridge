@@ -3,6 +3,7 @@
 import { CalendarDays, ClipboardList, ClipboardPen, GraduationCap, History, IdCard, LayoutDashboard, Megaphone, School, Settings, UserCheck, UserPlus, Wallet } from "lucide-react";
 import { SideNav, type NavItem } from "@/components/side-nav";
 import type { Waiting } from "@/lib/data";
+import type { Lang } from "@/lib/types";
 
 const items = ({ requests, staffLeave, admissions }: Waiting): NavItem[] => [
   { label: "Dashboard", href: "/school/overview", icon: LayoutDashboard, tone: "blue" },
@@ -20,6 +21,6 @@ const items = ({ requests, staffLeave, admissions }: Waiting): NavItem[] => [
   { label: "School profile", href: "/school/details", icon: Settings, tone: "blue" },
 ];
 
-export function SchoolNav({ waiting }: { waiting: Waiting }) {
-  return <SideNav label="School menu" items={items(waiting)} />;
+export function SchoolNav({ waiting, language }: { waiting: Waiting; language: Lang }) {
+  return <SideNav label="School menu" items={items(waiting)} language={language} />;
 }

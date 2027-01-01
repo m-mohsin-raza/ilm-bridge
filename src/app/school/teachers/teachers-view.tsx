@@ -7,7 +7,9 @@ import { IdCard } from "lucide-react";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useWarnBeforeLeaving } from "@/components/use-warn-before-leaving";
 import type { School, SchoolTeacher, TeacherForm } from "@/lib/school";
 import { addTeacher, changeStaffPhoto, deleteTeacher, editTeacher, newTeacherPassword, setTeacherActive } from "@/lib/school-actions";
 import { mobileNumber } from "@/lib/new-student";
@@ -96,27 +98,44 @@ function TeacherFields({ id, form, onChange, isNew = false }: { id: string; form
   );
 }
 
-function AddTeacher() {
-  const [form, setForm] = useState(EMPTY);
-  const [login, setLogin] = useState<Login | null>(null);
+/** The details of one person in a popup. teacher is null for a new one. Nothing is saved before the button at the end. */
+function StaffDialog({ teacher, onAdded, onClose }: { teacher: SchoolTeacher | null; onAdded?: (login: Login) => void; onClose: () => void }) {
+  const [first] = useState<TeacherForm>(teacher ?? EMPTY);
+  const [form, setForm] = useState(first);
   const { error, isPending, save } = useSave();
+  const changed = form !== first;
+  useWarnBeforeLeaving(changed && !isPending);
+
+  function close() {
+    if (isPending || (changed && !window.confirm("Close without saving?"))) return;
+    onClose();
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (teacher) return save(() => editTeacher(teacher.id, form), "Changes saved", onClose);
     save(() => addTeacher(form), "Staff member added", ({ password }) => {
-      setLogin({ name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone, position: form.position, password });
-      setForm(EMPTY);
+      onAdded?.({ name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone, position: form.position, password });
+      onClose();
     });
   }
 
   return (
-    <form onSubmit={submit} noValidate className="rounded-[16px] border border-[#e2e6ee] p-5 md:p-6">
-      <h2 className="mb-4 text-lg font-semibold text-[#131f35]">Add a staff member</h2>
-      <fieldset disabled={isPending}><TeacherFields id="teacher" form={form} onChange={setForm} isNew /></fieldset>
-      <ErrorText>{error}</ErrorText>
-      <Button type="submit" disabled={isPending} className="mt-5 h-[46px] rounded-[10px] px-6">{isPending ? "Adding..." : "Add staff member"}</Button>
-      {login ? <LoginCard login={login} hasClass={false} onClose={() => setLogin(null)} /> : null}
-    </form>
+    <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
+      <DialogContent className="block max-h-[94svh] overflow-y-auto rounded-[16px] p-5 text-base sm:max-w-[1000px] md:p-7">
+        <DialogTitle className="pr-10 text-[22px] font-bold leading-tight text-[#0c2d6f]">{teacher ? `Edit ${teacher.name}` : "Add a staff member"}</DialogTitle>
+        <DialogDescription className="mb-5 mt-1.5">{teacher ? "Nothing changes until you save. A new photo is saved at once." : "Only the name, email, WhatsApp number and position are needed."}</DialogDescription>
+        {teacher ? <div className="mb-5"><PhotoPicker name={teacher.name} photo={teacher.photo} save={(photo) => changeStaffPhoto(teacher.id, photo)} /></div> : null}
+        <form onSubmit={submit} noValidate>
+          <fieldset disabled={isPending} className="min-w-0"><TeacherFields id={teacher ? `t-${teacher.id}` : "teacher"} form={form} onChange={setForm} isNew={!teacher} /></fieldset>
+          <ErrorText>{error}</ErrorText>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button type="submit" disabled={isPending} className="h-[46px] rounded-[10px] px-6">{isPending ? "Saving..." : teacher ? "Save changes" : "Add staff member"}</Button>
+            <Button type="button" variant="outline" disabled={isPending} onClick={close} className="h-[46px] rounded-[10px] px-5">Cancel</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -131,17 +150,16 @@ function background({ qualification, experience, joiningDate }: SchoolTeacher): 
 
 type Asking = "password" | "off" | "delete";
 
-function TeacherRow({ teacher, work }: { teacher: SchoolTeacher; work: string[] }) {
+function TeacherRow({ teacher, work, isHidden }: { teacher: SchoolTeacher; work: string[]; isHidden: boolean }) {
   const { error, setError, isPending, save } = useSave();
-  const [edit, setEdit] = useState<TeacherForm | null>(null); // while it is being changed
+  const [isEditing, setIsEditing] = useState(false);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [password, setPassword] = useState<string | null>(null);
   const about = background(teacher);
 
-  function show(next: { edit?: TeacherForm; asking?: Asking }) {
+  function ask(next: Asking | null) {
     setError(null);
-    setEdit(next.edit ?? null);
-    setAsking(next.asking ?? null);
+    setAsking(next);
   }
 
   function confirm() {
@@ -151,7 +169,7 @@ function TeacherRow({ teacher, work }: { teacher: SchoolTeacher; work: string[] 
   }
 
   return (
-    <li className="p-5">
+    <li hidden={isHidden} className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 gap-4">
           <Avatar name={teacher.name} photo={teacher.photo} className="size-14 bg-[#ffeed3] text-[#8d5406]" />
@@ -168,27 +186,16 @@ function TeacherRow({ teacher, work }: { teacher: SchoolTeacher; work: string[] 
           </div>
         </div>
         <div className="flex flex-wrap gap-5">
-          <button type="button" disabled={isPending} onClick={() => show({ edit: teacher })} className={TEXT_BUTTON}>Edit</button>
-          <button type="button" disabled={isPending} onClick={() => show({ asking: "password" })} className={TEXT_BUTTON}>New password</button>
+          <button type="button" disabled={isPending} onClick={() => { ask(null); setIsEditing(true); }} className={TEXT_BUTTON}>Edit</button>
+          <button type="button" disabled={isPending} onClick={() => ask("password")} className={TEXT_BUTTON}>New password</button>
           {teacher.active
-            ? <button type="button" disabled={isPending} onClick={() => show({ asking: "off" })} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Turn off</button>
+            ? <button type="button" disabled={isPending} onClick={() => ask("off")} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Turn off</button>
             : <button type="button" disabled={isPending} onClick={() => save(() => setTeacherActive(teacher.id, true), `${teacher.name} was turned on`)} className={TEXT_BUTTON}>Turn on</button>}
-          {work.length === 0 ? <button type="button" disabled={isPending} onClick={() => show({ asking: "delete" })} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Delete</button> : null}
+          {work.length === 0 ? <button type="button" disabled={isPending} onClick={() => ask("delete")} className="text-sm font-medium text-[#b02a2d] hover:underline disabled:opacity-50">Delete</button> : null}
         </div>
       </div>
 
-      {edit ? (
-        <form onSubmit={(event) => { event.preventDefault(); save(() => editTeacher(teacher.id, edit), "Changes saved", () => setEdit(null)); }} noValidate className="mt-4 rounded-[12px] bg-[#f7f9fd] p-4">
-          <div className="mb-5"><PhotoPicker name={teacher.name} photo={teacher.photo} save={(form) => changeStaffPhoto(teacher.id, form)} /></div>
-          <fieldset disabled={isPending}>
-            <TeacherFields id={`t-${teacher.id}`} form={edit} onChange={setEdit} />
-            <div className="mt-4 flex gap-3">
-              <Button type="submit" className="h-[42px] rounded-[10px] px-5">Save</Button>
-              <Button type="button" variant="outline" onClick={() => show({})} className="h-[42px] rounded-[10px] px-5">Cancel</Button>
-            </div>
-          </fieldset>
-        </form>
-      ) : null}
+      {isEditing ? <StaffDialog teacher={teacher} onClose={() => setIsEditing(false)} /> : null}
 
       {asking ? (
         <div className="mt-4 rounded-[12px] bg-[#f7f9fd] p-4">
@@ -201,7 +208,7 @@ function TeacherRow({ teacher, work }: { teacher: SchoolTeacher; work: string[] 
           </p>
           <div className="mt-3 flex gap-3">
             <Button type="button" disabled={isPending} onClick={confirm} className="h-[42px] rounded-[10px] px-5">{asking === "delete" ? "Delete staff member" : asking === "off" ? "Turn off" : "Make new password"}</Button>
-            <Button type="button" variant="outline" disabled={isPending} onClick={() => show({})} className="h-[42px] rounded-[10px] px-5">Cancel</Button>
+            <Button type="button" variant="outline" disabled={isPending} onClick={() => ask(null)} className="h-[42px] rounded-[10px] px-5">Cancel</Button>
           </div>
         </div>
       ) : null}
@@ -211,18 +218,52 @@ function TeacherRow({ teacher, work }: { teacher: SchoolTeacher; work: string[] 
   );
 }
 
-export function TeachersView({ school }: { school: School }) {
-  const staff = staffRows(school); // the principal first, interns last
+/** By name, email, position, subject, class or phone. */
+function inSearch(teacher: SchoolTeacher, work: string[], search: string): boolean {
+  const text = search.trim().toLowerCase();
+  if (!text) return true;
+  if ([teacher.name, teacher.email, positionLabel(teacher.position, teacher.department), teacher.responsibilities, ...work].some((v) => v.toLowerCase().includes(text))) return true;
+  const digits = text.replace(/\D/g, "").replace(/^0+/, "");
+  return digits.length >= 3 && /^[\d\s+()-]+$/.test(text) && teacher.phone.replace(/\D/g, "").includes(digits);
+}
+
+export function TeachersView({ school, startAdding }: { school: School; startAdding: boolean }) {
+  const [isAdding, setIsAdding] = useState(startAdding);
+  const [login, setLogin] = useState<Login | null>(null); // of the person who was just added
+  const [search, setSearch] = useState("");
+  const [position, setPosition] = useState<Position | "">("");
+  const staff = staffRows(school).map((row) => ({ work: row.jobs, teacher: school.teachers.find((t) => t.id === row.id)! })); // the principal first, interns last
+  const found = staff.filter(({ teacher, work }) => (!position || teacher.position === position) && inSearch(teacher, work, search));
   return (
     <main className="mx-auto max-w-[1280px] px-[22px] py-6 md:py-8">
-      <PageTitle icon={IdCard} tone="amber">Staff</PageTitle>
-      <p className="mb-6 mt-2 text-sm leading-6 text-[#586478]">Add everyone who works here, from the principal to interns, and send them their login on WhatsApp. Teachers then get a class or subject on the Classes page.</p>
-      <AddTeacher />
-      {staff.length === 0 ? <p className="mt-6 text-[15px] text-[#586478]">No staff yet. Add the first person above.</p> : (
-        <ul className="mt-6 divide-y divide-[#e2e6ee] rounded-[16px] border border-[#e2e6ee]">
-          {staff.map((row) => <TeacherRow key={row.id} teacher={school.teachers.find((t) => t.id === row.id)!} work={row.jobs} />)}
-        </ul>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <PageTitle icon={IdCard} tone="amber">Staff</PageTitle>
+        <Button type="button" onClick={() => setIsAdding(true)} className="h-[46px] rounded-[10px] px-5">Add staff</Button>
+      </div>
+      <p className="mt-2 text-sm leading-6 text-[#586478]">Add everyone who works here, from the principal to interns, and send them their login on WhatsApp. Teachers then get a class or subject on the Classes page.</p>
+      {isAdding ? <StaffDialog teacher={null} onAdded={setLogin} onClose={() => setIsAdding(false)} /> : null}
+      {login ? <LoginCard login={login} hasClass={false} onClose={() => setLogin(null)} /> : null}
+      {staff.length === 0 ? <p className="mt-6 text-[15px] text-[#586478]">No staff yet. Press Add staff for the first person.</p> : (
+        <>
+          <div className="mt-6 grid gap-4 sm:grid-cols-[minmax(0,1fr)_220px]">
+            <Field id="staff-search" label="Search"><Input id="staff-search" type="search" autoComplete="off" placeholder="Name, subject, class or phone" value={search} onChange={(e) => setSearch(e.target.value)} className={BOX} /></Field>
+            <Field id="staff-position" label="Position">
+              <Select id="staff-position" value={position} onChange={(e) => setPosition(e.target.value as Position | "")}>
+                <option value="">All positions</option>
+                {POSITIONS.filter((p) => staff.some(({ teacher }) => teacher.position === p)).map((p) => <option key={p} value={p}>{ABOUT_POSITION[p].label}</option>)}
+              </Select>
+            </Field>
+          </div>
+          <p aria-live="polite" className="mb-3 mt-5 text-sm text-[#586478]">{found.length} {found.length === 1 ? "person" : "people"}</p>
+          {found.length === 0 ? <p className="rounded-[16px] border border-[#e2e6ee] p-6 text-[15px] text-[#586478]">Nobody matches this search.</p> : null}
+        </>
       )}
+      {/* Everyone stays on the page, so a new password on screen is not lost by searching. */}
+      {staff.length > 0 ? (
+        <ul className={`divide-y divide-[#e2e6ee] rounded-[16px] border border-[#e2e6ee] ${found.length === 0 ? "hidden" : ""}`}>
+          {staff.map((row) => <TeacherRow key={row.teacher.id} teacher={row.teacher} work={row.work} isHidden={!found.includes(row)} />)}
+        </ul>
+      ) : null}
     </main>
   );
 }

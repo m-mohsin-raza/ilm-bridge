@@ -39,7 +39,7 @@ async function OverviewData() {
       note: today.classesMarked > 0 ? `${today.classesMarked} of ${classes.length} classes took attendance` : closed ? `No school today: ${closed}` : lastDay ? `${lastDay.percent}% on ${shortDate(lastDay.date)}, the last day taken` : "No attendance yet",
     },
     { label: "Average marks", value: average === null ? "—" : `${average}%`, note: "of all students", icon: TrendingUp, tone: "blue" },
-    { label: "Need help", value: String(needHelp), note: "low attendance or a weak topic", icon: LifeBuoy, tone: "red" },
+    { label: "Need help", value: String(needHelp), note: "low attendance or a weak topic", icon: LifeBuoy, tone: "red", href: "/school/students/need-help" },
     { label: "Unpaid fees", value: unpaid.length === 0 ? "None" : `Rs ${rupees(unpaid.reduce((sum, f) => sum + f.left, 0))}`, note: unpaid.length === 0 ? "Nothing to collect" : `${unpaid.length} unpaid, ${unpaid.filter((f) => f.dueDate < date).length} late`, icon: Wallet, tone: "amber", href: "/school/fees" },
   ];
 
@@ -75,7 +75,7 @@ async function OverviewData() {
           </div>
           <div className="flex flex-wrap gap-2">
             {classes.length > 0 ? <Link href="/school/students/new" className={ACTION}>Add student</Link> : null}
-            <Link href="/school/teachers" className={ACTION}>Add staff</Link>
+            <Link href="/school/teachers?add=1" className={ACTION}>Add staff</Link>
             <Link href="/school/notices" className={ACTION}>Send a notice</Link>
           </div>
         </header>
@@ -106,7 +106,7 @@ async function OverviewData() {
                       <span className="text-right text-[#586478]">{s.className}, weak in {s.topic}</span>
                     </li>
                   ))}
-                  {atRisk.length > AT_RISK_SHOWN ? <li className="pt-2.5 text-sm text-[#586478]">and {atRisk.length - AT_RISK_SHOWN} more</li> : null}
+                  {atRisk.length > AT_RISK_SHOWN ? <li className="pt-2.5"><Link href="/school/students/need-help?show=at_risk" className={LINK}>See all {atRisk.length}</Link></li> : null}
                 </ul>
               )}
             </Card>

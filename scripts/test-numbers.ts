@@ -135,6 +135,8 @@ check("overview: every student counts the same, and only today's attendance is t
   assert.deepEqual(all.classes.map((c) => c.average), [50, 20, null]);
   assert.deepEqual(all.atRisk.map((s) => s.id), ["b"]);
   assert.deepEqual(all.weakTopics, [{ topic: "Fractions", subject: "Maths", students: 2, classes: ["A", "B"] }]);
+  assert.equal(all.helpList.length, all.needHelp);
+  assert.equal(all.helpList[0].id, "b"); // at risk comes first
   assert.equal(schoolOverview([], day2).average, null);
 });
 check("fees: the form accepts 3,000 and refuses 0, minus, halves and wrong dates", () => {
